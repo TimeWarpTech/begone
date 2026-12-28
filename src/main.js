@@ -483,6 +483,7 @@ function callShip() {
 }
 
 // ---------- camera ----------
+let camRoom = 1e3, nearNow = '', unseen = []; // how far back the camera may go, and what is hidden when it has no room
 let carQ = null, camAbs = ship.pos.clone(), camQ = ship.q.clone(), blend = 1, blendFrom = null;
 function startBlend() { blend = 0; blendFrom = { rel: camAbs.subtract(ship.pos), q: camera.rotationQuaternion.clone() }; }
 function updateCamera(dt) {
@@ -497,14 +498,19 @@ function updateCamera(dt) {
     pos = player.pos.add(up.scale(h)).add(rot(new Vector3(0, 0, -back * (1 + v * 0.25)), q)).add(jitter(shakeAmt * 0.4 + (air ? 0 : v * v * 0.03))); fov = 1 + v * 0.22;
   } else { const up = player.up; q = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, player.pitch)); pos = player.pos.add(up.scale(1.9)).add(rot(new Vector3(0.5, 0, -5.5), q)); }
   const b = mode === 'ship' ? ship.body : player.planet;
-  if (b === home && !cockpit) {
+  let below = false, near = '';
+  if (b === home && mode === 'ship' && !cockpit) {
     // Do not let the camera go inside a building: bring it closer instead.
-    const eye = mode === 'ship' ? ship.pos.add(rot(UP, ship.q).scale(2)) : player.pos.add(player.up.scale(1.7)); if (Vector3.Distance(eye, home.pos) < home.R + 10000) for (let i = 1; i <= 10; i++) { const p = Vector3.Lerp(eye, pos, i / 10).subtract(home.pos), l = p.length(); if (city.inside(p.scale(1 / l), l)) { pos = Vector3.Lerp(eye, pos, Math.max(0.12, (i - 1.3) / 10)); break; } }
+    const eye = ship.pos.add(rot(UP, ship.q).scale(2)); if (Vector3.Distance(eye, home.pos) < home.R + 10000) for (let i = 1; i <= 10; i++) { const p = Vector3.Lerp(eye, pos, i / 10).subtract(home.pos), l = p.length(); if (city.inside(p.scale(1 / l), l)) { pos = Vector3.Lerp(eye, pos, Math.max(0.12, (i - 1.3) / 10)); break; } }
+  } else if (b === home && mode === 'foot') {
+    // The same on foot and in a car. Below ground only the walls and the roof of the tunnel count.
+    const v = player.pos.subtract(home.pos), l0 = v.length(), t = tunnels.at(v.scale(1 / l0), l0 + 0.5); below = t ? t.g - l0 > 0.7 : l0 < home.ground(v.scale(1 / l0)).r - 1.5; // also in a small gap between two tracks
+    const eye = player.pos.add(player.up.scale(1.65)), full = Vector3.Distance(eye, pos), free = (m) => { const p = Vector3.Lerp(eye, pos, m / full).subtract(home.pos), l = p.length(), u = p.scale(1 / l); if (!below) return !city.inside(u, l); const q = tunnels.at(u, l, 0.35); return !!q && l > q.r + 0.3 && l < q.top - 0.3 || l > home.ground(u).r + 0.7; };
+    let room = full; if (l0 < home.R + 10000) for (let m = 0.3; m < full + 0.3; m += 0.3) if (!free(Math.min(m, full))) { room = Math.max(0, m - 0.6); break; }
+    camRoom = room < camRoom ? room : camRoom + (room - camRoom) * ease(5, dt); const least = car?.on ? 3.4 : 1.6; // closer than this you would look into your own head, so see through your own eyes instead
+    if (camRoom < (nearNow ? least + 0.4 : least) && full > least + 0.5) { near = car?.on ? 'car' : 'foot'; pos = eye; } else pos = Vector3.Lerp(eye, pos, Math.min(1, camRoom / full));
   }
-  let below = false;
-  if (b === home && mode === 'foot') { // Below ground the camera stays between the walls and under the roof.
-    const v = player.pos.subtract(home.pos), l0 = v.length(), t = tunnels.at(v.scale(1 / l0), l0 + 0.5); if (t && t.g - l0 > 0.7) { below = true; const eye = player.pos.add(player.up.scale(1.6)); let ok = 0.06; for (let i = 1; i <= 16; i++) { const p = Vector3.Lerp(eye, pos, i / 16).subtract(home.pos), l = p.length(), u = p.scale(1 / l), q = tunnels.at(u, l, 0.35); if (q && l > q.r + 0.3 && l < q.top - 0.3 || l > home.ground(u).r + 0.7) ok = i / 16; else break; } pos = Vector3.Lerp(eye, pos, ok); }
-  }
+  if (near !== nearNow) { nearNow = near; unseen.forEach((m) => { m.isVisible = true; }); unseen = !near ? [] : [...astro.root.getChildMeshes(), ...(near === 'car' ? car.m.root.getChildMeshes() : [])]; unseen.forEach((m) => { m.isVisible = false; }); }
   if (b.landable && !below) { const d = pos.subtract(b.pos), l = d.length(); if (l < b.R + 30000) { const u = d.scale(1 / l), m = b.ground(u).r + 0.7; if (l < m) pos = b.pos.add(u.scale(m)); } }
   if (blend < 1) { blend = Math.min(1, blend + dt / 0.9); const t = smooth(0, 1, blend); pos = Vector3.Lerp(blendFrom.rel.add(ship.pos), pos, t); q = Quaternion.Slerp(blendFrom.q, q, t); }
   { const m = menuCamera(dt, pos, q); if (m) { pos = m.pos; q = m.q; fov = 1; } }
@@ -700,7 +706,7 @@ function step(dt) {
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
   sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; sunLight.intensity = 1.1 * (1 - over) * (1 - deep * 0.95);
-  const inside = mode === 'foot' && body === home ? tunnels.at(up, r + 0.5) : null, dark = inside && !inside.open && r < inside.g - 2; shade += ((dark ? 1 : 0) - shade) * ease(5, dt); sunLight.intensity *= 1 - shade;
+  const inside = mode === 'foot' && body === home ? tunnels.at(up, r + 0.5) : null, dark = inside ? !inside.open && r < inside.g - 2 : mode === 'foot' && body === home && r < home.ground(up).r - 3; shade += ((dark ? 1 : 0) - shade) * ease(5, dt); sunLight.intensity *= 1 - shade;
   ambient.direction = up; ambient.intensity = 1 - shade * 0.45; const k = thick * day * (1 + over * 1.4); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
   const nearGround = body.landable && (mode === 'foot' || ship.alt < 200), lamp = nearGround ? Math.max(shade * 0.5, 1 - smooth(-0.1, 0.12, mu)) : 0, nose = mode === 'ship' ? rot(FWD, ship.q) : player.heading;
   torch.intensity = lamp; torch.position = up.scale(mode === 'ship' ? 1 : 2.2); torch.direction = nose.subtract(up.scale(0.18)).normalize();
@@ -955,4 +961,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, shops, tunnels, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, shops, tunnels, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

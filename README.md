@@ -31,7 +31,10 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up. The second galaxy's worlds have invented values.
 - Planet positions and the day/night line come from the date and time.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
-- Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap. Colours and windows are mostly invented, and unknown heights are guessed.
+- Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.
+- Names of shops, cafes, schools and hotels hang on the nearest wall of the right building, on the mapped floor.
+- Single trees, street lamps, traffic lights, benches, bins, post boxes, hydrants, bollards, fountains and bus stops stand where they are mapped. They arrive a few seconds after you land.
+- The free ground heights also measured roofs and treetops in most countries. `src/ground.js` takes those bumps off flat land.
 - Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridge heights are guessed.
 - Street names on signs and on the map. Forests and parks are where the map says, but each single tree is invented.
 - 1,206 volcanoes from the Smithsonian list, with their height and last eruption. The ones that erupted since 2020 smoke and have lava. The lava's path follows the real slope, but it is not a live eruption.
@@ -58,3 +61,4 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Countries, seas and cities: Natural Earth
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
+- Street details and roof shapes: the same data, asked from [overpass.private.coffee](https://overpass.private.coffee) and [VK Maps](https://maps.vk.com/osm/tools/overpass/), two shared servers open to any project. Each piece of the map is asked once and kept in the browser for 90 days. If the game gets many players, run your own Overpass server and put it in `src/detail.js`.

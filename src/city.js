@@ -3,14 +3,15 @@ import { Mesh, Vector3, VertexData } from './babylon.js';
 import { Q } from './quality.js';
 import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
+import { Detail } from './detail.js';
 import { lonLatOf, mercator } from './terrain.js';
-import { Z, EXT, tileDir } from './cityBuild.js';
+import { Z, EXT, tileDir } from './tile.js';
 
 const SOURCE = 'https://tiles.openfreemap.org/planet', N = 2 ** Z, CELL = 128, CELLS = EXT / CELL, NEAR = 1, WIDE = 2;
 export class City {
   constructor(scene, earth, pool, elevation) {
     Object.assign(this, { scene, earth, pool, elevation, tiles: new Map(), version: 0, failed: false, busy: 0, url: null });
-    this.near = cityMaterial(scene, earth.def, false); this.far = cityMaterial(scene, earth.def, true); this.materials = [this.near, this.far];
+    this.detail = new Detail(); this.near = cityMaterial(scene, earth.def, false); this.far = cityMaterial(scene, earth.def, true); this.materials = [this.near, this.far];
     earth.city = this; earth.blocked = (d) => this.inside(d);
   }
 
@@ -22,17 +23,22 @@ export class City {
     const level = full ? 2 : 1; if (t.want >= level || performance.now() < t.retry) return t.job ?? null; t.want = level; this.busy++;
     return t.job = (async () => {
       const dir = new Vector3(...tileDir(x, y, EXT / 2, EXT / 2)), [url] = await Promise.all([this._source(), this.elevation.region(dir)]);
-      const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (!r.ok && r.status !== 404 && r.status !== 204) throw new Error(r.status); const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0);
-      const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level >= level) return;
-      if (d.error) throw new Error(d.error); t.meshes.forEach((m) => m.dispose()); t.C = new Vector3(...d.C); t.level = level;
+      const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (!r.ok && r.status !== 404 && r.status !== 204) throw new Error(r.status); const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0); if (full) t.extra ??= await this.detail.saved(x, y);
+      const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf, extra: t.extra } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level > level || t.level === level && !t.again) return; t.again = false;
+      if (d.error) throw new Error(d.error); this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;
       t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
-      if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); this.version++; }
+      if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); t.shops = d.shops.map(([name, kind, a, r, n, w]) => ({ name, kind, d: new Vector3(...a), r, n: new Vector3(...n), w })); this.version++; }
     })().catch((e) => { if (![...this.tiles.values()].some((q) => q.level)) this.failed = true; t.want = t.level; t.retry = performance.now() + 8000; if (d3) console.warn('Buildings:', e.message); }).finally(() => { this.busy--; });
   }
   /** Bridges to stand on, and the forests and parks of this tile. */
   _grow(t, d) {
     t.decks = d.decks; t.deckGrid = new Map(); for (let i = 0; i < d.decks.length; i += 7) { const [ax, ay, bx, by, , , w] = d.decks.subarray(i, i + 7); for (let a = Math.floor((Math.min(ax, bx) - w) / CELL); a <= Math.floor((Math.max(ax, bx) + w) / CELL); a++) for (let c = Math.floor((Math.min(ay, by) - w) / CELL); c <= Math.floor((Math.max(ay, by) + w) / CELL); c++) { const k = a * CELLS + c; if (t.deckGrid.has(k)) t.deckGrid.get(k).push(i); else t.deckGrid.set(k, [i]); } }
-    t.wooded = d.woods.any; t.groves = d.woods.groves.map((g) => { const C = new Vector3(...g.C); return { C, mid: new Vector3(...g.mid), rad: g.rad, solids: new Float32Array(g.solids), props: Object.entries(g.kinds).map(([k, b]) => this.earth.plant(k, b)) }; });
+    t.wooded = d.woods.any; t.groves = d.woods.groves.map((g) => { const C = new Vector3(...g.C); return { C, reach: g.reach || 0, mid: new Vector3(...g.mid), rad: g.rad, solids: new Float32Array(g.solids), props: Object.entries(g.kinds).map(([k, b]) => this.earth.plant(k, b)) }; });
+  }
+  /** Asks for the small things of the piece of city you are in, then builds that piece again with them. */
+  _details(p) {
+    if (!this.detail.ready) return; let best = null, near = 0.35; for (const t of this.tiles.values()) { if (t.level < 2 || typeof t.extra === 'string' || t.asking) continue; const x = ((p.x + p.px / EXT - t.x + N * 1.5) % N) - N / 2, y = p.y + p.py / EXT - t.y, e = Math.hypot(Math.max(0, -x, x - 1), Math.max(0, -y, y - 1)); if (e < near) { near = e; best = t; } }
+    if (!best) return; best.asking = true; this.detail.ask(best.x, best.y).then((text) => { best.asking = false; if (text === null || this.tiles.get(best.k) !== best) return; best.extra = text; if (text.length > 20) { best.again = true; best.want = 1; this._load(best.x, best.y, true); } });
   }
   _drop(t) { t.meshes.forEach((m) => m.dispose()); t.groves?.forEach((g) => g.props.forEach((p) => this.earth.discard(p))); }
   /** Radius of the highest bridge deck at or below `r` here, or 0. */
@@ -62,7 +68,7 @@ export class City {
       const t = this.tiles.get((((p.x + a) % N) + N) % N * N + p.y + c); if (!t?.foot) continue; const x = p.px - a * EXT, y = p.py - c * EXT, e = m / t.foot.unit; if (x < -e || y < -e || x > EXT + e || y > EXT + e) continue; const seen = new Set();
       for (let i = Math.max(0, Math.floor((x - e) / CELL)); i <= Math.min(CELLS - 1, Math.floor((x + e) / CELL)); i++) for (let j = Math.max(0, Math.floor((y - e) / CELL)); j <= Math.min(CELLS - 1, Math.floor((y + e) / CELL)); j++) for (const b of t.grid.get(i * CELLS + j) ?? []) {
         if (seen.has(b)) continue; seen.add(b); const o = b * 4, B = t.box; if (x < B[o] - e || y < B[o + 1] - e || x > B[o + 2] + e || y > B[o + 3] + e) continue; const q = this._edge(t, b, x, y); if (q.d > m) continue;
-        const I = t.foot.items; let top = I[b * 5 + 3]; const g = I[b * 5 + 4]; if (g) top = g + (top - g) * Math.min(1, Math.max(0, -q.d) / (Math.min(B[o + 2] - B[o], B[o + 3] - B[o + 1]) * t.foot.unit / 2)); fn(q, I[b * 5 + 2], top, !!g);
+        const I = t.foot.items; let top = I[b * 5 + 3]; const s = I[b * 5 + 4], g = Math.abs(s); if (g) top = g + (top - g) * Math.min(1, Math.max(0, -q.d) / (Math.min(B[o + 2] - B[o], B[o + 3] - B[o + 1]) * t.foot.unit / 2)); fn(q, I[b * 5 + 2], top, s < 0);
       }
     }
   }
@@ -83,13 +89,14 @@ export class City {
       const want = [], W = Q.ring; for (let a = -W; a <= W; a++) for (let c = -W; c <= W; c++) want.push([(p.x + a + N) % N, p.y + c, Math.max(Math.abs(a), Math.abs(c)), Math.hypot(a + 0.5 - p.px / EXT, c + 0.5 - p.py / EXT)]);
       want.sort((a, b) => a[3] - b[3]); for (const [x, y, ring] of want) { if (this.busy >= 3) break; if (y >= 0 && y < N) this._load(x, y, ring <= NEAR && alt < 3500); }
     }
+    if (p && frame % 30 === 7 && alt < 700 && speed < 150) this._details(p);
     this.casters = []; this.groves = [];
     for (const t of this.tiles.values()) {
       const dx = p ? Math.abs(((t.x - p.x + N * 1.5) % N) - N / 2) : 99, away = p ? Math.max(dx, Math.abs(t.y - p.y)) : 99;
       if (away > WIDE + 1 || alt > 14000) { this._drop(t); this.tiles.delete(t.k); if (t.foot) this.version++; continue; }
       if (!t.level) continue; const at = t.C.add(this.earth.pos).subtractInPlace(focus);
       for (const m of t.meshes) { m.setEnabled(true); put(m, at); const s = m.getBoundingInfo().boundingSphere, e = Vector3.Distance(s.center.add(at), cam) - s.radius; m.near = Math.max(0, e); m.material = e < 90 ? this.near : this.far; if (e < Q.casters) this.casters.push(m); }
-      for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), v = c.add(g.mid).subtractInPlace(cam), e = v.length() - g.rad, on = e < Q.grove && (e < 60 || this.earth.sees(v, g.rad)); if (!on && !g.on) continue; g.on = on; for (const p of g.props) { const m = this.earth.show(p, on, e > Q.lod, c); if (e < Q.casters) this.casters.push(m); } if (e < 60) this.groves.push(g); }
+      for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), v = c.add(g.mid).subtractInPlace(cam), e = v.length() - g.rad, on = e < (g.reach ? Q.small : Q.grove) && (e < 60 || this.earth.sees(v, g.rad)); if (!on && !g.on) continue; g.on = on; for (const p of g.props) { const m = this.earth.show(p, on, e > Q.lod, c); if (e < Q.casters) this.casters.push(m); } if (e < 60) this.groves.push(g); }
     }
     // Take away trees that grew where a building, a road or a river really is.
     let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }

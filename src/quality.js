@@ -1,8 +1,8 @@
 // How much the game draws. `Q` holds the level in use; everything reads it live, except what is marked "at start".
 export const LEVELS = [
-  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false },
-  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false },
-  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true },
+  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false, shops: 14, small: 130 },
+  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false, shops: 30, small: 240 },
+  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true, shops: 48, small: 340 },
 ];
 export const Q = { ...LEVELS[1], street: 1024, sky: 1024 };
 export const use = (i) => Object.assign(Q, LEVELS[i]);

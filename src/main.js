@@ -1,5 +1,5 @@
 import { Streets } from './streets.js';
-import { Signs } from './signs.js';
+import { ShopSigns, Signs } from './signs.js';
 import { Vehicle, TYPES } from './vehicles.js';
 import { Volcanoes } from './volcano.js';
 import { SpaceMap } from './spacemap.js';
@@ -536,11 +536,11 @@ const volcanoes = new Volcanoes(scene, home, await fetch('/data/volcanoes.json')
   near: (v) => say(v.name, `${v.active ? 'Active volcano' : 'Volcano'}, ${Math.round(v.h).toLocaleString('en')} m high. ${v.last === null ? 'Nobody knows when it last erupted' : `Last known eruption: ${v.last < 0 ? `${-v.last} BC` : v.last}`}`, 6000),
 });
 const aurora = MeshBuilder.CreateSphere('aurora', { diameter: 2, segments: 32 }, scene), MAG = lonLat(-72.7, 80.7); aurora.scaling.setAll((home.R + 400e3) * 1.02); aurora.material = auroraMaterial(scene, home.def); aurora.material.backFaceCulling = true; aurora.material.cullBackFaces = false; aurora.material.setVector3('uMag', MAG); aurora.alphaIndex = 3; aurora.alwaysSelectAsActiveMesh = true; aurora.isPickable = false; aurora.setEnabled(false);
-const signs = new Signs(scene, home, streets, city);
+const signs = new Signs(scene, home, streets, city), shops = new ShopSigns(scene, home, city);
 function updateEarth(dt, focus, body) {
   const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp, m = Math.asin(Math.abs(dot(u, MAG))) * 57.3;
   const show = on && l < home.R * 14 && (h > 340e3 || m > 50 && dot(u, home.sun) < 0.12); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
-  volcanoes.update(dt, camAbs, focus, on && playing); signs.update(u, focus, frame, on && h < 1200 && body === home);
+  volcanoes.update(dt, camAbs, focus, on && playing); signs.update(u, focus, frame, on && h < 1200 && body === home); shops.update(u, Vector3.Distance(camAbs, home.pos), focus, frame, on && h < 1200 && body === home);
   if (playing && mode === 'foot' && body === home && volcanoes.hot(player.pos.subtract(home.pos)) && (player.grounded || car?.on && car.alt < 2)) { if (car?.on) crash('Lava is about 1,100 °C. Nothing drives through that'); else { player.vr = 8; player.grounded = false; sound.thud(); say('Lava!', 'About 1,100 °C. Your boots say no', 2500); } }
 }
 /** What the map says about a direction from the centre of the Earth. */
@@ -804,7 +804,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), part('Street names', 'names'), ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Both poles'], ['Traffic', 0, 'Not yet'], ['Live weather', 0, 'Not yet'], ['Shops and signs', 0, 'Not yet']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Both poles'], ['Traffic', 0, 'Not yet'], ['Live weather', 0, 'Not yet'], ['Tunnels', 0, 'Not yet']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -937,4 +937,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, shops, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

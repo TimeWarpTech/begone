@@ -2,11 +2,11 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import earcut from 'earcut';
+import { EXT, Z, tileDir } from './tile.js';
+import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 const Reader = PBF.PbfReader ?? PBF.default;
 
-export const Z = 14, EXT = 4096, CHUNKS = 4, BIG = 22;
-const N = 2 ** Z, RAD = Math.PI / 180;
-export const tileDir = (tx, ty, x, y) => { const lon = ((tx + x / EXT) / N * 2 - 1) * Math.PI, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + y / EXT) / N))), c = Math.cos(lat); return [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)]; };
+const CHUNKS = 4, BIG = 22, N = 2 ** Z, RAD = Math.PI / 180;
 const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j].x * r[i].y - r[i].x * r[j].y; return a / 2; };
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 /** Keep the part of a ring inside this tile, so neighbouring tiles meet without overlapping. */
@@ -18,32 +18,35 @@ function clip(ring) {
   return r;
 }
 const onEdge = (a, b) => a.x === b.x && (a.x === 0 || a.x === EXT) || a.y === b.y && (a.y === 0 || a.y === EXT);
-const WALLS = ['#d8d0c2', '#c9c4ba', '#b9b2a6', '#cbb8a0', '#b98d72', '#a86f58', '#dcd9d2', '#9fa3a6', '#c3b59b', '#e3dccb'], GLASS = ['#7f97a8', '#8ea4b0', '#6f8494', '#9aa8ae', '#5f7687'], ROOF = ['#8b8a86', '#77777a', '#9a958b', '#a5a29c'], TILES = ['#a0614a', '#8f5a48', '#7b5a4e'];
+const WALLS = ['#d8d0c2', '#c9c4ba', '#b9b2a6', '#cbb8a0', '#b98d72', '#a86f58', '#dcd9d2', '#9fa3a6', '#c3b59b', '#e3dccb'], GLASS = ['#7f97a8', '#8ea4b0', '#6f8494', '#9aa8ae', '#5f7687'], ROOF = ['#8b8a86', '#77777a', '#9a958b', '#a5a29c'], STONE = ['#cfc3a8', '#c6b999', '#bdb4a2', '#d6ccb6'], OLD = /^(place_of_worship|castle|monument|fort|ruins|archaeological_site|monastery|cathedral|attraction)$/, TILES = ['#a0614a', '#8f5a48', '#7b5a4e'];
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-const paint = (c) => (/^#[0-9a-f]{6}$/i.test(c ?? '') ? rgb(c) : null);
 // The pyramids of Giza are mapped as plain buildings with a height; give them their slopes back.
 const PYRAMIDS = [[31.1342, 29.9792], [31.1308, 29.9761], [31.1282, 29.9725]];
 
-export function buildCity({ def, t }, { x: tx, y: ty, full, buf }) {
+export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
   const R = def.R, layers = new VectorTile(new Reader(new Uint8Array(buf))).layers, layer = layers.building, mid = tileDir(tx, ty, EXT / 2, EXT / 2), C = mid.map((q) => q * t.ground(...mid).r);
-  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] };
+  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map();
   const bucket = (x, y) => { const k = full ? Math.min(CHUNKS - 1, Math.floor(x / EXT * CHUNKS)) * CHUNKS + Math.min(CHUNKS - 1, Math.floor(y / EXT * CHUNKS)) : 0; let b = buckets.get(k); if (!b) buckets.set(k, b = { pos: [], nor: [], col: [], uv: [], idx: [] }); return b; };
   const put = (b, d, r, n, c, u, v) => { b.pos.push(d[0] * r - C[0], d[1] * r - C[1], d[2] * r - C[2]); b.nor.push(n[0], n[1], n[2]); b.col.push(c[0], c[1], c[2], c[3]); b.uv.push(u, v); return b.pos.length / 3 - 1; };
   const tri = (b, i, j, k) => {
     const p = b.pos, n = b.nor, a = [0, 1, 2].map((q) => p[i * 3 + q] - p[j * 3 + q]), c = [0, 1, 2].map((q) => p[k * 3 + q] - p[j * 3 + q]);
     const s = (a[1] * c[2] - a[2] * c[1]) * n[i * 3] + (a[2] * c[0] - a[0] * c[2]) * n[i * 3 + 1] + (a[0] * c[1] - a[1] * c[0]) * n[i * 3 + 2]; if (s >= 0) b.idx.push(i, j, k); else b.idx.push(i, k, j);
   };
+  // Big landmarks are drawn from many parts. The hidden outline says which parts belong together, so they get one colour.
+  const whole = [], old = [], has = (r, x, y) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; };
+  for (let i = 0, L = layers.poi; L && i < L.length; i++) { const f = L.feature(i); if (OLD.test(f.properties.class) || OLD.test(f.properties.subclass)) old.push(f.loadGeometry()[0][0]); }
+  for (let i = 0; layer && i < layer.length; i++) { const f = layer.feature(i); if (f.properties.hide_3d) for (const r of f.loadGeometry()) if (area(r) > 0) { let x = 0, y = 0; for (const p of r) { x += p.x / r.length; y += p.y / r.length; } whole.push({ r, x, y, col: colour(f.properties.colour), old: old.some((p) => has(r, p.x, p.y)) }); } }
   for (let i = 0; layer && i < layer.length; i++) {
     const f = layer.feature(i), P = f.properties; if (P.hide_3d) continue;
     // One feature holds every building with the same height and colour.
     const polys = []; for (const ring of f.loadGeometry()) { const q = ring.slice(0, -1); if (q.length < 3) continue; const a = area(q); if (a > 0) polys.push([q]); else if (polys.length) polys[polys.length - 1].push(q); }
     for (const raw of polys) {
       const rings = raw.map(clip).filter((r) => r.length > 2); if (!rings.length || rings[0] === undefined) continue; const outer = rings[0], m2 = Math.abs(area(raw[0])) * unit * unit; if (m2 < 12) continue;
-      let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; const seed = hash(Math.round(cx / 8), Math.round(cy / 8));
+      let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; const W = whole.find((w) => has(w.r, cx, cy)), kx = W?.x ?? cx, ky = W?.y ?? cy, stone = W ? W.old : old.some((p) => has(raw[0], p.x, p.y)), seed = hash(Math.round(kx / 8), Math.round(ky / 8));
       let h = P.render_height ?? 5; const low = P.render_min_height ?? 0; if (h === 5 && !low) h = 4 + seed * 4; if (h - low < 0.5) continue; if (!full && h < BIG) continue;
       let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } const base = sum / n, top = base + h, bot = low ? base + low : min - 2;
       const lon = (tx + cx / EXT) / N * 360 - 180, lat = Math.asin(tileDir(tx, ty, cx, cy)[1]) / RAD, pyramid = !low && h > 40 && PYRAMIDS.some((p) => Math.hypot(p[0] - lon, p[1] - lat) < 0.0012);
-      const glass = h > 55 && seed > 0.3 || h > 28 && seed > 0.75, own = paint(P.colour), pick = (l) => rgb(l[Math.floor(hash(cx, cy) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? pick(glass ? GLASS : WALLS), roof = pyramid ? wall : h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
+      const glass = !stone && (h > 55 && seed > 0.3 || h > 28 && seed > 0.75), own = colour(P.colour) ?? W?.col, pick = (l) => rgb(l[Math.floor(hash(kx, ky) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? pick(stone ? STONE : glass ? GLASS : WALLS), shaped = pyramid ? null : more.roof(raw[0], unit), plan = roofPlan(shaped, raw[0], unit, h - low), eave = top - (plan?.rise ?? 0), roof = pyramid ? wall : shaped?.col?.map((v, i, c) => v * 0.6 + (c[0] + c[1] + c[2]) * 0.133) ?? (h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF)), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
       const b = bucket(Math.min(EXT - 1, Math.max(0, cx)), Math.min(EXT - 1, Math.max(0, cy))), up = tileDir(tx, ty, cx, cy), l = Math.hypot(up[0], up[2]), east = [-up[2] / l, 0, up[0] / l], north = [-up[1] * up[0] / l, l, -up[1] * up[2] / l], floors = Math.max(1, Math.round(h / 3.5));
       if (pyramid) {
         const apex = up; for (let k = 0; k < outer.length; k++) { const p = outer[k], q = outer[(k + 1) % outer.length], dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1, s = 0.62, nn = [0, 1, 2].map((a) => (east[a] * dy / L + north[a] * dx / L) * 0.785 + up[a] * s); const a = put(b, tileDir(tx, ty, p.x, p.y), bot, nn, cw, -1, -1), c = put(b, tileDir(tx, ty, q.x, q.y), bot, nn, cw, -1, -1), e = put(b, apex, top, nn, cw, -1, -1); tri(b, a, c, e); }
@@ -51,21 +54,32 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf }) {
         for (const ring of rings) {
           let u = 0; for (let k = 0; k < ring.length; k++) {
             const p = ring[k], q = ring[(k + 1) % ring.length]; if (onEdge(p, q)) continue; const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy); if (L < 0.05) continue; const len = L * unit;
-            if (len > 6) u = Math.ceil(u); const u1 = u + (len > 6 ? Math.max(1, Math.round(len / 3.2)) : len / 3.2), nn = [0, 1, 2].map((a) => east[a] * dy / L + north[a] * dx / L), d0 = tileDir(tx, ty, p.x, p.y), d1 = tileDir(tx, ty, q.x, q.y), v0 = (bot - base) / h * floors;
-            const a = put(b, d0, bot, nn, cw, u, v0), c = put(b, d1, bot, nn, cw, u1, v0), e = put(b, d1, top, nn, cw, u1, floors), g = put(b, d0, top, nn, cw, u, floors); tri(b, a, c, e); tri(b, a, e, g); u = u1;
+            if (len > 6) u = Math.ceil(u); const u1 = u + (len > 6 ? Math.max(1, Math.round(len / 3.2)) : len / 3.2), nn = [0, 1, 2].map((a) => east[a] * dy / L + north[a] * dx / L), d0 = tileDir(tx, ty, p.x, p.y), d1 = tileDir(tx, ty, q.x, q.y), v0 = stone ? -1 : (bot - base) / h * floors, v1 = stone ? -1 : floors;
+            if (!plan) { const a = put(b, d0, bot, nn, cw, u, v0), c = put(b, d1, bot, nn, cw, u1, v0), e = put(b, d1, top, nn, cw, u1, v1), g = put(b, d0, top, nn, cw, u, v1); tri(b, a, c, e); tri(b, a, e, g); }
+            else { const w = bends(p, q, plan.cuts), at = (s, r) => put(b, tileDir(tx, ty, s.x, s.y), r, nn, cw, u + (u1 - u) * s.k, stone ? -1 : (r - base) / h * floors), tall = (s) => eave + plan.rise * plan.f(s.x, s.y); for (let m = 1; m < w.length; m++) { const a = at(w[m - 1], bot), c = at(w[m], bot), e = at(w[m], tall(w[m])), g = at(w[m - 1], tall(w[m - 1])); tri(b, a, c, e); tri(b, a, e, g); } }
+            if (full && low < 1 && len > 2.4 && ring === rings[0]) walls.push([p.x, p.y, q.x, q.y, base, eave]); u = u1;
           }
         }
         const flat = rings.flat(), holes = []; let at = 0; for (const r of rings) { if (at) holes.push(at); at += r.length; } const T = earcut(flat.flatMap((p) => [p.x, p.y]), holes);
-        for (const [r, nn, on] of [[top, up, true], [bot, up.map((q) => -q), low > 2]]) { if (!on) continue; const o = b.pos.length / 3; for (const p of flat) put(b, tileDir(tx, ty, p.x, p.y), r, nn, cr, -1, -1); for (let k = 0; k < T.length; k += 3) tri(b, o + T[k], o + T[k + 1], o + T[k + 2]); }
+        for (const [r, nn, on] of [[top, up, true], [bot, up.map((q) => -q), low > 2]]) { if (!on || plan && r === top) continue; const o = b.pos.length / 3; for (const p of flat) put(b, tileDir(tx, ty, p.x, p.y), r, nn, cr, -1, -1); for (let k = 0; k < T.length; k += 3) tri(b, o + T[k], o + T[k + 1], o + T[k + 2]); }
       }
-      if (full) { foot.items.push(foot.rings.length / 2, rings.length, bot, top, pyramid ? base : 0); for (const r of rings) { foot.rings.push(foot.pts.length / 2, r.length); for (const p of r) foot.pts.push(p.x, p.y); } }
+      if (plan) for (const f of roofFaces(plan, rings)) { // [east, north, up] in metres
+        const m = f.map(([x, y, z]) => [x * unit, -y * unit, z * plan.rise]), A = m[1].map((v, i) => v - m[0][i]), B = m[2].map((v, i) => v - m[0][i]); let q = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const L = Math.hypot(...q); if (L < 1e-5) continue; const out = plan.profile ? [(m[0][0] - plan.cx * unit) * 0.3, (m[0][1] + plan.cy * unit) * 0.3, 0.2] : [0, 0, 1], s = (q[0] * out[0] + q[1] * out[1] + q[2] * out[2] < 0 ? -1 : 1) / L; q = q.map((v) => v * s);
+        const nn = [0, 1, 2].map((a) => east[a] * q[0] + north[a] * q[1] + up[a] * q[2]), v = f.map(([x, y, z]) => put(b, tileDir(tx, ty, x, y), eave + z * plan.rise, nn, cr, -1, -1)); tri(b, v[0], v[1], v[2]);
+      }
+      // The last number says where a sloped top begins; pyramids can be climbed from the ground, so theirs is negative.
+      if (full) { const c = Math.floor(cx / 128) * 100 + Math.floor(cy / 128); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of rings[0]) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } for (let i = Math.floor(x0 / 128); i <= Math.floor(x1 / 128); i++) for (let j = Math.floor(y0 / 128); j <= Math.floor(y1 / 128); j++) { const k = i * 100 + j, v = [x0, y0, x1, y1, rings, low]; if (sides.has(k)) sides.get(k).push(v); else sides.set(k, [v]); }
+        foot.items.push(foot.rings.length / 2, rings.length, bot, top, pyramid ? -base : plan ? eave : 0); for (const r of rings) { foot.rings.push(foot.pts.length / 2, r.length); for (const p of r) foot.pts.push(p.x, p.y); } }
     }
   }
-  const decks = full ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri) : null, woods = full ? trees(layers, t, tx, ty, unit) : null;
+  const decks = full ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri) : null, woods = full ? trees(layers, t, tx, ty, unit, more.trees > 40) : null;
+  const road = full ? roadFinder(layers, unit) : null, within = (x, y) => (sides.get(Math.floor(x / 128) * 100 + Math.floor(y / 128)) ?? []).some(([a, b, c, d, rings, low]) => { if (low > 3 || x < a || y < b || x > c || y > d) return false; let hit = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; });
+  if (full && extra) woods.groves.push(...furnish(more, t, tx, ty, unit, road)); let shops = null;
+  if (full) { shops = shopSigns(layers, walls, within, tx, ty, unit, road).map(([name, kind, x, y, nx, ny, r, w]) => { const d = tileDir(tx, ty, x, y), l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l]; return [name, kind, d, r, [0, 1, 2].map((i) => E[i] * nx - F[i] * ny), w]; }); }
   const transfer = [], meshes = [...buckets.values()].map((b) => { const m = { pos: new Float32Array(b.pos), nor: new Float32Array(b.nor), col: new Float32Array(b.col), uv: new Float32Array(b.uv), idx: new Uint32Array(b.idx) }; for (const k in m) transfer.push(m[k].buffer); return m; });
   const F = full ? { pts: new Float32Array(foot.pts), rings: new Uint32Array(foot.rings), items: new Float64Array(foot.items), unit } : null; if (F) transfer.push(F.pts.buffer, F.rings.buffer, F.items.buffer);
   if (woods) for (const g of woods.groves) for (const k in g.kinds) transfer.push(g.kinds[k].buffer);
-  return { meshes, C, foot: F, decks, woods, transfer };
+  return { meshes, C, foot: F, decks, woods, shops, transfer };
 }
 
 // ---------- bridges ----------
@@ -109,14 +123,15 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri) {
 // ---------- trees ----------
 const CELL2 = 512; let paper;
 /** Trees where the map says there is a forest or a park, kept off roads, buildings and water. */
-function trees(layers, t, tx, ty, unit) {
+function trees(layers, t, tx, ty, unit, mapped) {
   paper ??= new OffscreenCanvas(CELL2, CELL2).getContext('2d', { willReadFrequently: true }); const g = paper, s = CELL2 / EXT; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, CELL2, CELL2); g.setTransform(s, 0, 0, s, 0, 0);
   const each = (n, fn) => { const l = layers[n]; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i); if (f.type > 1 && fn(f.properties, f.type) !== false) { g.beginPath(); for (const r of f.loadGeometry()) r.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); if (f.type === 3) g.fill('evenodd'); else g.stroke(); } } };
   each('park', (p, k) => k === 3 && (g.fillStyle = '#080')); each('landcover', (p, k) => { if (k !== 3) return false; if (p.class === 'wood') g.fillStyle = '#f00'; else if (p.class === 'grass' && /park|garden|village_green/.test(p.subclass)) g.fillStyle = '#080'; else if (['sand', 'ice', 'rock', 'farmland'].includes(p.class)) g.fillStyle = '#000'; else return false; });
   g.fillStyle = g.strokeStyle = '#000'; each('water', (p, k) => k === 3); each('building', () => true); g.lineCap = 'round'; each('transportation', (p, k) => { if (p.brunnel === 'tunnel') return false; if (k === 2) g.lineWidth = ((LANE[p.class] ?? 4) + 3) / unit; });
   const px = g.getImageData(0, 0, CELL2, CELL2).data, cell = EXT / CELL2, m2 = (cell * unit) ** 2; let wish = 0, any = false; for (let i = 0; i < px.length; i += 4) wish += px[i] > 128 ? m2 / 110 : px[i + 1] > 60 ? m2 / 620 : 0; const k = Math.min(1, 9000 / Math.max(1, wish)), groves = new Map(), lat = Math.abs(Math.asin(tileDir(tx, ty, EXT / 2, EXT / 2)[1])) / RAD;
   for (let j = 0; j < CELL2; j++) for (let i = 0; i < CELL2; i++) {
-    const o = (j * CELL2 + i) * 4, wood = px[o] > 128; if (!wood && px[o + 1] <= 60) continue; any = true; const a = tx * 512 + i, b = ty * 512 + j; if (hash(a, b) > m2 / (wood ? 110 : 620) * k) continue; const x = (i + hash(a, b + 0.5)) * cell, y = (j + hash(a + 0.5, b)) * cell, d = tileDir(tx, ty, x, y), q = t.ground(...d), h = q.r - 6371000; if (q.liquid || h > 4300 - lat * 32) continue;
+    const o = (j * CELL2 + i) * 4, wood = px[o] > 128; if (!wood && px[o + 1] <= 60) continue; any = true; if (!wood && mapped) continue; // parks here have their real trees
+    const a = tx * 512 + i, b = ty * 512 + j; if (hash(a, b) > m2 / (wood ? 110 : 620) * k) continue; const x = (i + hash(a, b + 0.5)) * cell, y = (j + hash(a + 0.5, b)) * cell, d = tileDir(tx, ty, x, y), q = t.ground(...d), h = q.r - 6371000; if (q.liquid || h > 4300 - lat * 32) continue;
     const u = hash(a + 0.3, b + 0.7), kind = lat < 26 && h < 700 && u < 0.35 ? 'palm' : lat > 54 || h > 1500 || lat > 34 && u < 0.28 ? 'pine' : 'round', c = Math.floor(i / 64) * 8 + Math.floor(j / 64); let G = groves.get(c); if (!G) groves.set(c, G = { C: d.map((v) => v * q.r), kinds: {}, solids: [] });
     const z = 1 + hash(a + 0.9, b + 0.1) * 1.4, z2 = z * (0.85 + u * 0.4), yaw = u * 40, l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l], cs = Math.cos(yaw), sn = Math.sin(yaw), X = d.map((v, n) => v * q.r - G.C[n]); (G.kinds[kind] ??= []).push(...E.map((v, n) => (v * cs + F[n] * sn) * z), 0, ...d.map((v) => v * z2), 0, ...F.map((v, n) => (v * cs - E[n] * sn) * z), 0, ...X, 1); G.solids.push(...X, z * 0.45);
   }

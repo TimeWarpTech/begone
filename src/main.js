@@ -1,3 +1,6 @@
+import '@fontsource/bangers/latin-400.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-800.css';
 import {
   Engine, Scene, FreeCamera, Vector3, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
   ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, TransformNode, Effect,
@@ -15,6 +18,7 @@ import { Elevation, Photos, Places } from './earth.js';
 import { Life, SPECIES } from './life.js';
 import { Craft } from './craft.js';
 import { FlatMap } from './map.js';
+import { City } from './city.js';
 import { lonLatOf } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,8 +53,9 @@ pipe.imageProcessing.contrast = 1.1; pipe.imageProcessing.exposure = 1.15; pipe.
 // ---------- load real elevation, then build both star systems ----------
 const share = (buf, T) => { if (!window.crossOriginIsolated) return new T(buf); const s = new T(new SharedArrayBuffer(buf.byteLength)); s.set(new T(buf)); return s; };
 const load = async (f, T) => { const r = await fetch(`/dem/${f}.bin`); if (!r.ok) throw new Error(`Missing map data: ${f}`); return share(await r.arrayBuffer(), T); };
-const status = (t) => { $('status').textContent = t; };
-status('Loading maps of Earth, Mars and the Moon');
+/** The loading screen: what is happening and how far along it is. */
+const status = (t, k) => { $('loadtext').textContent = t; if (k !== undefined) $('loadfill').style.transform = `scaleX(${k})`; };
+status('Unfolding the maps', 0.08);
 let earthDem, marsDem, moonDem, earthColor, ringTex, placeData;
 try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), load('earth', Int16Array), load('mars', Int16Array), load('moon', Int16Array), load('earth_color', Uint8Array), ringTexture(scene)]); }
 catch (e) { status(`${e.message}. Reload the page to try again.`); throw e; }
@@ -77,8 +82,11 @@ const byName = (n) => bodies.find((b) => b.name === n);
 systems[1].forEach((b) => b.setActive(false));
 const home = byName('Earth'), elevation = new Elevation(pool, store), photos = new Photos(scene); home.elevation = elevation; const START = lonLat(origin[1], origin[2]);
 home.materials.forEach((m) => photos.layers.forEach((l, i) => m.setTexture('uS' + i, l.t)));
+const photoMats = [...home.materials], city = new City(scene, home, pool, elevation); home.materials.push(...city.materials);
+/** Where something at radius `r` would stand: the ground, or the roof under it. */
+const standOn = (P, d, r) => { const g = P.ground(d); if (P !== home) return g; const top = city.roof(d, r); return top > g.r ? { r: top, n: d.clone(), liquid: false, roof: true } : g; };
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
-status(`Loading the real ${origin[0]}`); await within(elevation.region(START), 9000);
+status(`Flying to ${origin[0]}`, 0.35); await within(elevation.region(START), 9000); await within(city.around(START), 7000);
 systems[0].forEach((b) => b.setActive(true));
 
 // ---------- ship, player, crystals ----------
@@ -99,6 +107,7 @@ const crystals = systems.flatMap((list, s) => list.filter((b) => b.landable).map
   return { crystal: true, name: 'Crystal', sys: s, planet: p, dir, node, gem, beam, r: p.ground(dir).r, get pos() { return p.pos.add(this.dir.scale(this.r)); }, taken: false };
 }));
 
+const crystalId = (c) => `${c.sys}:${c.planet.name}`;
 const GEAR = 2.0;
 const spot = home.findSpot(START, 150 / home.R, rng(12), 3), shipG = home.ground(spot);
 const ship = {
@@ -127,7 +136,7 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, ...JSON.parse(localStorage.getItem('begone') ?? '{}') };
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'normal', paint: 0, suit: 0, seen: [], taken: [], ...JSON.parse(localStorage.getItem('begone') ?? '{}') };
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
 addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => keys.clear());
@@ -137,7 +146,7 @@ const key = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0), sound = new Sound();
 // With the mouse captured, a click gets you in or out of a parked ship.
 canvas.addEventListener('click', () => { if (!playing) return; const held = document.pointerLockElement === canvas; if (!held) lock(); if (mode === 'ship' ? ship.landed : held) pressed.add('KeyE'); });
 $('prompt').addEventListener('click', () => { if (playing && (mode === 'foot' || ship.landed || $('prompt').textContent.includes('E to'))) pressed.add('KeyE'); });
-let msgT; function say(t, sub = '', ms = 5000) { $('msg').innerHTML = ''; $('msg').append(t); if (sub) { const p = document.createElement('p'); p.textContent = sub; $('msg').append(p); } $('msg').style.opacity = 1; clearTimeout(msgT); msgT = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
+let msgT; function say(t, sub = '', ms = 5000) { $('msg').innerHTML = ''; $('msg').append(t); if (sub) { const p = document.createElement('p'); p.textContent = sub; $('msg').append(p); } $('msg').style.opacity = 1; $('msg').classList.remove('stamp'); void $('msg').offsetWidth; $('msg').classList.add('stamp'); clearTimeout(msgT); msgT = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 const fmt = (m) => (m < 1000 ? `${Math.round(m)} m` : m < 1e5 ? `${(m / 1000).toFixed(1)} km` : m < 1e9 ? `${Math.round(m / 1000).toLocaleString('en')} km` : m < 0.1 * AU ? `${(m / 1e9).toFixed(1)} million km` : `${(m / AU).toFixed(2)} AU`);
 const fmtV = (v) => (v < 1000 ? `${Math.round(v)} m/s` : v < 0.01 * C ? `${(v / 1000).toLocaleString('en', { maximumFractionDigits: v < 1e5 ? 1 : 0 })} km/s` : `${(v / C).toFixed(v < 10 * C ? 2 : 0)} × light speed`);
@@ -151,6 +160,7 @@ const star = () => bodies.find((b) => b.def.type === 'sun');
 const DEATHS = {
   impact: (b, v) => ['Crashed into ' + the(b), `You hit the ground at ${fmtV(v)}. At that speed the ship is destroyed instantly.`],
   burn: (b) => ['Burned up over ' + the(b), 'Air could not move out of the way fast enough. It was squeezed into plasma hotter than the hull could take. Real capsules survive by slowing down high up, where the air is thin.'],
+  wall: (b, v) => ['Crashed into a building', `You hit the wall at ${fmtV(v)}. Turn safety on with X to bounce off instead.`],
   star: (b) => [`Vaporised by the ${b.name === 'Sun' ? 'Sun' : 'star'}`, 'Sunlight alone heated the hull past melting point, long before you reached the surface. The Parker Solar Probe, the closest ever, stays 6 million km away.'],
   crush: (b) => ['Crushed inside ' + b.name, `The pressure passed 100 times Earth’s. The ${b.name === 'Jupiter' ? 'real Galileo probe lasted 58 minutes here before it was lost' : 'gas only gets denser below, and there is never a surface to land on'}.`],
   venus: () => ['Failed on Venus', 'Heat of 460 °C soaked through the hull. The toughest real lander, Venera 13, lasted about two hours.'],
@@ -232,7 +242,7 @@ function updateShip(dt, active) {
   if (ship.dead) return;
   const body = nearest(ship.pos), rel = ship.pos.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), type = body.def.type;
   if (body !== ship.body) ship.body = body;
-  const g = body.ground(up); ship.alt = r - g.r; ship.h = r - body.R;
+  const g = standOn(body, up, r - GEAR + 1); ship.alt = r - g.r; ship.h = r - body.R;
   const thr = active ? key('KeyW') - key('KeyS') : 0, lift = active ? key('Space') - key('KeyC') : 0;
   if (active) {
     ship.sx = clamp(ship.sx + mx * 0.0022, -1, 1); ship.sy = clamp(ship.sy + my * 0.0022, -1, 1);
@@ -319,7 +329,11 @@ function updateShip(dt, active) {
   const gap1 = body.ringGap?.(ship.pos); if (gap0 != null && gap1 != null && Math.sign(gap0) !== Math.sign(gap1) && ship.vel.length() > 3000 && !ship.nav) { destroy('ring', body, ship.vel.length()); return; }
 
   if (!body.landable) return;
-  const rel2 = ship.pos.subtract(body.pos), r2 = rel2.length(), up2 = rel2.scale(1 / r2), g2 = body.ground(up2);
+  const rel2 = ship.pos.subtract(body.pos), r2 = rel2.length(), up2 = rel2.scale(1 / r2), g2 = standOn(body, up2, r2 - GEAR + 1.5);
+  if (body === home && r2 - g2.r < 1500) {
+    // Walls stop the ship. With safety off, hitting one at speed destroys it.
+    const p = city.push(up2, r2 - GEAR + 1.6, r2 + 2, 5); if (p) { const v = ship.vel.length(), w = p.normalizeToNew(), into = -dot(ship.vel, w); if (!ship.safety && into > 35) { destroy('wall', body, v); return; } ship.pos.addInPlace(p); if (into > 0) { ship.vel.addInPlace(w.scale(into)); if (into > 12) { ship.throttle *= 0.3; shakeAmt = Math.max(shakeAmt, 0.4); sound.thud(); } } }
+  }
   if (r2 < g2.r + GEAR) {
     const v = ship.vel.length(), into = -dot(ship.vel, g2.n); ship.pos = body.pos.add(up2.scale(g2.r + GEAR));
     if (!ship.safety && (into > 35 || v > 400)) { destroy('impact', body, v); return; }
@@ -352,10 +366,11 @@ function updatePlayer(dt) {
   if (player.grounded) player.fuel = Math.min(1, player.fuel + dt * 0.8);
   player.vr -= P.gravity * dt;
   const local = rel.add(player.v.scale(dt));
-  for (const n of P.propTiles) { const s = n.solids, lx = local.x - n.C.x, ly = local.y - n.C.y, lz = local.z - n.C.z;
+  for (const n of P.propTiles) for (const s of city.failed && n.invented ? [n.solids, n.invented] : [n.solids]) { const lx = local.x - n.C.x, ly = local.y - n.C.y, lz = local.z - n.C.z;
     for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + 0.35; if (dx * dx + dy * dy + dz * dz < min * min + 6) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 3.5) local.addInPlace(t.scale((min - l) / l)); } } }
   const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 6) { const t = flat(sd, up), l = t.length(); if (l < 3.2 && l > 1e-4) local.addInPlace(t.scale((3.2 - l) / l)); }
-  up = local.normalizeToNew(); const g = P.ground(up), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt;
+  if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = city.push(local.normalizeToNew(), feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
+  up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt;
   if (r <= floor || (player.grounded && r - floor < 0.8)) { if (player.vr < -9) sound.thud(); r = floor; player.vr = 0; player.grounded = true; } else player.grounded = false;
   player.swim = g.liquid && r - floor < 0.3; player.pos = P.pos.add(up.scale(r)); player.up = up;
   if (moving) player.face = Vector3.Lerp(tangent(player.face, up), move, ease(10, dt)); player.face = tangent(player.face, up);
@@ -365,7 +380,7 @@ function updatePlayer(dt) {
   astro.legs[0].rotation.x = sw - air; astro.legs[1].rotation.x = -sw + air * 0.6; astro.arms[0].rotation.x = -sw * 0.9 - air; astro.arms[1].rotation.x = sw * 0.9 - air;
   astro.jets.forEach((j) => { j.setEnabled(player.jet); j.scaling.y = 0.7 + Math.random() * 0.6; });
   for (const c of crystals) if (!c.taken && c.planet === P && Vector3.Distance(c.pos, player.pos) < 4.5) {
-    c.taken = true; c.node.setEnabled(false); sound.chime(); const left = crystals.filter((q) => !q.taken).length, here = crystals.filter((q) => !q.taken && q.sys === sysId).length;
+    c.taken = true; opts.taken = crystals.filter((q) => q.taken).map(crystalId); keep(); c.node.setEnabled(false); sound.chime(); const left = crystals.filter((q) => !q.taken).length, here = crystals.filter((q) => !q.taken && q.sys === sysId).length;
     say(left ? `${P.name} crystal collected` : 'Every crystal collected', left ? (here ? `${left} to go` : sysId ? `${left} left in the solar system` : `${left} left, all beyond the black hole`) : 'Both star systems are yours to explore', 6000);
   }
 }
@@ -375,7 +390,8 @@ function interact() {
   if (mode === 'foot') { if (Vector3.Distance(player.pos, ship.pos) > 10) return; mode = 'ship'; astro.root.setEnabled(false); camQ = ship.q.clone(); startBlend(); sound.click(); return; }
   const P = ship.body;
   if (ship.landed) {
-    const d = ship.pos.add(rot(new Vector3(7.8, 0, 2.5), ship.q)).subtract(P.pos).normalize(), g = P.ground(d);
+    // Step out on a side that is level with the ship, which matters on a roof.
+    const feet = Vector3.Distance(ship.pos, P.pos) - GEAR, sides = [[7.8, 2.5], [-7.8, 2.5], [0, -9], [0, 9], [5.5, 0], [-5.5, 0], [0, -5.5], [0, 5.5], [3.5, 0], [-3.5, 0], [0, -3.5], [0, 3.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5]].map(([x, z]) => { const d = ship.pos.add(rot(new Vector3(x, 0, z), ship.q)).subtract(P.pos).normalize(); return { d, g: standOn(P, d, feet + 1) }; }), { d, g } = sides.find((s) => Math.abs(s.g.r - feet) < 2.5 && !(P === home && city.inside(s.d, feet + 1.2))) ?? sides.reduce((a, b) => Math.abs(b.g.r - feet) < Math.abs(a.g.r - feet) ? b : a);
     Object.assign(player, { planet: P, pos: P.pos.add(d.scale(g.r)), up: d, v: Vector3.Zero(), vr: 0, heading: rot(FWD, ship.q), face: rot(FWD, ship.q), pitch: 0.06, grounded: true });
     mode = 'foot'; astro.root.setEnabled(true); cockpit = false; startBlend(); sound.click();
   } else if (P.landable && ship.alt < P.R * 4) { ship.nav = ship.face = null; endDrive(); ship.safety = true; if (!ship.auto) ship.spot = null; ship.auto = true; say(`Landing on ${the(P)}`, '', 2000); }
@@ -394,8 +410,13 @@ function updateCamera(dt) {
     pos.addInPlace(jitter(ship.boost * 0.04 + ship.turboK * 0.06 + shakeAmt * 0.6 + (ship.stag > 1100 ? 0.12 : 0) + warp * 0.3));
   } else { const up = player.up; q = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, player.pitch)); pos = player.pos.add(up.scale(1.9)).add(rot(new Vector3(0.5, 0, -5.5), q)); }
   const b = mode === 'ship' ? ship.body : player.planet;
+  if (b === home && !cockpit) {
+    // Do not let the camera go inside a building: bring it closer instead.
+    const eye = mode === 'ship' ? ship.pos.add(rot(UP, ship.q).scale(2)) : player.pos.add(player.up.scale(1.7)); if (Vector3.Distance(eye, home.pos) < home.R + 10000) for (let i = 1; i <= 10; i++) { const p = Vector3.Lerp(eye, pos, i / 10).subtract(home.pos), l = p.length(); if (city.inside(p.scale(1 / l), l)) { pos = Vector3.Lerp(eye, pos, Math.max(0.12, (i - 1.3) / 10)); break; } }
+  }
   if (b.landable) { const d = pos.subtract(b.pos), l = d.length(); if (l < b.R + 30000) { const u = d.scale(1 / l), m = b.ground(u).r + 0.7; if (l < m) pos = b.pos.add(u.scale(m)); } }
   if (blend < 1) { blend = Math.min(1, blend + dt / 0.9); const t = smooth(0, 1, blend); pos = Vector3.Lerp(blendFrom.rel.add(ship.pos), pos, t); q = Quaternion.Slerp(blendFrom.q, q, t); }
+  { const m = menuCamera(dt, pos, q); if (m) { pos = m.pos; q = m.q; fov = 1; } }
   camAbs = pos; camera.rotationQuaternion.copyFrom(q); camera.fov += (fov - camera.fov) * ease(4, dt);
 }
 
@@ -426,7 +447,8 @@ function drawMark(focus) {
   const wide = Math.max(2, d * 0.005), tall = Math.max(400, d * 0.35); markBeam.scaling.set(wide, tall, wide); markBeam.position = p.add(mark.dir.scale(tall / 2)).subtract(focus); markBeam.rotationQuaternion = look(tangent(FWD, mark.dir), mark.dir);
 }
 const life = new Life(scene, {
-  found: (name, n) => { say(`${name} found`, `Life found ${n} of ${SPECIES.length - 1}`, 3500); sound.chime(); },
+  saved: opts.seen,
+  found: (name, n) => { opts.seen = [...life.seen]; keep(); say(`${name} found`, `Life found ${n} of ${SPECIES.length - 1}`, 3500); sound.chime(); },
   contact: (() => { const met = new Set(); return (n) => { if (met.has(n)) return; met.add(n); say('First contact', `The ${n}s come over to look at you`, 6000); }; })(),
 });
 /** What the map says about a direction from the centre of the Earth. */
@@ -514,7 +536,7 @@ const meteors = new Meteors(scene, {
 });
 
 // ---------- frame ----------
-let time = 0, frame = 0;
+let time = 0, frame = 0; const eh0 = (p) => Vector3.Distance(p, home.pos) - home.R;
 function step(dt) {
   time += dt; frame++; moveSky(dt);
   if (playing) {
@@ -540,7 +562,7 @@ function step(dt) {
   camera.position = camAbs.subtract(focus);
   shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
-  const thick = a ? Math.exp(-Math.max(0, hk) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
+  const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
   sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; sunLight.intensity = 1.1 * (1 - over) * (1 - deep * 0.95);
   ambient.direction = up; ambient.intensity = 1; const k = thick * day * (1 + over * 1.4); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
@@ -550,15 +572,16 @@ function step(dt) {
   const camF = rot(FWD, camera.rotationQuaternion), ctx = { cam: camAbs, focus, q: camera.rotationQuaternion.clone(), spin: sysId ? 0 : clock.spin };
   for (const m of live) { m.setVector3('uCam', camera.position); m.setVector3('uFwd', camF); m.setFloat('uTime', time % 3600); }
   if (!sysId) {
-    const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), home.materials);
+    const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), photoMats);
     // Keep the exact ground under the ship and the player loaded.
     if (eh < 150e3 && frame % 15 === 0) { elevation.region(d); if (mode === 'ship') elevation.region(ship.pos.add(ship.vel.scale(3)).subtract(home.pos).normalize()); }
   }
   { const a = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, engine.getAspectRatio(camera))); ctx.view = { f: camF, c: Math.cos(a), s: Math.sin(a) }; }
+  if (!sysId && body === home && eh0(focus) < 20000) city.update(up, mode === 'ship' ? ship.alt : 0, mode === 'ship' ? ship.vel.length() : 0, focus, camera.position, frame); else city.hide();
   for (const b of bodies) b.update(ctx);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', nearGround || ship.alt < 300 ? 1 : 0); }
   sky.update(camera.position, 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0), ctx.spin);
-  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(body.propTiles ?? []).flatMap((n) => n.props ?? [])];
+  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(city.casters ?? []), ...(body.propTiles ?? []).flatMap((n) => n.props ?? [])];
 
   for (const c of crystals) {
     const on = !c.taken && c.sys === sysId && c.planet === body && hk < body.R / 1000 * 4; c.node.setEnabled(on); if (!on) continue; c.node.position = c.pos.subtract(focus); c.gem.rotation.y = time * 1.4; c.gem.position.y = 2 + Math.sin(time * 2) * 0.25;
@@ -578,10 +601,10 @@ function step(dt) {
   if (body.def.type === 'sun') sunLight.intensity *= hk < 0 ? 0.5 : 1;
   meteors.update(dt, { active: playing && !ship.dead && !warp && !ship.drive, body, focus, up, h: hk * 1000, vel: mode === 'ship' ? ship.vel : player.v, speed: ship.vel.length(), forward: ship.vel.length() > 5 ? ship.vel.normalizeToNew() : rot(FWD, ship.q), inShip: mode === 'ship', air: !!a, cam: camAbs, q: ctx.q });
   craft.update(focus, !sysId, look); drawMark(focus);
-  const on = playing || !started, walker = mode === 'foot';
-  life.update(playing || !started ? dt : 0, { on, playing, body, focus, up, alt: walker ? 0 : ship.alt, frame, inShip: !walker, landed: ship.landed, nova: !!sysId, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
+  const on = playing || !started || !!dive, walker = mode === 'foot';
+  life.update(on ? dt : 0, { on, playing, body, focus, up, alt: walker ? 0 : ship.alt, frame, inShip: !walker, landed: ship.landed, nova: !!sysId, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
   floaters(focus, body, thick);
-  sound.update(thrust / 4.2, clamp(thick + (hot > 0 ? 0.6 : 0), 0, 1), mode === 'ship' ? Math.min(900, ship.vel.length()) : 0);
+  if (!playing) sound.update(0, 0, 0); else sound.update(thrust / 4.2, clamp(thick + (hot > 0 ? 0.6 : 0), 0, 1), mode === 'ship' ? Math.min(900, ship.vel.length()) : 0);
   if (playing) { updateHud(); if (frame % 15 === 0) updateNav(); }
 }
 
@@ -597,9 +620,60 @@ function floaters(focus, body, thick) {
 // Draw near tiles first so hidden ground is skipped, and lower the resolution a little if the GPU falls behind.
 scene.setRenderingOrder(0, (a, b) => (a.getMesh().near ?? 0) - (b.getMesh().near ?? 0));
 let slow = 0, scale = engine.getHardwareScalingLevel();
-setInterval(() => { if (!playing || document.hidden) return; slow = engine.getFps() < 42 ? slow + 1 : 0; if (slow > 2 && scale < 1.8) { scale = Math.min(1.8, scale * 1.18); engine.setHardwareScalingLevel(scale); slow = 0; } }, 1000);
+const setQuality = () => { scale = { fast: 1.6, normal: 1 / Math.min(devicePixelRatio || 1, 1.25), sharp: 1 / Math.min(devicePixelRatio || 1, 2) }[opts.quality] ?? 1; engine.setHardwareScalingLevel(scale); }; setQuality();
+setInterval(() => { if (!playing || document.hidden || opts.quality === 'sharp') return; slow = engine.getFps() < 42 ? slow + 1 : 0; if (slow > 2 && scale < 1.8) { scale = Math.min(1.8, scale * 1.18); engine.setHardwareScalingLevel(scale); slow = 0; } }, 1000);
 // ---------- menu ----------
-const screens = ['home', 'map', 'live', 'controls', 'settings', 'credits'], show = (n) => { screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); if (n === 'map') drawMap(); };
+let view = 'ground', dive = null, spin = 0;
+/** Where the camera is while a menu is open: above the turning Earth, around the ship in the hangar, or diving down to the player. */
+function menuCamera(dt, pos, q) {
+  if (playing || view === 'ground' && !dive) return null; spin += dt;
+  if (view === 'hangar') { const up = ship.pos.subtract(ship.body.pos).normalize(), f = tangent(rot(FWD, ship.q), up), a = spin * 0.35 + 2.4, o = f.scale(Math.cos(a)).add(Vector3.Cross(up, f).scale(Math.sin(a))), at = ship.pos.add(o.scale(17)).add(up.scale(4.5)), z = ship.pos.subtract(at).normalize(); return { pos: at, q: Quaternion.RotationAxis(up, -0.26).multiply(look(z, up)) }; }
+  if (started && !dive) return null;
+  const F = pos.subtract(home.pos), l = F.length(), df = F.scale(1 / l), e = tangent(UP, df), n = Vector3.Cross(df, e), w = spin * 0.02, ds = df.add(e.scale(-0.35 * Math.cos(w))).add(n.scale(0.3 * Math.sin(w) + 0.25)).normalize(), wide = Math.min(1, innerWidth / innerHeight / 1.6);
+  const back = look(ds.scale(-1), tangent(UP, ds)), aside = Quaternion.RotationAxis(tangent(UP, ds), -0.34 * wide).multiply(back); if (!dive) return { pos: home.pos.add(ds.scale(home.R * 2.7)), q: aside };
+  dive.t += dt / 3.6; if (dive.t >= 1) { endDive(); return null; }
+  const k = smooth(0, 1, dive.t), alt = Math.exp(Math.log(home.R * 1.7) * (1 - k) + Math.log(4) * k), d = Vector3.Lerp(ds, df, smooth(0, 0.55, dive.t)).normalize(), at = home.pos.add(d.scale(l - 4 + alt)), down = look(d.scale(-1), tangent(rot(FWD, q), d));
+  return { pos: at, q: Quaternion.Slerp(Quaternion.Slerp(aside, down, smooth(0, 0.35, dive.t)), q, smooth(0.62, 1, dive.t)) };
+}
+function endDive() { dive = null; home.hold = false; playing = true; $('hud').hidden = false; sound.thud(); shakeAmt = 0.25; const c = crystals.find((q) => q.planet === home); say(origin[0], c.taken ? 'Board your ship and go' : 'Find the crystal, or board your ship', 6000); }
+const screens = ['home', 'map', 'live', 'hangar', 'extras', 'controls', 'settings', 'credits'], opener = {};
+const buttons = () => [...document.querySelectorAll('#start section:not([hidden]) :is(button, input, select)')].filter((b) => !b.disabled && !b.hidden && b.offsetWidth);
+const show = (n) => {
+  if (n !== 'home') opener.last = document.activeElement; screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' ? 'hangar' : 'space';
+  if (n === 'map') drawMap(); if (n === 'extras') drawExtras(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === 'home' && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
+};
+const tip = (b) => { if (b?.dataset.tip) $('tip').textContent = b === $('play') && started ? 'Back to your flight' : b.dataset.tip; };
+$('start').addEventListener('focusin', (e) => { tip(e.target); if (e.target.tagName === 'BUTTON') sound.tick(); });
+$('start').addEventListener('mouseover', (e) => { const b = e.target.closest('button'); if (b && !b.disabled && b !== document.activeElement && document.activeElement !== $('find')) b.focus({ preventScroll: true, focusVisible: true }); });
+$('start').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { if (b.classList.contains('back')) sound.back(); else sound.pick(); } });
+addEventListener('keydown', (e) => {
+  if ($('start').hidden || !$('splash').classList.contains('off') || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return; const t = document.activeElement, side = e.code === 'ArrowLeft' || e.code === 'ArrowRight'; if (t === $('find') || side && ['INPUT', 'SELECT'].includes(t?.tagName)) return;
+  e.preventDefault(); const l = buttons(), i = l.indexOf(t); l[(i + (e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1) + l.length) % l.length]?.focus({ focusVisible: true });
+});
+
+// The title: press any key once everything has loaded. That first key also lets the browser play sound.
+let waiting = false; const loaded = () => { waiting = true; $('splash').classList.add('ready'); status('Press any key'); };
+function openTitle() { if (!waiting) return; waiting = false; sound.start(); sound.volume(opts.vol); sound.pick(); $('splash').classList.remove('ready'); $('splash').classList.add('off'); home.hold = true; pausedAt = performance.now(); show('home'); }
+$('splash').onclick = openTitle; addEventListener('keydown', (e) => { if (waiting && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.stopImmediatePropagation(); openTitle(); } }, true);
+// Any key skips the dive.
+for (const k of ['keydown', 'mousedown']) addEventListener(k, () => { if (dive && dive.t > 0.08) endDive(); });
+
+// ---------- hangar and extras ----------
+const PAINTS = [['Classic', '#e4e2dc', '#e2622b', '#39414d'], ['Midnight', '#2a2540', '#d92f8a', '#14121f'], ['Sunset', '#ff8a1e', '#8e3bc4', '#3a1c4d'], ['Shark', '#6f8797', '#f0e8d8', '#2b3640'], ['Toxic', '#b7e23c', '#1c1c1c', '#2f3a18'], ['Hot rod', '#c0261b', '#ffc21a', '#1d1717']];
+const SUITS = [['White', '#f1efe9', '#e2622b'], ['Black', '#26242c', '#d92f8a'], ['Orange', '#e8742a', '#f0e8d8'], ['Blue', '#2f6fae', '#ffc21a']];
+const colour = (root, map) => root.getChildMeshes().forEach((m) => { const c = map[m.material?.name]; if (c) m.material.diffuseColor = Color3.FromHexString(c); });
+function dress() { const p = PAINTS[opts.paint] ?? PAINTS[0], s = SUITS[opts.suit] ?? SUITS[0]; colour(shipModel.root, { hull: p[1], wingMat: p[1], trim: p[2], hullDark: p[3] }); colour(astro.root, { suit: s[1], suitTrim: s[2] }); }
+function drawHangar() {
+  for (const [id, list, k] of [['paints', PAINTS, 'paint'], ['suits', SUITS, 'suit']]) $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'); dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (opts[k] === i ? ' on' : ''); b.setAttribute('aria-pressed', opts[k] === i); b.append(dot, p[0]); b.onclick = () => { opts[k] = i; keep(); dress(); for (const q of $(id).children) { const on = q === b; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } }; return b; }));
+}
+function drawExtras() {
+  const chip = (t, on, c, known) => { const e = document.createElement('span'); e.className = 'chip' + (on ? '' : ' no'); e.textContent = on || known ? t : '???'; if (c) e.style.setProperty('--c', c); return e; }, all = SPECIES.filter((n) => n !== 'Bird');
+  $('albumtitle').textContent = `Life found: ${all.filter((n) => life.seen.has(n)).length} of ${all.length}`; $('album').replaceChildren(...all.map((n, i) => chip(n, life.seen.has(n), ['#ff8a1e', '#ffc21a', '#7dc4e8', '#e58bc0'][i % 4])));
+  $('crystaltitle').textContent = `Crystals: ${crystals.filter((c) => c.taken).length} of ${crystals.length}`; $('crystallist').replaceChildren(...crystals.map((c) => chip(c.planet.name, c.taken, '#7dffe0', true)));
+}
+for (const c of crystals) if (opts.taken.includes(crystalId(c))) c.taken = true;
+dress();
+$('lucky').onclick = () => { const c = places.cities[Math.floor(Math.random() * places.cities.length)]; travel([c[0], c[1], c[2]]); };
 let pausedAt = 0;
 // ---------- the map (M) ----------
 const flatMap = new FlatMap($('live'), places, (p) => setMark(p)); $('cities').append(...places.cities.map((c) => { const o = document.createElement('option'); o.value = c[0]; return o; }));
@@ -624,20 +698,23 @@ $('golive').onclick = () => {
 };
 addEventListener('resize', () => { if (!$('s-live').hidden) flatMap.draw(); });
 function begin() {
-  playing = true; $('start').hidden = true; $('hud').hidden = false; lock(); sound.start(); sound.volume(opts.vol); document.activeElement?.blur();
-  if (!started) { started = true; say(origin[0], 'Find the crystal, or board your ship', 6000); }
+  $('start').hidden = true; lock(); sound.start(); sound.volume(opts.vol); document.activeElement?.blur();
+  if (!started) { started = true; view = 'ground'; home.hold = true; if (matchMedia('(prefers-reduced-motion: reduce)').matches) endDive(); else { dive = { t: 0 }; sound.dive(); } return; }
+  view = 'ground'; playing = true; $('hud').hidden = false;
 }
 function pause() {
-  if (!playing) return; playing = false; pausedAt = performance.now(); keys.clear(); ship.turbo = false; document.exitPointerLock?.(); sound.volume(0);
-  $('play').textContent = 'Resume'; $('tagline').textContent = 'Paused'; $('restart').hidden = false; $('start').hidden = false; $('hud').hidden = true; show('home');
+  if (!playing) return; playing = false; pausedAt = performance.now(); keys.clear(); ship.turbo = false; document.exitPointerLock?.();
+  $('play').lastElementChild.textContent = 'Resume'; opener.last = null; $('tagline').textContent = 'Paused'; $('restart').hidden = false; $('start').hidden = false; $('hud').hidden = true; show('home');
 }
 $('play').onclick = begin; $('restart').onclick = () => location.reload();
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => show(b.dataset.go); }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show('home'); });
 let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (held && !on) pause(); held = on; });
-addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && !$('s-live').hidden && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (started && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-home').hidden) show('home'); else begin(); } });
+addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && !$('s-live').hidden && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-home').hidden) { sound.back(); show('home'); } else if (started) begin(); } });
 const keep = () => localStorage.setItem('begone', JSON.stringify(opts));
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
+$('quality').value = opts.quality; $('quality').onchange = (e) => { opts.quality = e.target.value; keep(); setQuality(); };
+$('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 
 // The world map: click anywhere to go there. The dark part is where it is night.
@@ -662,18 +739,18 @@ function clearSpot() {
 }
 /** The nearest level place on Earth with room for the ship. */
 function openSpot(d0, f) {
-  const at = d0.scale(home.R), solid = [...home.live].filter((n) => n.solids && Vector3.Distance(n.C, at) < n.rad + 9500 && Math.acos(clamp(dot(n.dir, d0), -1, 1)) * home.R < n.rad + 400).flatMap((n) => { const o = []; for (let i = 0; i < n.solids.length; i += 4) o.push([n.C.x + n.solids[i], n.C.y + n.solids[i + 1], n.C.z + n.solids[i + 2], n.solids[i + 3]]); return o; });
+  const at = d0.scale(home.R), solid = [...home.live].filter((n) => n.solids && Vector3.Distance(n.C, at) < n.rad + 9500 && Math.acos(clamp(dot(n.dir, d0), -1, 1)) * home.R < n.rad + 400).flatMap((n) => { const o = [], S = city.failed ? [...n.solids, ...n.invented] : n.solids; for (let i = 0; i < S.length; i += 4) o.push([n.C.x + S[i], n.C.y + S[i + 1], n.C.z + S[i + 2], S[i + 3]]); return o; });
   const r = Vector3.Cross(d0, f); let best = null, score = -1e9;
   for (let k = 0; k < 160; k++) {
     const R = 5 * Math.sqrt(k) * 2.2, a = k * 2.4, d = d0.add(f.scale(Math.cos(a) * R / home.R)).add(r.scale(Math.sin(a) * R / home.R)).normalize(), g = home.ground(d); if (g.liquid || dot(g.n, d) < 0.9) continue;
-    const p = d.scale(g.r), room = solid.reduce((m, s) => Math.min(m, Math.hypot(p.x - s[0], p.y - s[1], p.z - s[2]) - s[3]), 40) - R * 0.02; if (room > score) { score = room; best = { d, g }; } if (room > 22) break;
+    const p = d.scale(g.r), room = solid.reduce((m, s) => Math.min(m, Math.hypot(p.x - s[0], p.y - s[1], p.z - s[2]) - s[3]), city.room(d, 40)) - R * 0.02; if (room > score) { score = room; best = { d, g }; } if (room > 22) break;
   }
   return best;
 }
 /** Puts the ship, the player and the Earth crystal at a real place, once its ground has loaded. */
 async function travel(s) {
-  if ($('play').disabled) return; $('play').disabled = true; show('home'); status(`Loading ${s[0]}`);
-  const near = lonLat(s[1], s[2]); await within(elevation.region(near), 9000);
+  if ($('play').disabled) return; $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show('home'); view = 'ground'; home.hold = false;
+  const near = lonLat(s[1], s[2]); await within(elevation.region(near), 9000); status(`Building ${s[0]}`, 0.5); await within(city.around(near), 8000); status('Shaping the ground', 0.7);
   if (sysId) { bodies.forEach((b) => b.setActive(false)); sysId = 0; bodies = systems[0]; bodies.forEach((b) => b.setActive(true)); sky.set(0); }
   if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); }
   const c = crystals.find((q) => q.planet === home); if (!c.taken) { c.dir = home.findSpot(near, 2500 / home.R, Math.random, 3); c.r = home.ground(c.dir).r; c.node.rotationQuaternion = look(tangent(FWD, c.dir), c.dir); }
@@ -684,11 +761,11 @@ async function travel(s) {
   cockpit = false; warp = 0; camQ = ship.q.clone(); blend = 1; camAbs = ship.pos.clone(); home.finest = 0;
   const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); while (home.finest < home.terrain.maxLevel - 1 && performance.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 100));
   if (mode === 'foot') clearSpot();
-  status(''); $('play').disabled = false; started = false; begin();
+  $('splash').classList.add('off'); $('play').disabled = false; started = false; begin();
 }
 const test = { speed: 1 }; // fast-forward used by automated tests
 engine.runRenderLoop(() => { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, engine.getDeltaTime() / 1000)); scene.render(); });
 addEventListener('resize', () => engine.resize());
-status('Building the ground around you');
-const ready = setInterval(() => { if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); status(''); $('play').disabled = false; } }, 100);
-if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+status('Shaping the ground', 0.7);
+const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
+if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

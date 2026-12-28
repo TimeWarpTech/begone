@@ -86,11 +86,11 @@ export class Planet {
       const m = new Mesh('tile', this.scene), vd = new VertexData();
       vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
       m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; // culled in _walk, which is much cheaper
-      n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids;
+      n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
       if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
         const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);
         t.data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 });
-        p.isPickable = false; p.receiveShadows = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
+        p.isPickable = false; p.receiveShadows = true; p.built = kind === 'house' || kind === 'tower'; p.mats = buf; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
       });
       this.live.add(n);
     });
@@ -114,7 +114,7 @@ export class Planet {
     for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
   }
 
-  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => p.setEnabled(false)); if (n.kids) { if (this.frame - n.seen > 240) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
+  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => p.setEnabled(false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
 
   _walk(n, cam, up, focus) {
     if (!n.mesh) return;
@@ -130,10 +130,11 @@ export class Planet {
       ready = n.kids.every((k) => k.mesh);
       if (!ready) { n.pri = edge / n.size + n.l * 0.02; this.wanted.push(n); }
     }
-    if (n.props) for (const p of n.props) { const on = !over && edge < (p.name === 'house' || p.name === 'tower' ? 1500 : 950); p.setEnabled(on); if (on) { p.position = n.C.add(this.pos).subtractInPlace(focus); } }
+    if (n.props) for (const p of n.props) { const on = !over && edge < (p.built ? 1500 : 950) && (!p.built || !this.city || this.city.failed); // invented houses only stand in when the real ones cannot load
+      p.setEnabled(on); if (on) { p.position = n.C.add(this.pos).subtractInPlace(focus); } }
     if (n.solids && edge < 60) this.propTiles.push(n);
     if (ready) { n.mesh.setEnabled(false); for (const k of n.kids) this._walk(k, cam, up, focus); return; }
-    if (n.kids) { if (this.frame - n.seen > 240) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); }
+    if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); }
     // Skip tiles outside the cone the camera sees.
     let seen = !over; if (seen && edge > 0) { const v = n.C.subtract(cam), z = Vector3.Dot(v, this.view.f), side = Math.sqrt(Math.max(0, v.lengthSquared() - z * z)); seen = side * this.view.c - z * this.view.s < n.rad * 1.05; }
     n.mesh.setEnabled(seen);

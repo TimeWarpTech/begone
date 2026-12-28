@@ -27,8 +27,8 @@ Anywhere: **M** opens the map to find a city and mark it, **T** speeds up time, 
 ## What is real
 
 - Planet sizes, distances, gravity and air. Planet positions and the day/night line come from the date and time.
-- Earth's ground shape and satellite photos stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
-- Countries, seas and cities. Buildings are generated near real cities; they are not copies of the real ones.
+- Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
+- Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap. Colours and windows are mostly invented, and unknown heights are guessed.
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
 
 ## Not real
@@ -41,3 +41,4 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth
+- Buildings: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL

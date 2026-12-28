@@ -1,0 +1,90 @@
+// Real buildings from OpenStreetMap, loaded around you while you are low over the Earth.
+import { Mesh, Vector3, VertexData } from '@babylonjs/core';
+import { cityMaterial } from './shaders.js';
+import { lonLatOf, mercator } from './terrain.js';
+import { Z, EXT, tileDir } from './cityBuild.js';
+
+const SOURCE = 'https://tiles.openfreemap.org/planet', N = 2 ** Z, CELL = 128, CELLS = EXT / CELL, NEAR = 1, WIDE = 2;
+export class City {
+  constructor(scene, earth, pool, elevation) {
+    Object.assign(this, { scene, earth, pool, elevation, tiles: new Map(), version: 0, failed: false, busy: 0, url: null });
+    this.near = cityMaterial(scene, earth.def, false); this.far = cityMaterial(scene, earth.def, true); this.materials = [this.near, this.far];
+    earth.city = this; earth.blocked = (d) => this.inside(d);
+  }
+
+  async _source() { return this.url ??= (async () => { const r = await fetch(SOURCE, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status); return (await r.json()).tiles[0]; })().catch((e) => { this.url = null; throw e; }); }
+
+  /** Loads one tile: only tall buildings when it is far, everything with footprints when it is near. */
+  _load(x, y, full) {
+    const k = x * N + y; let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { x, y, k, meshes: [], level: 0, want: 0, retry: 0 });
+    const level = full ? 2 : 1; if (t.want >= level || performance.now() < t.retry) return t.job ?? null; t.want = level; this.busy++;
+    return t.job = (async () => {
+      const dir = new Vector3(...tileDir(x, y, EXT / 2, EXT / 2)), [url] = await Promise.all([this._source(), this.elevation.region(dir)]);
+      const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (!r.ok && r.status !== 404 && r.status !== 204) throw new Error(r.status); const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0);
+      const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level >= level) return;
+      if (d.error) throw new Error(d.error); t.meshes.forEach((m) => m.dispose()); t.C = new Vector3(...d.C); t.level = level;
+      t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
+      if (d.foot) { t.foot = d.foot; this._index(t); this.version++; }
+    })().catch((e) => { if (![...this.tiles.values()].some((q) => q.level)) this.failed = true; t.want = t.level; t.retry = performance.now() + 8000; if (d3) console.warn('Buildings:', e.message); }).finally(() => { this.busy--; });
+  }
+  _index(t) {
+    const { items, rings, pts } = t.foot; t.grid = new Map(); t.box = new Float32Array(items.length / 5 * 4);
+    for (let b = 0; b < items.length / 5; b++) {
+      const s = rings[items[b * 5] * 2], n = rings[items[b * 5] * 2 + 1]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = s; i < s + n; i++) { x0 = Math.min(x0, pts[i * 2]); x1 = Math.max(x1, pts[i * 2]); y0 = Math.min(y0, pts[i * 2 + 1]); y1 = Math.max(y1, pts[i * 2 + 1]); } t.box.set([x0, y0, x1, y1], b * 4);
+      for (let i = Math.floor(x0 / CELL); i <= Math.min(CELLS - 1, Math.floor(x1 / CELL)); i++) for (let j = Math.floor(y0 / CELL); j <= Math.min(CELLS - 1, Math.floor(y1 / CELL)); j++) { const c = i * CELLS + j; if (t.grid.has(c)) t.grid.get(c).push(b); else t.grid.set(c, [b]); }
+    }
+  }
+  _at(d) { const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84) return null; const [u, v] = mercator(lon, lat), x = Math.floor(u * N) % N, y = Math.floor(v * N); return { x, y, px: (u * N - Math.floor(u * N)) * EXT, py: (v * N - y) * EXT }; }
+  /** Distance in metres from a point to a building's outline (negative inside), and the way out. */
+  _edge(t, b, x, y) {
+    const { items, rings, pts, unit } = t.foot; let inside = false, best = 1e18, ox = 0, oy = 0;
+    for (let r = items[b * 5]; r < items[b * 5] + items[b * 5 + 1]; r++) { const s = rings[r * 2], n = rings[r * 2 + 1];
+      for (let i = 0, j = n - 1; i < n; j = i++) { const ax = pts[(s + j) * 2], ay = pts[(s + j) * 2 + 1], bx = pts[(s + i) * 2], by = pts[(s + i) * 2 + 1]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside; const dx = bx - ax, dy = by - ay, k = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), qx = ax + dx * k - x, qy = ay + dy * k - y, l = qx * qx + qy * qy; if (l < best) { best = l; ox = qx; oy = qy; } } }
+    const l = Math.sqrt(best) || 1e-6, s = inside ? 1 : -1; return { d: l * unit * -s, x: ox / l * s, y: oy / l * s };
+  }
+  /** Visits every building within `m` metres of a direction. */
+  _each(d, m, fn) {
+    const p = this._at(d); if (!p) return;
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+      const t = this.tiles.get((((p.x + a) % N) + N) % N * N + p.y + c); if (!t?.foot) continue; const x = p.px - a * EXT, y = p.py - c * EXT, e = m / t.foot.unit; if (x < -e || y < -e || x > EXT + e || y > EXT + e) continue; const seen = new Set();
+      for (let i = Math.max(0, Math.floor((x - e) / CELL)); i <= Math.min(CELLS - 1, Math.floor((x + e) / CELL)); i++) for (let j = Math.max(0, Math.floor((y - e) / CELL)); j <= Math.min(CELLS - 1, Math.floor((y + e) / CELL)); j++) for (const b of t.grid.get(i * CELLS + j) ?? []) {
+        if (seen.has(b)) continue; seen.add(b); const o = b * 4, B = t.box; if (x < B[o] - e || y < B[o + 1] - e || x > B[o + 2] + e || y > B[o + 3] + e) continue; const q = this._edge(t, b, x, y); if (q.d > m) continue;
+        const I = t.foot.items; let top = I[b * 5 + 3]; const g = I[b * 5 + 4]; if (g) top = g + (top - g) * Math.min(1, Math.max(0, -q.d) / (Math.min(B[o + 2] - B[o], B[o + 3] - B[o + 1]) * t.foot.unit / 2)); fn(q, I[b * 5 + 2], top, !!g);
+      }
+    }
+  }
+  /** Radius of the highest roof at or below `r` under this spot, or 0. */
+  roof(d, r) { let best = 0; this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
+  /** Is this point (radius r) inside a building? Without r: is the ground here built over? */
+  inside(d, r) { let hit = false; this._each(d, 0, (q, bot, top) => { if (r === undefined || r > bot && r < top) hit = true; }); return hit; }
+  /** Metres to the nearest building, at most `max`. */
+  room(d, max) { let best = max; this._each(d, max, (q) => { best = Math.min(best, q.d); }); return best; }
+  /** The push needed to keep something `w` metres wide out of walls between radii lo and hi, or null. */
+  push(d, lo, hi, w) { let best = null; this._each(d, w, (q, bot, top, slope) => { if (slope || top <= lo || bot >= hi) return; if (!best || q.d < best.d) best = q; }); if (!best) return null; const l = Math.hypot(d.x, d.z), k = w - best.d; return new Vector3(-d.z / l, 0, d.x / l).scale(best.x * k).add(new Vector3(-d.y * d.x / l, l, -d.y * d.z / l).scale(-best.y * k)); }
+
+  /** Loads everything within reach of one spot, for starting there. */
+  around(d) { const p = this._at(d); if (!p) return null; const all = []; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (p.px + a * -EXT < EXT + 600 && p.px + a * -EXT > -600 && p.py + c * -EXT < EXT + 600 && p.py + c * -EXT > -600) all.push(this._load((p.x + a + N) % N, p.y + c, true)); return Promise.all(all); }
+
+  update(d, alt, speed, focus, cam, frame) {
+    const p = this._at(d); if (p && frame % 10 === 0 && alt < 9000 && speed < 1500) {
+      const want = []; for (let a = -WIDE; a <= WIDE; a++) for (let c = -WIDE; c <= WIDE; c++) want.push([(p.x + a + N) % N, p.y + c, Math.max(Math.abs(a), Math.abs(c)), Math.hypot(a + 0.5 - p.px / EXT, c + 0.5 - p.py / EXT)]);
+      want.sort((a, b) => a[3] - b[3]); for (const [x, y, ring] of want) { if (this.busy >= 3) break; if (y >= 0 && y < N) this._load(x, y, ring <= NEAR && alt < 3500); }
+    }
+    this.casters = [];
+    for (const t of this.tiles.values()) {
+      const dx = p ? Math.abs(((t.x - p.x + N * 1.5) % N) - N / 2) : 99, away = p ? Math.max(dx, Math.abs(t.y - p.y)) : 99;
+      if (away > WIDE + 1 || alt > 14000) { t.meshes.forEach((m) => m.dispose()); this.tiles.delete(t.k); if (t.foot) this.version++; continue; }
+      if (!t.level) continue; const at = t.C.add(this.earth.pos).subtractInPlace(focus);
+      for (const m of t.meshes) { m.setEnabled(true); m.position = at; const s = m.getBoundingInfo().boundingSphere, e = Vector3.Distance(s.center.add(at), cam) - s.radius; m.near = Math.max(0, e); m.material = e < 90 ? this.near : this.far; if (e < 60) this.casters.push(m); }
+    }
+    // Take away trees that grew where a building really stands.
+    let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version; left--; this._prune(n); }
+  }
+  hide() { for (const t of this.tiles.values()) t.meshes.forEach((m) => m.setEnabled(false)); this.casters = []; }
+  _prune(n) {
+    const d = new Vector3(), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return this.room(d, 1.6) < 1.5; };
+    for (const p of n.props) { if (p.built) continue; const m = p.mats; let any = false; for (let i = 0; i < m.length; i += 16) if ((m[i] || m[i + 1] || m[i + 2]) && test(m[i + 12], m[i + 13], m[i + 14])) { m.fill(0, i, i + 12); any = true; } if (any) p.thinInstanceSetBuffer('matrix', m, 16, true); }
+    const s = n.solids; for (let i = 0; i < s.length; i += 4) if (s[i + 3] > 0 && test(s[i], s[i + 1], s[i + 2])) s[i + 3] = -50;
+  }
+}
+const d3 = import.meta.env.DEV;

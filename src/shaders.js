@@ -165,10 +165,52 @@ void main(){
     float gl = pow(max(0., dot(n, hv)), rough); col = mix(col, amb * 1.6 + uRay * 6. * smoothstep(-.1, .3, mu), min(.75, fr)) + direct * gl * (rough * .004) * sh * (1. - overcast);
   }
   col += glow;
-  if (uNightOn > .5) { vec3 c = lin(globe(uNight, up).rgb); c = max(vec3(0.), c - vec3(.012,.014,.03)); col += c * vec3(2.6, 1.9, 1.1) * smoothstep(.04, -.14, mu) * (1. - .985 * smoothstep(40000., 3000., tm)); }
+  if (uNightOn > .5) { vec3 c = lin(globe(uNight, up).rgb); c = max(vec3(0.), c - vec3(.012,.014,.03)); col += c * vec3(2.6, 1.9, 1.1) * smoothstep(.04, -.14, mu) * smoothstep(3000., 40000., tm) * mix(.05, 1., smoothstep(3., 80., uCamH)); }
   if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
   float t0 = uCamH > uTop ? max(0., enterT(uTop, dot(uUp, rd))) : 0.; vec3 Tv;
   if (uHas > .5) col = air(rd, t0, t, col, tm < 2500. ? 2 : tm < 30000. ? 5 : 10, Tv);
+  gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
+#ifndef FARTILE
+  ${DEPTH}
+#endif
+}`;
+
+// ---------- real buildings ----------
+Effect.ShadersStore.cityVertexShader = `precision highp float;
+attribute vec3 position, normal; attribute vec4 color; attribute vec2 uv; uniform mat4 world, viewProjection;
+varying vec3 vW, vN; varying vec4 vC; varying vec2 vU; varying float vFD;
+void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; vN = normal; vC = color; vU = uv; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)};
+#ifdef FARTILE
+  gl_Position.z = (gl_Position.z - 1.) * gl_Position.w;
+#endif
+}`;
+Effect.ShadersStore.cityFragmentShader = HEAD + ATMO + `
+varying vec3 vN; varying vec4 vC; varying vec2 vU; uniform vec3 uCenter, uLampP, uLampD; uniform float uLamp, uShadowOn; uniform sampler2D uShadow; uniform mat4 uShadowM;
+float shadow(vec3 n){
+  if (uShadowOn < .5) return 1.;
+  vec4 p = uShadowM * vec4(vW + n * .06, 1.); vec3 q = vec3(p.xy * .5 + .5, p.z * .5 + .5);
+  vec2 e = abs(p.xy); if (max(e.x, e.y) > .98) return 1.;
+  float s = 0.; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(q.z - .0003, texture2D(uShadow, q.xy + vec2(i, j) / 2048.).x);
+  return mix(s / 9., 1., smoothstep(.8, .98, max(e.x, e.y)));
+}
+void main(){
+  vec3 rel = vW - uCam; float tm = length(rel), t = tm * .001; vec3 rd = rel / tm, up = normalize(vW - uCenter), n = normalize(vN); float mu = dot(up, uSun), h = max(0., length(vW - uCenter) * .001 - uR);
+  vec3 alb = lin(vC.rgb) * .85; float glass = step(.495, vC.a), seed = fract(vC.a * 2.), win = 0., lit = 0.;
+  if (vU.y > -.9 && abs(dot(n, up)) < .5) {
+    // Windows, one per 3.2 m and floor. Far away they melt into their average.
+    vec2 f = fract(vU), id = floor(vU), fw = fwidth(vU) + 1e-4, lo = mix(vec2(.24 + seed * .08, .26), vec2(.05, .1), glass), hi = 1. - mix(lo, vec2(.05, .06), glass); hi.y = mix(.8, .94, glass);
+    vec2 a = smoothstep(lo - fw, lo + fw, f) * (1. - smoothstep(hi - fw, hi + fw, f)); float near = smoothstep(.8, .3, max(fw.x, fw.y)), full = (hi.x - lo.x) * (hi.y - lo.y);
+    win = mix(full, a.x * a.y, near) * step(0., vU.y); float on = step(mix(.58, .5, glass), h13(vec3(id, floor(seed * 91.)))); lit = win * mix(.42, on * (.55 + .45 * h13(vec3(id.yx, 3.))), near);
+    alb *= mix(.72, 1., smoothstep(0., 3., vU.y)) * (.94 + .12 * vn(vec3(vU * .7, seed * 40.)));
+  } else alb *= .8 + .3 * vn(vW * .0 + vec3(vC.a * 60.));
+  vec3 T = sunT(h, mu) * smoothstep(-.02, .02, mu + .01), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045); float sh = tm < 130. ? shadow(n) : 1.;
+  // Streets are lit by the sky and by light bouncing between the walls.
+  vec3 bounce = T * max(0., mu) * .16, sky = amb * (1.05 + .25 * dot(n, up)) + bounce; vec3 col = alb * (T * max(0., dot(n, uSun)) * 1.6 * sh + sky);
+  float fr = .06 + .94 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 r = reflect(rd, n); float gl = pow(max(0., dot(r, uSun)), 220.);
+  vec3 pane = vec3(.03,.04,.05) * sky * 4. + (amb * (1.1 + .9 * max(0., dot(r, up))) + uRay * 5. * smoothstep(-.1, .3, mu)) * vec3(.95, .8, .58) * min(1., fr * .9 + .2 + glass * .14) + T * gl * 5. * sh;
+  col = mix(col, pane, win); float night = smoothstep(.05, -.1, mu); col += vec3(1., .72, .38) * lit * night * .55;
+  if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
+  vec3 Tv; if (uHas > .5) col = air(rd, 0., t, col, tm < 2500. ? 2 : 4, Tv);
   gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
 #ifndef FARTILE
   ${DEPTH}
@@ -414,6 +456,10 @@ export function terrainMaterial(scene, def, far) {
   m.setFloat('uLiquid', def.liquid ?? 0); m.setFloat('uNightOn', def.night ? 1 : 0); m.setFloat('uEarth', def.name === 'Earth' ? 1 : 0); m.setFloat('uLamp', 0); m.setFloat('uShadowOn', 0); m.setMatrix('uShadowM', Matrix.Identity());
   m.setVector3('uLampP', Vector3.Zero()); m.setVector3('uLampD', Vector3.Up());
   m.setTexture('uMap', tex(scene, def.map)); m.setTexture('uNight', tex(scene, def.night)); m.setTexture('uNoise', noiseTexture(scene)); m.setTexture('uShadow', tex(scene)); return m;
+}
+export function cityMaterial(scene, def, far) {
+  const m = shader(scene, 'city', [...AIR, 'uCenter', 'uLampP', 'uLampD', 'uLamp', 'uShadowM', 'uShadowOn'], ['uCloudMap', 'uShadow'], { attributes: ['position', 'normal', 'color', 'uv'], defines: far ? ['#define FARTILE'] : [] }); airConst(m, scene, def); m.backFaceCulling = true;
+  m.setFloat('uLamp', 0); m.setFloat('uShadowOn', 0); m.setMatrix('uShadowM', Matrix.Identity()); m.setVector3('uLampP', Vector3.Zero()); m.setVector3('uLampD', Vector3.Up()); m.setTexture('uShadow', tex(scene)); return m;
 }
 export function skyMaterial(scene, def) { const m = shader(scene, 'airsky', AIR, ['uCloudMap'], { blend: 'pre' }); airConst(m, scene, def); return m; }
 export function giantMaterial(scene, def) {

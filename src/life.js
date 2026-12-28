@@ -102,7 +102,7 @@ function templates(scene) {
 
 /** Herds that appear around you near the ground, wander, and run off when you rush at them. */
 export class Life {
-  constructor(scene, on) { this.scene = scene; this.on = on; this.t = templates(scene); this.groups = []; this.wait = 0; this.saucerWait = 14; this.seen = new Set(); this.time = 0; }
+  constructor(scene, on) { this.scene = scene; this.on = on; this.t = templates(scene); this.groups = []; this.wait = 0; this.saucerWait = 14; this.seen = new Set(on.saved); this.time = 0; }
 
   _one(name, body, dir) {
     const t = this.t(name), root = new TransformNode(name, this.scene), b = t.body.createInstance('b'); b.parent = root; b.isPickable = false; root.rotationQuaternion = new Quaternion();
@@ -111,7 +111,7 @@ export class Life {
   }
 
   spawn(name, body, centre, n) {
-    const all = []; for (let i = 0; i < n; i++) { const t = this.t(name), d = centre.add(flat(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), centre).scale((3 + t.r * 3) * Math.sqrt(n) / body.R)).normalize(), g = body.ground(d); if (!!g.liquid !== !!t.swim && !t.fly && !t.float) continue; if (!t.swim && !t.fly && !t.float && dot(g.n, d) < 0.8) continue; all.push(this._one(name, body, d)); }
+    const all = [], sky = this.t(name).fly || this.t(name).float; for (let i = 0; i < n; i++) { const t = this.t(name), d = centre.add(flat(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), centre).scale((3 + t.r * 3) * Math.sqrt(n) / body.R)).normalize(), g = body.ground(d); if (!sky && body.blocked?.(d)) continue; if (!!g.liquid !== !!t.swim && !t.fly && !t.float) continue; if (!t.swim && !t.fly && !t.float && dot(g.n, d) < 0.8) continue; all.push(this._one(name, body, d)); }
     if (!all.length) return null; const G = { name, body, all, centre, t: 0 }; this.groups.push(G); return G;
   }
 
@@ -151,7 +151,7 @@ export class Life {
           else if ((a.wait -= dt) <= 0) { a.wait = rnd(2, 8); a.goal = t.swim || t.float ? t.speed : Math.random() < 0.55 ? 0 : t.speed; const back = flat(G.centre.subtract(a.dir).scale(body.R), a.dir); a.turn = back.length() > 45 ? back.normalize() : tangentOf(a.head.add(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))), a.dir); }
           if (a.turn && !friend && !scared) a.head = Vector3.Lerp(a.head, a.turn, Math.min(1, dt * 1.4)); a.head = tangentOf(a.head, a.dir); a.v += (a.goal - a.v) * Math.min(1, dt * 3);
           if (a.v > 0.03) {
-            const nd = a.dir.add(a.head.scale(a.v * dt / body.R)).normalize(), g = body.ground(nd); if ((!!g.liquid === !!t.swim || t.float) && (t.swim || t.float || dot(g.n, nd) > 0.74)) { a.dir = nd; a.r = g.r; a.n = g.n; } else { a.turn = a.head.scale(-1); a.wait = 3; a.v = 0; }
+            const nd = a.dir.add(a.head.scale(a.v * dt / body.R)).normalize(), g = body.ground(nd); if ((!!g.liquid === !!t.swim || t.float) && (t.swim || t.float || dot(g.n, nd) > 0.74) && !(!t.swim && !t.float && body.blocked?.(nd))) { a.dir = nd; a.r = g.r; a.n = g.n; } else { a.turn = a.head.scale(-1); a.wait = 3; a.v = 0; }
           } else if (!(i * 7 + s.frame & 63)) a.r = body.ground(a.dir).r;
           a.ph += dt * (2.2 + a.v / Math.max(0.35, t.H) * 2.4); const sw = Math.min(0.6, a.v * 0.45);
           if (t.hop) { bob = Math.max(0, Math.sin(a.ph * 1.2)) * t.hop * Math.min(1, a.v); for (const { l } of a.legs) l.rotation.x = -bob * 0.8; } else for (const { l, ph } of a.legs) l.rotation.x = Math.sin(a.ph + ph) * sw;

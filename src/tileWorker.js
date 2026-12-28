@@ -1,10 +1,12 @@
 import { makeTerrain, faceDir, GRID } from './terrain.js';
 import { rng } from './noise.js';
+import { buildCity } from './cityBuild.js';
 
 const worlds = new Map();
 onmessage = ({ data: m }) => {
   if (m.tileFor) { const s = worlds.get('Earth')?.tiles; if (s) { if (m.data) s.set(m.key, m.data); else s.delete(m.key); } return; }
   if (m.def) { if (m.def.dem === 'earth') m.data.tiles = new Map(); worlds.set(m.def.name, { def: m.def, tiles: m.data?.tiles, t: makeTerrain(m.def, m.data) }); return; }
+  if (m.city) { let out; try { out = buildCity(worlds.get(m.body), m.city); } catch (e) { out = { error: e.message, transfer: [] }; } postMessage({ id: m.id, ...out }, out.transfer); return; }
   const w = worlds.get(m.body), out = build(w, m.f, m.l, m.i, m.j);
   postMessage({ id: m.id, ...out }, out.transfer);
 };
@@ -44,7 +46,7 @@ function build({ def, t }, f, l, i, j) {
   }
   const transfer = [pos.buffer, nor.buffer, col.buffer, dp.buffer], props = {};
   if (l === t.propLevel) {
-    const r = rng(f * 9973 + i * 7919 + j * 104729 + def.seed), solids = [];
+    const r = rng(f * 9973 + i * 7919 + j * 104729 + def.seed), solids = [], invented = [];
     for (let k = 0; k < 900; k++) {
       const a = r(), b = r(), pick = r(), yaw = r() * 6.283, sz = r(), tall = r();
       const d = at(a * GRID, b * GRID), h = t.height(d[0], d[1], d[2]); if (def.liquid && h < 1.5) continue;
@@ -60,10 +62,10 @@ function build({ def, t }, f, l, i, j) {
       const xx = [tx * cs + ux * sn, ty * cs + uy * sn, tz * cs + uz * sn], zz = [ux * cs - tx * sn, uy * cs - ty * sn, uz * cs - tz * sn];
       const X = d[0] * g.r - C[0], Y = d[1] * g.r - C[1], Z = d[2] * g.r - C[2];
       (props[kind] ??= []).push(xx[0] * s, xx[1] * s, xx[2] * s, 0, d[0] * sy, d[1] * sy, d[2] * sy, 0, zz[0] * s, zz[1] * s, zz[2] * s, 0, X, Y, Z, 1);
-      solids.push(X, Y, Z, s * (kind === 'rock' ? 1.2 : built ? 0.6 : 0.55));
+      (built ? invented : solids).push(X, Y, Z, s * (kind === 'rock' ? 1.2 : built ? 0.6 : 0.55));
     }
     for (const k in props) { props[k] = new Float32Array(props[k]); transfer.push(props[k].buffer); }
-    return { pos, nor, col, dp, C, rad: rad + drop, hi, props, solids, transfer };
+    return { pos, nor, col, dp, C, rad: rad + drop, hi, props, solids, invented, transfer };
   }
   return { pos, nor, col, dp, C, rad: rad + drop, hi, transfer };
 }

@@ -32,6 +32,10 @@ export class Sound {
   thud() { this.tone(95, 0, 0.3, 0.6, 'sine', 35); }
   warpUp() { this.tone(70, 0, 1.3, 0.35, 'sawtooth', 620); this.tone(140, 0.1, 1.2, 0.2, 'sine', 1400); }
   warpDown() { this.tone(700, 0, 0.7, 0.25, 'sawtooth', 60); }
+  tick() { this.tone(880, 0, 0.05, 0.12, 'square', 660); }
+  pick() { this.tone(180, 0, 0.16, 0.4, 'sawtooth', 70); this.tone(990, 0.02, 0.12, 0.12, 'square', 1480); }
+  back() { this.tone(520, 0, 0.12, 0.14, 'square', 260); }
+  dive() { this.tone(900, 0, 3, 0.16, 'sine', 90); }
   click() { this.tone(320, 0, 0.1, 0.2, 'triangle', 520); }
 }
 Sound.prototype.boom = function () { if (!this.ctx) return; const t = this.ctx.currentTime, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(); s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(60, t + 1.6); g.gain.setValueAtTime(1.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9); s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 2); };

@@ -28,7 +28,7 @@ export class City {
       const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf, extra: t.extra, photo } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level > level || t.level === level && !t.again) return; t.again = false;
       if (d.error) throw new Error(d.error); this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;
       t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
-      if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); t.shops = d.shops.map(([name, kind, a, r, n, w]) => ({ name, kind, d: new Vector3(...a), r, n: new Vector3(...n), w })); this.version++; }
+      t.lights = d.lights; if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); t.shops = d.shops.map(([name, kind, a, r, n, w]) => ({ name, kind, d: new Vector3(...a), r, n: new Vector3(...n), w })); this.version++; }
     })().catch((e) => { if (![...this.tiles.values()].some((q) => q.level)) this.failed = true; t.want = t.level; t.retry = performance.now() + 8000; if (d3) console.warn('Buildings:', e.message); }).finally(() => { this.busy--; });
   }
   /** Bridges to stand on, and the forests and parks of this tile. */

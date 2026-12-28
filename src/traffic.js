@@ -5,6 +5,7 @@ import { asker } from './ask.js';
 import { mat, tint } from './models.js';
 import { Q } from './quality.js';
 import { EXT, Z, tileDir } from './tile.js';
+import { Lights } from './lights.js';
 
 const N = 2 ** Z, WORLD = N * EXT, CELL = 128, STEP = 14, KEY = 2e6, dot = Vector3.Dot, cell = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // For motorway, trunk, primary, secondary, tertiary and small streets: speed in town and outside (m/s), and cars per kilometre at rush hour.
@@ -35,7 +36,7 @@ function model(scene, k, paint, glow) {
 
 export class Traffic {
   constructor(scene, earth, city, tunnels, rails, trains, on) {
-    Object.assign(this, { scene, earth, city, tunnels, rails, trains, on, asked: new Set(), tiles: new Map(), grid: new Map(), cuts: new Map(), list: [], models: [], busy: 0, retry: 0, t: 0, want: 0, wait: 0, fill: 0 }); this.ask = asker(new Worker(new URL('./tunnelWorker.js', import.meta.url), { type: 'module' }));
+    Object.assign(this, { scene, earth, city, tunnels, rails, trains, on, asked: new Set(), tiles: new Map(), grid: new Map(), cuts: new Map(), list: [], models: [], busy: 0, retry: 0, t: 0, want: 0, wait: 0, fill: 0 }); this.lights = new Lights(scene, earth, city); this.ask = asker(new Worker(new URL('./tunnelWorker.js', import.meta.url), { type: 'module' }));
   }
   // ---------- the streets ----------
   async _load(x, y) {
@@ -82,7 +83,7 @@ export class Traffic {
       const o = { p, v: p.v, e, k, at: q ? q.at + l : 0, lane, top, lim: 99, dx: 0, dy: 0, node: i === n - 1 ? (k > 0 ? e.b : e.a) : null, x: null }; P.push(o); if (!q) continue; o.dx = (p.x - q.p.x) * e.unit / l; o.dy = (p.y - q.p.y) * e.unit / l;
       if (q.dx || q.dy) { const a = Math.acos(clamp(o.dx * q.dx + o.dy * q.dy, -1, 1)); if (a > 0.06) q.lim = Math.max(3.2, Math.sqrt(2.6 * (Math.min(l, q.at - (P[P.length - 3]?.at ?? 0), 9) + 5) / a)); }
       // A railway across the street.
-      if (!e.kind) for (const s of this.rails.grid.get(Math.floor((p.x + q.p.x) / 128) * KEY + Math.floor((p.y + q.p.y) / 128)) ?? []) { if (s.road.bridge) continue; const ax = q.p.x, ay = q.p.y, bx = p.x - ax, by = p.y - ay, cx = s.b.x - s.a.x, cy = s.b.y - s.a.y, D = bx * cy - by * cx; if (Math.abs(D) < 1e-6) continue; const t = ((s.a.x - ax) * cy - (s.a.y - ay) * cx) / D, u = ((s.a.x - ax) * by - (s.a.y - ay) * bx) / D; if (t >= 0 && t <= 1 && u >= 0 && u <= 1) (o.x ??= []).push({ at: q.at + l * t, v: Vector3.Lerp(q.v, p.v, t) }); }
+      if (!e.kind) for (const s of this.rails.grid.get(Math.floor((p.x + q.p.x) / 128) * KEY + Math.floor((p.y + q.p.y) / 128)) ?? []) { if (s.road.bridge) continue; const ax = q.p.x, ay = q.p.y, bx = p.x - ax, by = p.y - ay, cx = s.b.x - s.a.x, cy = s.b.y - s.a.y, D = bx * cy - by * cx; if (Math.abs(D) < 1e-6 || s.road.tram && Math.abs(D) < 0.55 * Math.hypot(bx, by) * Math.hypot(cx, cy)) continue; const t = ((s.a.x - ax) * cy - (s.a.y - ay) * cx) / D, u = ((s.a.x - ax) * by - (s.a.y - ay) * bx) / D; if (t >= 0 && t <= 1 && u >= 0 && u <= 1) (o.x ??= []).push({ at: q.at + l * t, v: Vector3.Lerp(q.v, p.v, t) }); }
     } return true;
   }
   _twins(n) { return [n, ...(n.cut ? [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => (this.cuts.get(cell(n.x, n.y) + i * KEY + j) ?? []).filter((o) => o.T !== n.T && Math.abs(o.x - n.x) < 4 && Math.abs(o.y - n.y) < 4))) : [])]; }
@@ -128,34 +129,41 @@ export class Traffic {
     const P = c.path; if (P[P.length - 1].at - c.s < 110 && this.t > c.need) { if (!this._extend(c, 150)) c.need = this.t + 1; } const i0 = this._find(P, c.s), now = P[i0 + 1], brake = 2.6, see = 14 + c.v * c.v / (2 * brake) + c.v; let top = now.top * c.mood, room = P[P.length - 1].at - c.s - 4, why = 'end';
     for (const o of this.list) { if (o === c || Vector3.DistanceSquared(o.c, c.c) > (see + o.len) ** 2 || dot(o.f, c.f) < -0.35 && !o.held.size) continue; const v = dot(o.c.subtract(c.c), c.f); if (v < 0) continue; const a = this._ahead(c, o.c, 1.7 + (dot(o.f, c.f) < 0.7 ? 1 : 0), see + 8, dot(o.f, c.f) > 0.7 ? c.len / 2 + 1 : 0.5) - (dot(o.f, c.f) > 0.7 ? o.len / 2 : 1.4 + o.len * 0.2); if (a > see) continue; const free = a - 2 - c.v * 0.55 + Math.max(0, dot(o.f, c.f)) * o.v * o.v / (2 * brake); if (free < room) { room = free; why = 'car'; c.lead = o; c.gap = a; } }
     let man = false; for (const p of things) { const a = this._ahead(c, p, c.half + 0.75, see + 6) - 3; if (a < room) { room = a; why = 'way'; man = true; } }
+    let aside = 0; for (const [p, f] of this.trams) { const far = Vector3.DistanceSquared(p, c.c); if (far > (see + 10) ** 2) continue; if (far < 3600 && dot(f, c.f) < -0.8) { const x = dot(p.subtract(c.c), c.r), w = c.half + 1.6; if (Math.abs(x) < w) aside = x > 0 ? x - w : x + w; } const a = this._ahead(c, p, c.half + (dot(f, c.f) < -0.3 ? 0.5 : 1.2), see + 6) - 5; if (a < room) { room = a; why = 'tram'; } }
     for (let i = i0 + 1; i < P.length - 1; i++) {
       const q = P[i], m = q.at - c.s; if (m > see) break; top = Math.min(top, Math.sqrt(q.lim * q.lim + 2 * brake * Math.max(0, m))); top = Math.min(top, Math.sqrt(P[i + 1].top ** 2 + 2 * brake * Math.max(0, m)));
       for (const x of q.x ?? []) { const a = x.at - c.s - 5; if (a > -3 && a < room && this._train(x.v)) { room = Math.max(0, a); why = 'train'; } }
+      const g = q.node && m > 0 ? this._lit(q.node) : null; if (g && !this._inside(P, i, g)) { const line = m - Math.min(q.node.wide, 7) - 2, s = this.lights.state(g, this.lights.side(g, q.dx, q.dy)); if (line > -2 && line < room && (s === 'red' || s === 'yellow' && line > c.v * c.v / (2 * brake))) { room = Math.max(0, line); why = 'light'; } }
       if (q.node?.cross && m > 0) { const line = m - Math.min(q.node.wide, 7) - 1.5, full = why === 'car' && c.lead.v < 1 && c.gap < m + c.len + 4; if (line < room && line > -2 && !q.node.hold.has(c)) { const ask = 5 + c.v * c.v / (2 * brake) * (q.e.c < 5 ? 1.25 : 1) + (5 - q.e.c) * 2; if (full && c.idle < 25 || line > ask || !this._enter(c, q, i)) { room = Math.max(0, line); why = 'cross'; } } }
     }
-    const want = Math.min(top, Math.sqrt(2 * (why === 'way' || why === 'car' ? 3.2 : brake) * Math.max(0, room))); c.v = want > c.v ? Math.min(want, c.v + (c.big ? 1.1 : 2.2) * dt) : Math.max(want, c.v - 9 * dt, 0); if (room < 0.15 && c.v < 1) c.v = 0; const ds = Math.min(c.v * dt, Math.max(0, P[P.length - 1].at - c.s - 3.6)); c.s += ds; c.o += (now.lane - c.o) * (1 - Math.exp(-ds / 7)); c.why = why;
+    const want = Math.min(top, Math.sqrt(2 * (why === 'way' || why === 'car' ? 3.2 : brake) * Math.max(0, room))); c.v = want > c.v ? Math.min(want, c.v + (c.big ? 1.1 : 2.2) * dt) : Math.max(want, c.v - 9 * dt, 0); if (room < 0.15 && c.v < 1) c.v = 0; const ds = Math.min(c.v * dt, Math.max(0, P[P.length - 1].at - c.s - 3.6)); c.s += ds; c.o += ((aside ? clamp(c.o + aside, -now.e.w / 2 - 1.2, now.e.w / 2 + 1.2) : now.lane) - c.o) * (1 - Math.exp(-(aside ? ds * 1.5 + dt * 3 : ds) / 7)); c.why = why;
     if (c.v < 0.4) { c.idle += dt; if (man && c.near < 25 && c.idle > 2.5 && this.t > c.honk) { c.honk = this.t + 5 + Math.random() * 6; this.on.honk(c); } } else c.idle = 0;
     for (const n of c.held) { const q = P.find((v) => v.node === n); if (!q || q.at + Math.min(n.wide, 7) < c.s - c.len || q.at - c.s > see + 30) { n.hold.delete(c); c.held.delete(n); } }
     while (P.length > 4 && P[2].at < c.s - c.len - 12) P.shift();
   }
+  /** The traffic lights of a junction, if it has any. */
+  _lit(n) { if (n.seen !== this.lights.version) { n.seen = this.lights.version; n.lit = this.lights.of(n.x, n.y); } return n.lit; }
+  /** Big crossings have several junctions; only the first one has a stop line. */
+  _inside(P, i, g) { for (let j = i - 1; j >= 0 && P[i].at - P[j].at < 45; j--) if (P[j].node) return this._lit(P[j].node) === g; return false; }
   /** Is a train on this crossing, or about to be? */
   _train(v) { for (const t of this.trains.list) { if (!t.outside && !t.cars[0].out) continue; for (const k of t.cars) { const x = v.subtract(k.c), l = x.length(); if (l < 14 || dot(x, k.f) > l * 0.6 && l < Math.max(14, t.v * 7 + 12)) return true; } } return false; }
   /** `me` is the player, counted from the Earth's centre, `things` what the cars brake for, `cam` where the camera is and looks. */
   update(dt, me, alt, below, hour, weekend, things, cam, frame) {
-    this.t += dt; const d = me.normalizeToNew(), p = this.spot = this.tunnels._spot(d); if (!p || alt > 900 || below) { this.clear(); return; }
+    this.t += dt; const d = me.normalizeToNew(), p = this.spot = this.tunnels._spot(d); this.lights.update(dt, me, !!p && alt < 300 && !below); if (!p || alt > 900 || below) { this.clear(); return; }
     const R = this._far(alt); if (frame % 20 === 7) {
       const X = p[0] / EXT, Y = p[1] / EXT, tx = Math.floor(X), ty = Math.floor(Y), far = (k) => Math.max(Math.abs(Math.floor(k / N) - tx), Math.abs(k % N - ty)) > 1; for (const T of [...this.tiles.values()]) if (far(T.k)) this._drop(T); for (const k of this.asked) if (far(k)) this.asked.delete(k);
       if (!this.busy && performance.now() > this.retry) { let best = null; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const x = tx + a, y = ty + b, e = Math.hypot(Math.max(0, x - X, X - x - 1), Math.max(0, y - Y, Y - y - 1)); if (x >= 0 && y >= 0 && x < N && y < N && e < 0.35 && !this.asked.has(x * N + y) && (!best || e < best[0])) best = [e, x, y]; } if (best) this._load(best[1], best[2]); }
     }
     if (!this.grid.size && !this.list.length) return; if (this.models.length < KINDS.length) { this.paint ??= mat(this.scene, 'carPaint', '#ffffff', { spec: 0.45, power: 70 }); this.glow ??= mat(this.scene, 'carLamp', '#000000', { emit: '#ffffff' }); const m = model(this.scene, KINDS[this.models.length], this.paint, this.glow); this.models.push({ m, at: new Float32Array(64 * 16), col: new Float32Array(64 * 4), n: -1 }); return; } // one model per picture
     if ((this.wait -= dt) < 0) { this.wait = 1.5; let n = 0; const r = Math.ceil(R / p[2] / CELL), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), b = busy(hour, weekend); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r) for (const o of this.grid.get((cx + i) * KEY + cy + j) ?? []) n += o.m / 1000 * DENS[o.e.c] * (o.e.T.town ? 1 : 0.3) * (o.e.one ? 0.6 : 1); this.want = Math.min(Q.lite ? 14 : Q.big ? 54 : 32, n * b); }
-    this.list = this.list.filter((c) => { c.near = Vector3.Distance(c.c, me); const unseen = c.near > 60 && (!cam || dot(c.c.subtract(cam.p), cam.f) < 0 || c.near > R * 0.8); if (c.near < R * 1.15 + 20 && !(unseen && (c.idle > 40 || c.end && c.idle > 4))) return true; this._free(c); return false; });
+    this.list = this.list.filter((c) => { c.near = Vector3.Distance(c.c, me); const unseen = c.near > 60 && (!cam || dot(c.c.subtract(cam.p), cam.f) < 0 || c.near > R * 0.8); if (c.near < R * 1.15 + 20 && !(unseen && (c.idle > (c.why === 'light' ? 70 : 40) || c.end && c.idle > 4))) return true; this._free(c); return false; });
     const first = this.fill < 4; if (first && this.grid.size) this.fill += dt; if (this.list.length < this.want) for (let i = 0; i < (first ? 4 : 2); i++) if (this._send(me, R, first, cam)) break;
     let left = 14; for (const c of this.list) { if (!left) break; for (const q of c.path) if (q.p.due < this.t && q.at > c.s - 14 && q.at < c.s + 40 && left) { left--; this._fresh(q.p); } }
-    const near = things.filter(Boolean); for (const c of this.list) { this._drive(c, dt, near); this._place(c); }
+    this.trams = this.trains.list.flatMap((t) => (t.tram && t.cars[0].near < R + 60 ? t.cars.flatMap((k) => [-7, 0, 7].map((z) => [k.c.add(k.f.scale(z)), k.f])) : [])); const near = things.filter(Boolean); for (const c of this.list) { this._drive(c, dt, near); this._place(c); }
   }
   /** Hands the places of all cars to the graphics card, after the player has moved. */
   draw(focus) {
+    if (focus) this.lights.draw(focus); else this.lights.m?.setEnabled(false);
     const n = this.models.map(() => 0); if (focus) { const o = this.earth.pos.subtract(focus); for (const c of this.list) { const M = this.models[c.kind], i = n[c.kind]++; if (i > 63) continue; M.at.set([c.r.x, c.r.y, c.r.z, 0, c.u.x, c.u.y, c.u.z, 0, c.f.x, c.f.y, c.f.z, 0, c.c.x + o.x, c.c.y + o.y, c.c.z + o.z, 1], i * 16); M.col.set([...c.col, 1], i * 4); } }
     this.models.forEach((M, k) => { const [body, lamp] = M.m, on = n[k] > 0; if (body.isEnabled() !== on) { body.setEnabled(on); lamp.setEnabled(on); } if (!on) return; if (M.n < 0) { body.thinInstanceSetBuffer('matrix', M.at, 16, false); body.thinInstanceSetBuffer('color', M.col, 4, false); lamp.thinInstanceSetBuffer('matrix', M.at, 16, false); M.n = 0; } else { body.thinInstanceBufferUpdated('matrix'); body.thinInstanceBufferUpdated('color'); lamp.thinInstanceBufferUpdated('matrix'); } body.thinInstanceCount = lamp.thinInstanceCount = Math.min(64, n[k]); });
   }

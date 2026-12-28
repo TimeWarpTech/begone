@@ -101,12 +101,12 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
   }
   const decks = full ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri) : null, woods = full ? trees(layers, t, tx, ty, unit, more.trees > 40) : null;
   const road = full ? roadFinder(layers, unit) : null, within = (x, y) => (sides.get(Math.floor(x / 128) * 100 + Math.floor(y / 128)) ?? []).some(([a, b, c, d, rings, low]) => { if (low > 3 || x < a || y < b || x > c || y > d) return false; let hit = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; });
-  if (full && extra) woods.groves.push(...furnish(more, t, tx, ty, unit, road)); let shops = null;
+  let lights = null, shops = null; if (full && extra) { const q = furnish(more, t, tx, ty, unit, road); woods.groves.push(...q.groves); lights = q.lights; }
   if (full) { shops = shopSigns(layers, walls, within, tx, ty, unit, road).map(([name, kind, x, y, nx, ny, r, w]) => { const d = tileDir(tx, ty, x, y), l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l]; return [name, kind, d, r, [0, 1, 2].map((i) => E[i] * nx - F[i] * ny), w]; }); }
   const transfer = [], meshes = [...buckets.values()].map((b) => { const m = { pos: new Float32Array(b.pos), nor: new Float32Array(b.nor), col: new Float32Array(b.col), uv: new Float32Array(b.uv), idx: new Uint32Array(b.idx) }; for (const k in m) transfer.push(m[k].buffer); return m; });
   const F = full ? { pts: new Float32Array(foot.pts), rings: new Uint32Array(foot.rings), items: new Float64Array(foot.items), unit } : null; if (F) transfer.push(F.pts.buffer, F.rings.buffer, F.items.buffer);
   if (woods) for (const g of woods.groves) for (const k in g.kinds) transfer.push(g.kinds[k].buffer);
-  return { meshes, C, foot: F, decks, woods, shops, gates: full ? new Float64Array(passes) : null, transfer };
+  return { meshes, C, foot: F, decks, woods, shops, lights, gates: full ? new Float64Array(passes) : null, transfer };
 }
 
 // ---------- bridges ----------

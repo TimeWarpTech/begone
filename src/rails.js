@@ -16,16 +16,16 @@ export class Rails {
     const T = { key: 's' + k, k, out: true, segs: [], meshes: [] }, add = (x, y) => ({ x, y, d: dirAt(x, y), h: 0, due: 0, v: null }), V = nodes.map((p) => add(p[0], p[1])); this.list.set(T.key, T); if (!nodes.length) return;
     const unit = T.unit = 40075017 * Math.sqrt(1 - V[0].d[1] ** 2) / WORLD;
     for (const e of edges) {
-      const p = e.p, run = [0]; let len = 0; for (let i = 2; i < p.length; i += 2) run.push(len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const n = Math.max(1, Math.round(len * unit / STEP)), s = [V[e.a]], road = { rail: true, metro: e.metro, slow: e.slow, bridge: e.bridge }; let j = 1;
+      const p = e.p, run = [0]; let len = 0; for (let i = 2; i < p.length; i += 2) run.push(len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const n = Math.max(1, Math.round(len * unit / STEP)), s = [V[e.a]], road = { rail: true, metro: e.metro, tram: e.tram, slow: e.slow, bridge: e.bridge }; let j = 1;
       for (let i = 1; i < n; i++) { const at = len * i / n; while (run[j] < at) j++; const f = (at - run[j - 1]) / (run[j] - run[j - 1] || 1); s.push(add(p[j * 2 - 2] + (p[j * 2] - p[j * 2 - 2]) * f, p[j * 2 - 1] + (p[j * 2 + 1] - p[j * 2 - 1]) * f)); } s.push(V[e.b]);
       for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (!l) continue; if (e.bridge) a.bridge = b.bridge = true; const q = { a, b, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l, road, i, unit, out: true, T: T.key }; T.segs.push(q); const m = Math.ceil(l / CELL); let last = -1; for (let z = 0; z <= m; z++) { const c = cell(a.x + (b.x - a.x) * z / m, a.y + (b.y - a.y) * z / m); if (c === last) continue; last = c; const g = this.grid.get(c); if (g) g.push(q); else this.grid.set(c, [q]); } }
     }
     for (const p of V) p.node = true;
     const out = []; for (const s of stops) {
       const [x, y] = s.p, near = new Map(), R = Math.ceil(75 / unit / CELL); for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const q of this.grid.get(cell(x + i * CELL, y + j * CELL)) ?? []) { const { t, e } = this.tunnels._near(q, x, y), m = e * unit; if (m < 75 && m < (near.get(q.road)?.m ?? 1e9)) near.set(q.road, { m, q, t }); }
-      let l = [...near.values()].filter((o) => o.q.road.metro === s.metro); if (!l.length && !s.metro) l = [...near.values()]; if (!l.length) continue; l.sort((a, b) => a.m - b.m);
+      let l = [...near.values()].filter((o) => (s.tram ? o.q.road.tram && o.m < 24 : !o.q.road.tram && o.q.road.metro === s.metro)); if (!l.length && !s.metro && !s.tram) l = [...near.values()].filter((o) => !o.q.road.tram); if (!l.length) continue; l.sort((a, b) => a.m - b.m); if (s.tram) l.length = Math.min(l.length, 2);
       for (const { m, q, t } of l) if (!(q.haltM < m)) { if (!q.halt) this.halts.push({ s: q, T }); Object.assign(q, { halt: s.name, haltM: m, haltT: t }); }
-      out.push({ name: s.name, metro: s.metro, out: true, d: new Vector3(...dirAt(x, y)), x, y, unit, k, tracks: l.slice(0, 8) });
+      out.push({ name: s.name, metro: s.metro, tram: !!s.tram, out: true, d: new Vector3(...dirAt(x, y)), x, y, unit, k, tracks: l.slice(0, 8) });
     } this.stops.set(k, out);
   }
   /** Radius of the track at one of its points: on the ground, on the deck of a bridge, or on the ramp down to a tunnel. */
@@ -43,10 +43,10 @@ export class Rails {
   /** A free spot beside the track where a train stops: a direction, a radius, the way of the track and whether it is up on a bridge. Null while the houses there are not loaded. */
   platform(st) {
     if (st.at !== undefined || !this._near(st.d)) return st.at ?? null; st.at = null;
-    for (const { q: s, t } of st.tracks) for (const m of [0, 14, -14, 28, -28]) for (const z of [1, -1]) {
+    for (const { q: s, t } of st.tracks) for (const m of st.tram ? [0] : [0, 14, -14, 28, -28]) for (const w of st.tram ? [2.9, 4.2, 5.6, 7, 8.6] : [2.9]) for (const z of [1, -1]) {
       const x = s.a.x + (s.b.x - s.a.x) * t + s.dx * m / s.unit, y = s.a.y + (s.b.y - s.a.y) * t + s.dy * m / s.unit; let q = s; if (m) { q = (this.grid.get(cell(x, y)) ?? []).map((o) => ({ o, e: this.tunnels._near(o, x, y).e * s.unit })).filter((o) => o.e < 2.5 && Math.abs(o.o.dx * s.dx + o.o.dy * s.dy) > 0.9).sort((a, b) => (b.o.road === s.road) - (a.o.road === s.road) || a.e - b.e)[0]?.o; if (!q) continue; } if (!this._side(q, z, x, y)) continue;
-      const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, d = at(up ? 2 : 2.9); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
-      return st.at = { q, t: this.tunnels._near(q, x, y).t, d, r: up ? r : this.earth.ground(d).r, up, sign: up ? null : at(3.8), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() };
+      const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, d = at(up ? 2 : w); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
+      return st.at = { q, t: this.tunnels._near(q, x, y).t, d, r: up ? r : this.earth.ground(d).r, up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() };
     } return null;
   }
   *stations() { for (const l of this.stops.values()) yield* l; }

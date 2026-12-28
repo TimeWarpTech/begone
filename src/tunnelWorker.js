@@ -3,7 +3,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import { EXT, Z, cutLine } from './tile.js';
-const Reader = PBF.PbfReader ?? PBF.default, N = 2 ** Z, WIDE = { motorway: 12, trunk: 11, primary: 11, secondary: 10, tertiary: 8.5, minor: 6.5, busway: 6.5, service: 5 }, RAILS = { rail: 5.2, transit: 4.8 }, MOST = 24, MOST_RAIL = 64, KNOTS = 260, STOPS = /^(subway|station|halt|light_rail)$/, cache = new Map();
+const Reader = PBF.PbfReader ?? PBF.default, N = 2 ** Z, WIDE = { motorway: 12, trunk: 11, primary: 11, secondary: 10, tertiary: 8.5, minor: 6.5, busway: 6.5, service: 5 }, RAILS = { rail: 5.2, transit: 4.8 }, MOST = 24, MOST_RAIL = 64, KNOTS = 260, STOPS = /^(subway|station|halt|light_rail|tram_stop)$/, cache = new Map();
 
 /** The roads of one square, in units counted over the whole world. */
 function roads(url, x, y) {
@@ -12,7 +12,7 @@ function roads(url, x, y) {
     const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return Object.assign([], { stops: [] }); if (!r.ok) throw new Error(r.status);
     const b = new Uint8Array(await r.arrayBuffer()), layers = new VectorTile(new Reader(b)).layers, L = layers.transportation, out = []; out.stops = []; out.town = b.length > 130000;
     for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ cls: P.class, one: P.oneway ?? 0, ramp: !!P.ramp, no: P.access === 'no' || P.access === 'private', w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
-    for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', light: P.subclass === 'light_rail', p: [x * EXT + q.x, y * EXT + q.y] }); }
+    for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', light: P.subclass === 'light_rail', tram: P.subclass === 'tram_stop', p: [x * EXT + q.x, y * EXT + q.y] }); }
     return out;
   })(); p.catch(() => cache.delete(k)); cache.set(k, p); if (cache.size > 120) cache.delete(cache.keys().next().value); return p;
 }
@@ -37,7 +37,7 @@ function beyond(list, have) {
 }
 const only = async (rail, url, x, y) => (await roads(url, x, y)).filter((l) => l.rail === rail), perUnit = (y) => 40075017 * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / N)))) / N / EXT;
 async function rails({ url, x, y }) {
-  const own = await only(true, url, x, y), stops = (await roads(url, x, y)).stops; if (!own.some((l) => l.kind === 'tunnel')) return { list: [], stops: [] };
+  const own = await only(true, url, x, y), stops = (await roads(url, x, y)).stops.filter((s) => !s.tram); if (!own.some((l) => l.kind === 'tunnel')) return { list: [], stops: [] };
   // Mountain tunnels: follow each one to both ends. A metro, or a web that does not end, is left for later.
   const done = new Set(), out = []; for (const seed of groups(graph(own), x, y)) {
     const src = new Set(seed.E.map((e) => e.src)); if ([...src].some((l) => done.has(l))) continue; const have = new Map([[x * N + y, own]]); let G = null, g = seed;
@@ -85,10 +85,10 @@ function pack(list, y, name, back, mine) {
   }
   return out;
 }
-/** The tracks of one square that are not in a tunnel. Trams are left out: they share the street with cars. */
+/** The tracks of one square that are not in a tunnel, those of trams too. */
 async function surface({ url, x, y }) {
-  const all = await roads(url, x, y), G = graph(all.filter((l) => l.rail && l.kind !== 'tunnel' && l.sub !== 'tram')), V = [...G.nodes.values()], at = new Map(V.map((n, i) => [n, i]));
-  return { nodes: V.map((n) => n.p), edges: G.edges.map((e) => ({ a: at.get(e.a), b: at.get(e.b), p: e.p.flat(), metro: e.metro, bridge: e.kind === 'bridge', slow: /narrow|funicular|preserved/.test(e.src.sub ?? '') })), stops: all.stops.map((s) => ({ ...s, metro: s.metro || s.light })) };
+  const all = await roads(url, x, y), G = graph(all.filter((l) => l.rail && l.kind !== 'tunnel')), V = [...G.nodes.values()], at = new Map(V.map((n, i) => [n, i]));
+  return { nodes: V.map((n) => n.p), edges: G.edges.map((e) => ({ a: at.get(e.a), b: at.get(e.b), p: e.p.flat(), metro: e.metro && e.src.sub !== 'tram', tram: e.src.sub === 'tram', bridge: e.kind === 'bridge', slow: /narrow|funicular|preserved/.test(e.src.sub ?? '') })), stops: all.stops.map((s) => ({ ...s, metro: s.metro || s.light })) };
 }
 const CARS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'];
 /** The streets of one square for the traffic: junctions, and the pieces between them with their direction. */

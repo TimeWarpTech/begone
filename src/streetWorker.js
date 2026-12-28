@@ -47,7 +47,8 @@ function paint({ layers, town }, x, y, zoom) {
   // A slightly see-through road means countryside: the ground shader only puts street lamps in towns.
   g.globalAlpha = town ? 1 : 0.88; for (const f of roads) { const c = kind(f), dirt = f.p.surface === 'unpaved'; line(f, c === 'path' ? (town ? '#a59f94' : '#9a8765') : c === 'track' || dirt ? '#94805e' : rank(f) >= 7 ? '#4b4c50' : '#57585b', width(f), null, f.p.brunnel === 'bridge' ? 'butt' : 'round'); } g.globalAlpha = 1;
   if (close) for (const f of roads) if (rank(f) >= 6 && !f.p.ramp && f.p.surface !== 'unpaved') { line(f, '#e8e6dc', m(0.22), [m(3), m(5)], 'butt'); }
-  for (const f of all) if (!f.area && RAIL.includes(f.p.class)) { line(f, '#6f675d', m(3.6), null, 'butt'); if (close) { line(f, '#4a4038', m(2.5), [m(0.4), m(0.8)], 'butt'); line(f, '#b9bcc0', m(1.75), null, 'butt'); line(f, '#5e554b', m(1.35), null, 'butt'); } }
+  for (const f of all) if (!f.area && RAIL.includes(f.p.class)) { if (f.p.subclass === 'tram') { line(f, '#5d5e60', m(2.5), null, 'butt'); if (close) { line(f, '#c3c6ca', m(1.72), null, 'butt'); line(f, '#5d5e60', m(1.4), null, 'butt'); } continue; } // trams have their rails in the road itself, without gravel
+    line(f, '#6f675d', m(3.6), null, 'butt'); if (close) { line(f, '#4a4038', m(2.5), [m(0.4), m(0.8)], 'butt'); line(f, '#b9bcc0', m(1.75), null, 'butt'); line(f, '#5e554b', m(1.35), null, 'butt'); } }
   const d = g.getImageData(0, 0, PX, PX).data, out = new Uint8Array(d.buffer); let mask = null;
   if (close) { mask = new Uint8Array(MASK * MASK); const s = PX / MASK; for (let j = 0; j < MASK; j++) for (let i = 0; i < MASK; i++) { const o = ((j * s + s / 2) * PX + i * s + s / 2) * 4; mask[j * MASK + i] = d[o + 3] > 200 ? (d[o + 2] - d[o] > 40 ? 2 : 1) : 0; } }
   // Street names, as lines in whole-map units.

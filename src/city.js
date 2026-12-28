@@ -4,6 +4,7 @@ import { Q } from './quality.js';
 import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
 import { Detail } from './detail.js';
+import { gateAt, gateGrid } from './gates.js';
 import { lonLatOf, mercator } from './terrain.js';
 import { Z, EXT, tileDir } from './tile.js';
 
@@ -32,6 +33,7 @@ export class City {
   }
   /** Bridges to stand on, and the forests and parks of this tile. */
   _grow(t, d) {
+    t.gates = d.gates; t.gateGrid = gateGrid(d.gates);
     t.decks = d.decks; t.deckGrid = new Map(); for (let i = 0; i < d.decks.length; i += 7) { const [ax, ay, bx, by, , , w] = d.decks.subarray(i, i + 7); for (let a = Math.floor((Math.min(ax, bx) - w) / CELL); a <= Math.floor((Math.max(ax, bx) + w) / CELL); a++) for (let c = Math.floor((Math.min(ay, by) - w) / CELL); c <= Math.floor((Math.max(ay, by) + w) / CELL); c++) { const k = a * CELLS + c; if (t.deckGrid.has(k)) t.deckGrid.get(k).push(i); else t.deckGrid.set(k, [i]); } }
     t.wooded = d.woods.any; t.groves = d.woods.groves.map((g) => { const C = new Vector3(...g.C); return { C, reach: g.reach || 0, mid: new Vector3(...g.mid), rad: g.rad, solids: new Float32Array(g.solids), props: Object.entries(g.kinds).map(([k, b]) => this.earth.plant(k, b)) }; });
   }
@@ -74,12 +76,17 @@ export class City {
   }
   /** Radius of the highest roof at or below `r` under this spot, or 0. */
   roof(d, r) { let best = this.deck(d, r); this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
+  /** The street through a building at this spot, if any. */
+  _gate(d) { const p = this._at(d), t = p && this.tiles.get(p.x * N + p.y); return t?.gates?.length ? gateAt(t.gates, t.gateGrid, p.px, p.py) : null; }
   /** Is this point (radius r) inside a building? Without r: is the ground here built over? */
-  inside(d, r) { let hit = false; this._each(d, 0, (q, bot, top) => { if (r === undefined || r > bot && r < top) hit = true; }); return hit; }
+  inside(d, r) { let hit = false; this._each(d, 0, (q, bot, top) => { if (r === undefined || r > bot && r < top) hit = true; }); if (hit && r !== undefined) { const g = this._gate(d); if (g && g.over < 0 && r < g.top) return false; } return hit; }
+  _unit(d) { return 40075017 * Math.sqrt(1 - d.y * d.y) / N / EXT; }
   /** Metres to the nearest building, at most `max`. */
   room(d, max) { let best = max; this._each(d, max, (q) => { best = Math.min(best, q.d); }); return best; }
   /** The push needed to keep something `w` metres wide out of walls between radii lo and hi, or null. */
-  push(d, lo, hi, w) { let best = null; this._each(d, w, (q, bot, top, slope) => { if (slope || top <= lo || bot >= hi) return; if (!best || q.d < best.d) best = q; }); if (!best) return null; const l = Math.hypot(d.x, d.z), k = w - best.d; return new Vector3(-d.z / l, 0, d.x / l).scale(best.x * k).add(new Vector3(-d.y * d.x / l, l, -d.y * d.z / l).scale(-best.y * k)); }
+  push(d, lo, hi, w) { let best = null; this._each(d, w, (q, bot, top, slope) => { if (slope || top <= lo || bot >= hi) return; if (!best || q.d < best.d) best = q; }); if (!best) return null; const l = Math.hypot(d.x, d.z), gate = this._gate(d);
+    if (gate && lo - 0.9 < gate.top - 1.5) { const u = this._unit(d), over = gate.over * u + w; if (over <= 0) return null; if (best.d < 0 && over < w + 3) { const e = Math.hypot(gate.x, gate.y) || 1, m = (over + 0.02) / e; return new Vector3(-d.z / l, 0, d.x / l).scale(gate.x * m).add(new Vector3(-d.y * d.x / l, l, -d.y * d.z / l).scale(-gate.y * m)); } }
+    const k = w - best.d; return new Vector3(-d.z / l, 0, d.x / l).scale(best.x * k).add(new Vector3(-d.y * d.x / l, l, -d.y * d.z / l).scale(-best.y * k)); }
 
   /** Loads everything within reach of one spot, for starting there. */
   around(d) { const p = this._at(d); if (!p) return null; const all = []; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (p.px + a * -EXT < EXT + 600 && p.px + a * -EXT > -600 && p.py + c * -EXT < EXT + 600 && p.py + c * -EXT > -600) all.push(this._load((p.x + a + N) % N, p.y + c, true)); return Promise.all(all); }

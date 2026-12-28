@@ -3,6 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import earcut from 'earcut';
 import { EXT, Z, cutLine, tileDir } from './tile.js';
+import { crossed, wayFinder } from './gates.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 const Reader = PBF.PbfReader ?? PBF.default;
 
@@ -25,7 +26,7 @@ const PYRAMIDS = [[31.1342, 29.9792], [31.1308, 29.9761], [31.1282, 29.9725]];
 
 export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
   const R = def.R, layers = new VectorTile(new Reader(new Uint8Array(buf))).layers, layer = layers.building, mid = tileDir(tx, ty, EXT / 2, EXT / 2), C = mid.map((q) => q * t.ground(...mid).r);
-  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map();
+  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map(), through = full ? wayFinder(layers, unit) : null, passes = [];
   const bucket = (x, y) => { const k = full ? Math.min(CHUNKS - 1, Math.floor(x / EXT * CHUNKS)) * CHUNKS + Math.min(CHUNKS - 1, Math.floor(y / EXT * CHUNKS)) : 0; let b = buckets.get(k); if (!b) buckets.set(k, b = { pos: [], nor: [], col: [], uv: [], idx: [] }); return b; };
   const put = (b, d, r, n, c, u, v) => { b.pos.push(d[0] * r - C[0], d[1] * r - C[1], d[2] * r - C[2]); b.nor.push(n[0], n[1], n[2]); b.col.push(c[0], c[1], c[2], c[3]); b.uv.push(u, v); return b.pos.length / 3 - 1; };
   const tri = (b, i, j, k) => {
@@ -44,19 +45,29 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
       const rings = raw.map(clip).filter((r) => r.length > 2); if (!rings.length || rings[0] === undefined) continue; const outer = rings[0], m2 = Math.abs(area(raw[0])) * unit * unit; if (m2 < 12) continue;
       let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; const W = whole.find((w) => has(w.r, cx, cy)), kx = W?.x ?? cx, ky = W?.y ?? cy, stone = W ? W.old : old.some((p) => has(raw[0], p.x, p.y)), seed = hash(Math.round(kx / 8), Math.round(ky / 8));
       let h = P.render_height ?? 5; const low = P.render_min_height ?? 0; if (h === 5 && !low) h = 4 + seed * 4; if (h - low < 0.5) continue; if (!full && h < BIG) continue;
-      let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } const base = sum / n, top = base + h, bot = low ? base + low : min - 2;
+      let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } const base = sum / n, top = base + h, bot = low ? base + low : min - 1.3;
       const lon = (tx + cx / EXT) / N * 360 - 180, lat = Math.asin(tileDir(tx, ty, cx, cy)[1]) / RAD, pyramid = !low && h > 40 && PYRAMIDS.some((p) => Math.hypot(p[0] - lon, p[1] - lat) < 0.0012);
       const glass = !stone && (h > 55 && seed > 0.3 || h > 28 && seed > 0.75), own = colour(P.colour) ?? W?.col, pick = (l) => rgb(l[Math.floor(hash(kx, ky) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? pick(stone ? STONE : glass ? GLASS : WALLS), shaped = pyramid ? null : more.roof(raw[0], unit), plan = roofPlan(shaped, raw[0], unit, h - low), eave = top - (plan?.rise ?? 0), roof = pyramid ? wall : shaped?.col?.map((v, i, c) => v * 0.6 + (c[0] + c[1] + c[2]) * 0.133) ?? (h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF)), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
       const b = bucket(Math.min(EXT - 1, Math.max(0, cx)), Math.min(EXT - 1, Math.max(0, cy))), up = tileDir(tx, ty, cx, cy), l = Math.hypot(up[0], up[2]), east = [-up[2] / l, 0, up[0] / l], north = [-up[1] * up[0] / l, l, -up[1] * up[2] / l], floors = Math.max(1, Math.round(h / 3.5));
+      const gates = full && !pyramid && low < 3 ? through(rings).map((g) => { const f = g.path.map((p) => t.ground(...tileDir(tx, ty, p.x, p.y)).r); return { ...g, f, top: Math.min(Math.max(f[0], f[f.length - 1]) + g.tall, eave - 0.25) }; }).filter((g) => g.top - Math.max(g.f[0], g.f[g.f.length - 1]) > 2.2) : [];
+      for (const g of gates) for (let k = 1; k < g.path.length; k++) { // the passage itself: two side walls and a ceiling
+        const p = g.path[k - 1], q = g.path[k], L = Math.hypot(q.x - p.x, q.y - p.y) || 1, sx = -(q.y - p.y) / L * g.half, sy = (q.x - p.x) / L * g.half, c = [...wall.map((v) => v * 0.8), 0.2], quad = (v, n) => { const o = v.map(([x, y, r]) => put(b, tileDir(tx, ty, x, y), r, n, c, -1, -1)); tri(b, o[0], o[1], o[2]); tri(b, o[0], o[2], o[3]); }, low = Math.min(g.f[k - 1], g.f[k]) - 1; passes.push(p.x, p.y, q.x, q.y, g.half, g.top);
+        for (const [e, z, f] of [[p, 1, g.f[k - 1]], [q, -1, g.f[k]]]) if (e.end) quad([[e.x + sx * 1.5, e.y + sy * 1.5, f], [e.x + sx * 1.5, e.y + sy * 1.5, g.top], [e.x - sx * 1.5, e.y - sy * 1.5, g.top], [e.x - sx * 1.5, e.y - sy * 1.5, f]], [0, 1, 2].map((a) => (east[a] * (q.x - p.x) - north[a] * (q.y - p.y)) / L * z)); // the wall above a tunnel mouth
+        for (const s of [1, -1]) { // where another passage joins, the wall stays open
+          const n = [0, 1, 2].map((a) => (east[a] * -sx + north[a] * sy) / g.half * s), at = (v) => [p.x + (q.x - p.x) * v + sx * s, p.y + (q.y - p.y) * v + sy * s], N = gates.length > 1 ? Math.max(1, Math.ceil(L * unit / 0.8)) : 1; let from = 0;
+          for (let v = 0; v <= N; v++) if (v === N || N > 1 && crossed(gates, g, ...at((v + 0.5) / N))) { if (v > from) { const A = at(from / N), B = at(v / N); quad([[...A, low], [...A, g.top], [...B, g.top], [...B, low]], n); } from = v + 1; }
+        } quad([[p.x + sx, p.y + sy, g.top], [p.x - sx, p.y - sy, g.top], [q.x - sx, q.y - sy, g.top], [q.x + sx, q.y + sy, g.top]], up.map((v) => -v));
+      }
       if (pyramid) {
         const apex = up; for (let k = 0; k < outer.length; k++) { const p = outer[k], q = outer[(k + 1) % outer.length], dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1, s = 0.62, nn = [0, 1, 2].map((a) => (east[a] * dy / L + north[a] * dx / L) * 0.785 + up[a] * s); const a = put(b, tileDir(tx, ty, p.x, p.y), bot, nn, cw, -1, -1), c = put(b, tileDir(tx, ty, q.x, q.y), bot, nn, cw, -1, -1), e = put(b, apex, top, nn, cw, -1, -1); tri(b, a, c, e); }
       } else {
         for (const ring of rings) {
           let u = 0; for (let k = 0; k < ring.length; k++) {
             const p = ring[k], q = ring[(k + 1) % ring.length]; if (onEdge(p, q)) continue; const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy); if (L < 0.05) continue; const len = L * unit;
-            if (len > 6) u = Math.ceil(u); const u1 = u + (len > 6 ? Math.max(1, Math.round(len / 3.2)) : len / 3.2), nn = [0, 1, 2].map((a) => east[a] * dy / L + north[a] * dx / L), d0 = tileDir(tx, ty, p.x, p.y), d1 = tileDir(tx, ty, q.x, q.y), v0 = stone ? -1 : (bot - base) / h * floors, v1 = stone ? -1 : floors;
-            if (!plan) { const a = put(b, d0, bot, nn, cw, u, v0), c = put(b, d1, bot, nn, cw, u1, v0), e = put(b, d1, top, nn, cw, u1, v1), g = put(b, d0, top, nn, cw, u, v1); tri(b, a, c, e); tri(b, a, e, g); }
-            else { const w = bends(p, q, plan.cuts), at = (s, r) => put(b, tileDir(tx, ty, s.x, s.y), r, nn, cw, u + (u1 - u) * s.k, stone ? -1 : (r - base) / h * floors), tall = (s) => eave + plan.rise * plan.f(s.x, s.y); for (let m = 1; m < w.length; m++) { const a = at(w[m - 1], bot), c = at(w[m], bot), e = at(w[m], tall(w[m])), g = at(w[m - 1], tall(w[m - 1])); tri(b, a, c, e); tri(b, a, e, g); } }
+            if (len > 6) u = Math.ceil(u); const u1 = u + (len > 6 ? Math.max(1, Math.round(len / 3.2)) : len / 3.2), nn = [0, 1, 2].map((a) => east[a] * dy / L + north[a] * dx / L);
+            // One stretch of this wall, from share `ka` to `kb` of its length, starting at radius `from`.
+            const piece = (ka, kb, from) => { const w = [ka, ...(plan ? bends(p, q, plan.cuts).map((s) => s.k).filter((k) => k > ka + 1e-4 && k < kb - 1e-4) : []), kb].map((k) => ({ k, x: p.x + dx * k, y: p.y + dy * k })), at = (s, r) => put(b, tileDir(tx, ty, s.x, s.y), r, nn, cw, u + (u1 - u) * s.k, stone ? -1 : (r - base) / h * floors), tall = (s) => (plan ? eave + plan.rise * plan.f(s.x, s.y) : top); for (let m = 1; m < w.length; m++) { const a = at(w[m - 1], from), c = at(w[m], from), e = at(w[m], tall(w[m])), g = at(w[m - 1], tall(w[m - 1])); tri(b, a, c, e); tri(b, a, e, g); } };
+            const holes = gates.flatMap((g) => g.cuts.filter((c) => rings[c[0]] === ring && c[1] === k).map((c) => [c[2], c[3], g.top])).sort((a, b) => a[0] - b[0]); let done = 0; for (const [ka, kb, r] of holes) { if (kb <= done) continue; if (ka > done) piece(done, ka, bot); piece(Math.max(ka, done), kb, r); done = kb; } if (done < 1) piece(done, 1, bot);
             if (full && low < 1 && len > 2.4 && ring === rings[0]) walls.push([p.x, p.y, q.x, q.y, base, eave]); u = u1;
           }
         }
@@ -79,7 +90,7 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
   const transfer = [], meshes = [...buckets.values()].map((b) => { const m = { pos: new Float32Array(b.pos), nor: new Float32Array(b.nor), col: new Float32Array(b.col), uv: new Float32Array(b.uv), idx: new Uint32Array(b.idx) }; for (const k in m) transfer.push(m[k].buffer); return m; });
   const F = full ? { pts: new Float32Array(foot.pts), rings: new Uint32Array(foot.rings), items: new Float64Array(foot.items), unit } : null; if (F) transfer.push(F.pts.buffer, F.rings.buffer, F.items.buffer);
   if (woods) for (const g of woods.groves) for (const k in g.kinds) transfer.push(g.kinds[k].buffer);
-  return { meshes, C, foot: F, decks, woods, shops, transfer };
+  return { meshes, C, foot: F, decks, woods, shops, gates: full ? new Float64Array(passes) : null, transfer };
 }
 
 // ---------- bridges ----------

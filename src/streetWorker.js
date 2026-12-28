@@ -37,7 +37,9 @@ function paint({ layers, town }, x, y, zoom) {
   const air = seen('aeroway'); for (const f of air) if (f.area && f.p.class !== 'aerodrome') fill(f, f.p.class === 'runway' ? '#45464a' : '#77777a');
   for (const f of air) if (!f.area) { const run = f.p.class === 'runway'; line(f, run ? '#45464a' : '#5d5e62', m(run ? 45 : 18), null, 'butt'); line(f, run ? '#eeeeea' : '#d9b53a', m(run ? 0.9 : 0.35), run ? [m(30), m(20)] : null, 'butt'); }
   // Close up, bridges are real decks above the ground (see cityBuild.js), so they are only painted for the view from afar.
-  const all = seen('transportation').filter((f) => f.p.brunnel !== 'tunnel' && !(close && f.p.brunnel === 'bridge')), kind = (f) => f.p.class.replace('_construction', ''), roads = all.filter((f) => !f.area && WIDE[kind(f)]).sort((a, b) => (a.p.layer ?? 0) - (b.p.layer ?? 0) || ORDER.indexOf(kind(a)) - ORDER.indexOf(kind(b))), width = (f) => m(WIDE[kind(f)] * (f.p.ramp ? 0.6 : 1));
+  // Short tunnels without a depth are streets passing through a building.
+  const passes = (f) => !f.area && !(f.p.layer < 0) && f.p.level === undefined && !f.p.indoor && Math.hypot(f.box[2] - f.box[0], f.box[3] - f.box[1]) * u < 90;
+  const all = seen('transportation').filter((f) => (f.p.brunnel !== 'tunnel' || passes(f)) && !(close && f.p.brunnel === 'bridge')), kind = (f) => f.p.class.replace('_construction', ''), roads = all.filter((f) => !f.area && WIDE[kind(f)]).sort((a, b) => (a.p.layer ?? 0) - (b.p.layer ?? 0) || ORDER.indexOf(kind(a)) - ORDER.indexOf(kind(b))), width = (f) => m(WIDE[kind(f)] * (f.p.ramp ? 0.6 : 1));
   for (const f of all) if (f.area) fill(f, f.p.class === 'pier' ? '#8a7a62' : '#a39d92');
   const rank = (f) => ORDER.indexOf(kind(f)); if (town) for (const f of roads) if (rank(f) >= 3 && kind(f) !== 'motorway') line(f, '#969189', width(f) + m(5));
   // A slightly see-through road means countryside: the ground shader only puts street lamps in towns.

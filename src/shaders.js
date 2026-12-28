@@ -142,7 +142,11 @@ void main(){
   vec3 up = normalize(vW - uCenter), n = normalize(vN); float h = max(0., vC.a) * .001, slope = 1. - dot(n, up);
   vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z;
   float s1 = smoothstep(260., 8., tm), s2 = smoothstep(6000., 150., tm), s3 = smoothstep(90000., 3000., tm);
-  float mu = dot(up, uSun); vec3 alb = lin(vC.rgb); alb = max(vec3(0.), mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, 1.12)) * .62;
+  float mu = dot(up, uSun); vec3 alb = vC.rgb;
+#ifdef EARTH
+  if (alb.r > 1.5) { if (uHoleP.z != 0. && alb.r > 105. && tm < (uHoleP.z < 0. ? 900. : 250.)) discard; alb.r = alb.g; } // a skirt would hang into the tunnel
+#endif
+  alb = lin(alb); alb = max(vec3(0.), mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, 1.12)) * .62;
   vec3 col; float spec = 0.; vec3 glow = vec3(0.);
   if (uLook.x > .5) { alb = lin(globe(uMap, up).rgb); alb = max(vec3(0.), mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, uLook.y)) * uLook.z; }
   float shot = 0.;
@@ -158,7 +162,7 @@ void main(){
   if (tm < 9000. && uJ1.w > .5) {
     vec3 cu = normalize(uCam - uCenter); float cl = max(.08, length(cu.xz)), tn = cu.y / cl, R = length(uCam - uCenter); vec3 E = vec3(-cu.z, 0., cu.x) / cl, N = vec3(-cu.y * cu.x / cl, cl, -cu.y * cu.z / cl);
     float el = dot(rel, E) / R, nl = dot(rel, N) / R, dl = nl - el * el * tn * .5, ft = tm * .0013 / (R * cl * 6.28318531), c0, c1; vec2 dm = vec2(el * (1. + nl * tn), -(dl + dl * dl * tn * .5)) / cl / 6.28318531;
-    if (uHoleP.z > 0. && tm < 900. && texture2D(uHoles, uHoleP.xy + dm * uHoleP.z).r > .5) discard; // a ramp down into a tunnel
+    if (uHoleP.z != 0. && tm < 900. && texture2D(uHoles, uHoleP.xy + dm * abs(uHoleP.z)).r > .5) discard; // a ramp down into a tunnel
     vec4 a = street(uT0, uJ0, uK.xy, dm, ft, c0), b = street(uT1, uJ1, uK.zw, dm, ft, c1); a += b * (1. - c0);
     road = a.a; if (road > .01) { roadC = lin(a.rgb / road); river = road * smoothstep(.12, .2, (a.b - a.r) / road); }
   }

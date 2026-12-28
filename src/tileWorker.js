@@ -43,7 +43,7 @@ function build({ def, t }, f, l, i, j) {
   for (let e = 0; e < 4; e++) for (let q = 0; q < V; q++) {
     const src = e === 0 ? q : e === 1 ? GRID * V + q : e === 2 ? q * V : q * V + GRID, o = V * V + e * V + q;
     for (let x = 0; x < 3; x++) { pos[o * 3 + x] = pos[src * 3 + x] - c[x] * drop; nor[o * 3 + x] = nor[src * 3 + x]; dp[o * 3 + x] = dp[src * 3 + x]; }
-    for (let x = 0; x < 4; x++) col[o * 4 + x] = col[src * 4 + x];
+    for (let x = 0; x < 4; x++) col[o * 4 + x] = col[src * 4 + x]; if (def.dem === 'earth') col[o * 4] += drop * 100; // red also says how deep the skirt is, so the shader can cut it above a tunnel
   }
   const transfer = [pos.buffer, nor.buffer, col.buffer, dp.buffer], props = {};
   if (l === t.propLevel) {

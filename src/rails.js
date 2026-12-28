@@ -18,7 +18,7 @@ export class Rails {
     for (const e of edges) {
       const p = e.p, run = [0]; let len = 0; for (let i = 2; i < p.length; i += 2) run.push(len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const n = Math.max(1, Math.round(len * unit / STEP)), s = [V[e.a]], road = { rail: true, metro: e.metro, tram: e.tram, slow: e.slow, bridge: e.bridge }; let j = 1;
       for (let i = 1; i < n; i++) { const at = len * i / n; while (run[j] < at) j++; const f = (at - run[j - 1]) / (run[j] - run[j - 1] || 1); s.push(add(p[j * 2 - 2] + (p[j * 2] - p[j * 2 - 2]) * f, p[j * 2 - 1] + (p[j * 2 + 1] - p[j * 2 - 1]) * f)); } s.push(V[e.b]);
-      for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (!l) continue; if (e.bridge) a.bridge = b.bridge = true; const q = { a, b, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l, road, i, unit, out: true, T: T.key }; T.segs.push(q); const m = Math.ceil(l / CELL); let last = -1; for (let z = 0; z <= m; z++) { const c = cell(a.x + (b.x - a.x) * z / m, a.y + (b.y - a.y) * z / m); if (c === last) continue; last = c; const g = this.grid.get(c); if (g) g.push(q); else this.grid.set(c, [q]); } }
+      for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (!l) continue; if (e.bridge) { a.bridge = b.bridge = true; a.way ??= [(b.x - a.x) / l, (b.y - a.y) / l]; b.way ??= a.way; } const q = { a, b, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l, road, i, unit, out: true, T: T.key }; T.segs.push(q); const m = Math.ceil(l / CELL); let last = -1; for (let z = 0; z <= m; z++) { const c = cell(a.x + (b.x - a.x) * z / m, a.y + (b.y - a.y) * z / m); if (c === last) continue; last = c; const g = this.grid.get(c); if (g) g.push(q); else this.grid.set(c, [q]); } }
     }
     for (const p of V) p.node = true;
     const out = []; for (const s of stops) {
@@ -30,7 +30,8 @@ export class Rails {
   }
   /** Radius of the track at one of its points: on the ground, on the deck of a bridge, or on the ramp down to a tunnel. */
   height(p) {
-    const d = this.vd ??= new Vector3(); d.set(...p.d); const g = this.earth.ground(d).r; if (p.bridge) { const h = this.city.deck(d, g + 90); if (h > g - 1) return h + 0.02; if (!this._near(d)) return g + 6; }
+    const d = this.vd ??= new Vector3(); d.set(...p.d); const g = this.earth.ground(d).r; if (p.bridge) { const h = p.way && this.city.deckOf(d, ...p.way) || this.city.deck(d, g + 90); // its own bridge, not one that crosses above
+      if (h > g - 1) return h + 0.02; if (!this._near(d)) return g + 6; }
     // The last point of a track may lie right in the mouth of a tunnel.
     if (p.node) { let best = null, m = 7; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.tunnels.grid.get(cell(p.x + i * 7, p.y + j * 7)) ?? []) if (s.road.rail && !s.road.open) for (const o of [s.a, s.b]) { const e = Math.hypot(o.x - p.x, o.y - p.y); if (e < m && g - o.h < 14) { m = e; best = o; } } if (best) return best.h; }
     const t = this.tunnels.at(d, g + 1); return t?.open && t.seg.road.rail ? t.r : g;
@@ -42,12 +43,12 @@ export class Rails {
   _side(s, z, x, y) { const w = 3.7 / s.unit * z, u = x - s.dy * w, v = y + s.dx * w; return !(this.grid.get(cell(u, v)) ?? []).some((o) => o.road !== s.road && this.tunnels._near(o, u, v).e < 2.1 / s.unit); }
   /** A free spot beside the track where a train stops: a direction, a radius, the way of the track and whether it is up on a bridge. Null while the houses there are not loaded. */
   platform(st) {
-    if (st.at !== undefined || !this._near(st.d)) return st.at ?? null; st.at = null;
+    if (st.at !== undefined || !this._near(st.d)) return st.at ?? null; st.at = null; let first = null;
     for (const { q: s, t } of st.tracks) for (const m of st.tram ? [0] : [0, 14, -14, 28, -28]) for (const w of st.tram ? [2.9, 4.2, 5.6, 7, 8.6] : [2.9]) for (const z of [1, -1]) {
       const x = s.a.x + (s.b.x - s.a.x) * t + s.dx * m / s.unit, y = s.a.y + (s.b.y - s.a.y) * t + s.dy * m / s.unit; let q = s; if (m) { q = (this.grid.get(cell(x, y)) ?? []).map((o) => ({ o, e: this.tunnels._near(o, x, y).e * s.unit })).filter((o) => o.e < 2.5 && Math.abs(o.o.dx * s.dx + o.o.dy * s.dy) > 0.9).sort((a, b) => (b.o.road === s.road) - (a.o.road === s.road) || a.e - b.e)[0]?.o; if (!q) continue; } if (!this._side(q, z, x, y)) continue;
-      const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, d = at(up ? 2 : w); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
-      return st.at = { q, t: this.tunnels._near(q, x, y).t, d, r: up ? r : Math.max(this.earth.ground(d).r, this.city.slab(d, 1e9)), up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() };
-    } return null;
+      const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge, way: [q.dx, q.dy] }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, high = up ? [2.4, 2.9].find((w) => this.city.slab(at(w), r + 1.2) > r - 0.5) : 0, d = at(up ? high || 2 : w), stand = up ? (high ? this.city.slab(d, r + 1.2) : r) : Math.max(g, this.city.slab(d, g + 2)); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
+      const spot = { q, t: this.tunnels._near(q, x, y).t, d, r: up || stand > g ? stand : this.earth.ground(d).r, up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() }; if (stand > (up ? r : g)) return st.at = spot; first ??= spot; // a real platform is best
+    } return st.at = first;
   }
   *stations() { for (const l of this.stops.values()) yield* l; }
   update(d, alt, dt, frame) {

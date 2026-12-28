@@ -2,7 +2,7 @@
 // Metro networks are too big for that: they are built one map square at a time.
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
-import { EXT, Z, cutLine } from './tile.js';
+import { EXT, Z, cutLine, viaducts } from './tile.js';
 const Reader = PBF.PbfReader ?? PBF.default, N = 2 ** Z, WIDE = { motorway: 12, trunk: 11, primary: 11, secondary: 10, tertiary: 8.5, minor: 6.5, busway: 6.5, service: 5 }, RAILS = { rail: 5.2, transit: 4.8 }, MOST = 24, MOST_RAIL = 64, KNOTS = 260, STOPS = /^(subway|station|halt|light_rail|tram_stop)$/, cache = new Map();
 
 /** The roads of one square, in units counted over the whole world. */
@@ -10,8 +10,8 @@ function roads(url, x, y) {
   const k = x * N + y; let p = cache.get(k); if (p) return p;
   p = (async () => {
     const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return Object.assign([], { stops: [] }); if (!r.ok) throw new Error(r.status);
-    const b = new Uint8Array(await r.arrayBuffer()), layers = new VectorTile(new Reader(b)).layers, L = layers.transportation, out = []; out.stops = []; out.spurs = 0; out.town = b.length > 130000;
-    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (P.class === 'rail' && P.service === 'spur') out.spurs++; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ cls: P.class, one: P.oneway ?? 0, ramp: !!P.ramp, no: P.access === 'no' || P.access === 'private', w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
+    const b = new Uint8Array(await r.arrayBuffer()), layers = new VectorTile(new Reader(b)).layers, L = layers.transportation, out = [], raised = viaducts(L, 40075017 / Math.cosh(Math.PI * (1 - 2 * (y + 0.5) / N)) / N / EXT); out.stops = []; out.spurs = 0; out.town = b.length > 130000;
+    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (P.class === 'rail' && P.service === 'spur') out.spurs++; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ cls: P.class, one: P.oneway ?? 0, ramp: !!P.ramp, no: P.access === 'no' || P.access === 'private', w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? (rail && raised(l) ? 'bridge' : ''), layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
     for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', light: P.subclass === 'light_rail', tram: P.subclass === 'tram_stop', p: [x * EXT + q.x, y * EXT + q.y] }); }
     return out;
   })(); p.catch(() => cache.delete(k)); cache.set(k, p); if (cache.size > 120) cache.delete(cache.keys().next().value); return p;

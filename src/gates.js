@@ -1,13 +1,13 @@
 // Streets that pass through buildings: where the walls need an opening, and the passage between them. Runs in a worker.
-import { EXT } from './tile.js';
+import { EXT, viaducts } from './tile.js';
 const HALF = { motorway: 6, trunk: 5.5, primary: 5.5, secondary: 5, tertiary: 4.3, minor: 3.3, busway: 3.3, service: 2.6, path: 1.6, rail: 2.1, transit: 2.1 }, C = 128;
 
 /** Every road and passage that may go through a wall. `unit` is metres per map unit. */
 export function wayFinder(layers, unit) {
-  const L = layers.transportation, ways = [], grid = new Map(), open = new Set(), dug = []; if (!L) return () => [];
+  const L = layers.transportation, ways = [], grid = new Map(), open = new Set(), dug = [], raised = viaducts(L, unit); if (!L) return () => [];
   for (let i = 0; i < L.length; i++) {
     const f = L.feature(i), P = f.properties, half = HALF[P.class]; if (!half || f.type !== 2 || P.brunnel === 'bridge') continue; const under = P.brunnel === 'tunnel', rail = P.class === 'rail' || P.class === 'transit'; if (rail && (under || P.layer < 0)) continue; const deep = under && P.layer < 0; if (P.class === 'path' && (!under || deep || P.level !== undefined || P.indoor)) continue;
-    for (const l of f.loadGeometry()) { if (!deep) { open.add(l[0].x + ',' + l[0].y); open.add(l[l.length - 1].x + ',' + l[l.length - 1].y); } const w = { p: l.map((q) => ({ x: q.x, y: q.y })), half: half * (P.ramp ? 0.65 : 1) + 0.3, tall: P.class === 'path' ? 3.2 : rail ? 5.4 : 4.7, under, deep, rail }; if (deep) dug.push(w); ways.push(w); }
+    for (const l of f.loadGeometry()) { if (rail && raised(l)) continue; if (!deep) { open.add(l[0].x + ',' + l[0].y); open.add(l[l.length - 1].x + ',' + l[l.length - 1].y); } const w = { p: l.map((q) => ({ x: q.x, y: q.y })), half: half * (P.ramp ? 0.65 : 1) + 0.3, tall: P.class === 'path' ? 3.2 : rail ? 5.4 : 4.7, under, deep, rail }; if (deep) dug.push(w); ways.push(w); }
   }
   // A deep tunnel only meets walls close to its mouth.
   const mouths = dug.flatMap((w) => [w.p[0], w.p[w.p.length - 1]]).filter((q) => open.has(q.x + ',' + q.y)), start = new Set(mouths.map((q) => q.x + ',' + q.y)); for (const w of ways) {

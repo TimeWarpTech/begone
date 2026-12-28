@@ -2,19 +2,20 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import { lowland } from './terrain.js';
+import { viaducts } from './tile.js';
 const Reader = PBF.PbfReader ?? PBF.default, SOURCE = 'https://tiles.openfreemap.org/planet', Z = 14, EXT = 4096, MASK = 256; let PX = 1024;
 let source = null; const tiles = new Map(), canvas = new OffscreenCanvas(PX, PX), g = canvas.getContext('2d', { willReadFrequently: true });
 const url = () => (source ??= fetch(SOURCE, { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));
 /** One downloaded tile, kept for a while because sixteen close-up pictures share it. */
 function tile(x, y) {
   const k = `${x}/${y}`; if (tiles.has(k)) { const t = tiles.get(k); tiles.delete(k); tiles.set(k, t); return t; }
-  const t = (async () => { const r = await fetch((await url()).replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return { layers: {}, town: false }; if (!r.ok) throw new Error(r.status); const b = new Uint8Array(await r.arrayBuffer()); return { layers: decode(new VectorTile(new Reader(b)).layers), town: b.length > 130000 }; })().catch((e) => { tiles.delete(k); throw e; });
+  const t = (async () => { const r = await fetch((await url()).replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return { layers: {}, town: false }; if (!r.ok) throw new Error(r.status); const b = new Uint8Array(await r.arrayBuffer()); return { layers: decode(new VectorTile(new Reader(b)).layers, y), town: b.length > 130000 }; })().catch((e) => { tiles.delete(k); throw e; });
   tiles.set(k, t); if (tiles.size > 28) tiles.delete(tiles.keys().next().value); return t;
 }
 const KEEP = ['landcover', 'landuse', 'park', 'water', 'waterway', 'aeroway', 'transportation', 'transportation_name'];
-function decode(layers) {
-  const out = {}; for (const n of KEEP) { const l = layers[n]; if (!l) continue; out[n] = [];
-    for (let i = 0; i < l.length; i++) { const f = l.feature(i); if (f.type === 1) continue; const lines = f.loadGeometry(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of lines) for (const p of r) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } out[n].push({ p: f.properties, area: f.type === 3, lines, box: [a, b, c, d] }); } }
+function decode(layers, y) {
+  const raised = viaducts(layers.transportation, 40075017 / Math.cosh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** Z)) / 2 ** Z / EXT), out = {}; for (const n of KEEP) { const l = layers[n]; if (!l) continue; out[n] = [];
+    for (let i = 0; i < l.length; i++) { const f = l.feature(i); if (f.type === 1) continue; const lines = f.loadGeometry(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of lines) for (const p of r) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } const P = f.properties, box = [a, b, c, d], high = n === 'transportation' && RAIL.includes(P.class) && f.type === 2 && !P.brunnel ? lines.filter(raised) : []; if (high.length) out[n].push({ p: { ...P, brunnel: 'bridge' }, area: false, lines: high, box }); if (high.length < lines.length) out[n].push({ p: P, area: f.type === 3, lines: high.length ? lines.filter((l) => !high.includes(l)) : lines, box }); } }
   return out;
 }
 const GREEN = { grass: '#587a3a', wood: '#3f6130', forest: '#3f6130', wetland: '#5c7452', sand: '#cdb98c', ice: '#eef3f6' }, USE = { pitch: '#5b8a45', cemetery: '#66804f', stadium: '#5b8a45', playground: '#a58e66' };

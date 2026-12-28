@@ -5,7 +5,7 @@ import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
 import { Detail } from './detail.js';
 import { gateAt, gateGrid } from './gates.js';
-import { HIGH, onPlatform } from './station.js';
+import { HIGH, deckHeight, onPlatform } from './station.js';
 import { lonLatOf, mercator } from './terrain.js';
 import { Z, EXT, tileDir } from './tile.js';
 
@@ -55,7 +55,9 @@ export class City {
     for (const i of t?.deckGrid?.get(Math.floor(p.px / CELL) * CELLS + Math.floor(p.py / CELL)) ?? []) { const D = t.decks, ax = D[i], ay = D[i + 1], dx = D[i + 2] - ax, dy = D[i + 3] - ay, k = Math.min(1, Math.max(0, ((p.px - ax) * dx + (p.py - ay) * dy) / (dx * dx + dy * dy || 1))), h = D[i + 4] + (D[i + 5] - D[i + 4]) * k; if (h <= r && h > best && Math.hypot(ax + dx * k - p.px, ay + dy * k - p.py) <= D[i + 6]) best = h; } return best;
   }
   /** Radius of the station platform here, if it is at or below `r`, or 0. */
-  slab(d, r) { const p = this._at(d), l = p && this.tiles.get(p.x * N + p.y)?.slabs; if (!l?.length || !onPlatform(l, p.px, p.py)) return 0; const h = this.earth.ground(d).r + HIGH; return h <= r ? h : 0; }
+  slab(d, r) {
+    const p = this._at(d), t = p && this.tiles.get(p.x * N + p.y); let best = 0; for (const l of t?.slabs ?? []) { if (!onPlatform([l], p.px, p.py)) continue; const h = (l.high ? deckHeight(l.S, p.px, p.py, t.foot.unit) : this.earth.ground(d).r) + HIGH; if (h <= r && h > best) best = h; } return best;
+  }
   _index(t) {
     const { items, rings, pts } = t.foot; t.grid = new Map(); t.box = new Float32Array(items.length / 5 * 4);
     for (let b = 0; b < items.length / 5; b++) {

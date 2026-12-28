@@ -13,3 +13,15 @@ export function cutLine(line) {
   }
   end(); return parts;
 }
+
+/** Some raised stations are not marked as bridges, only the tracks on both sides of them are. Tells for one line of the map whether it is such a piece: raised, and joined to bridges at every end. */
+export function viaducts(layer, unit) {
+  const L = [], bridge = new Set(), ground = new Set(), id = (p) => Math.round(p.x) + ',' + Math.round(p.y), key = (l) => id(l[0]) + '|' + id(l[l.length - 1]) + '|' + l.length, out = new Set();
+  for (let i = 0; layer && i < layer.length; i++) { const f = layer.feature(i), P = f.properties; if (f.type !== 2 || P.class !== 'rail' && P.class !== 'transit' || P.subclass === 'tram') continue; for (const l of f.loadGeometry()) { const up = !P.brunnel && P.layer >= 1; if (up) L.push(l); else for (const p of [l[0], l[l.length - 1]]) (P.brunnel === 'bridge' ? bridge : ground).add(id(p)); } }
+  if (!L.length || !bridge.size) return () => false; const at = new Map(), seen = new Set(); for (const l of L) for (const p of [l[0], l[l.length - 1]]) { const k = id(p); if (at.has(k)) at.get(k).push(l); else at.set(k, [l]); }
+  for (const first of L) {
+    if (seen.has(first)) continue; const group = [first]; seen.add(first); let ok = true, joined = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const l of group) for (const p of [l[0], l[l.length - 1]]) { const k = id(p), all = at.get(k), rim = p.x <= 0 || p.y <= 0 || p.x >= EXT || p.y >= EXT; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); if (bridge.has(k)) joined++; else if (ground.has(k) || all.length < 2 && !rim) ok = false; for (const o of all) if (!seen.has(o)) { seen.add(o); group.push(o); } }
+    if (ok && joined > 1 && Math.hypot(x1 - x0, y1 - y0) * unit < 700) for (const l of group) out.add(key(l));
+  } return (l) => out.size > 0 && l.length > 1 && out.has(key(l));
+}

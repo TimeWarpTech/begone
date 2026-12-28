@@ -36,6 +36,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Road tunnels can be walked and driven from one mouth to the other, however long they are. Their real course comes from the map; depth, slope and lamps are worked out by the game (`src/tunnels.js`).
 - Train and metro tunnels have tracks, sleepers and lamps. Mountain tunnels run from one end to the other; metro networks are built one map square at a time. At a real station, a red sign marks the spot where E takes you down to the platform and up again.
 - Cars, vans, lorries and buses drive on the real streets: one-way streets, the side of the road of each country, bridges, tunnels, level crossings and rush hours. They stop for you. Each single car, its speed and who goes first at a junction are made up; there are no traffic lights and no live traffic jams yet (`src/traffic.js`).
+- The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).
 - Trains run on the real tracks, above ground and below, over the real bridges, through tunnels, and stop at the real stations. E gets you on and off while the doors are open. At a raised station, E at the sign takes you up. Lines, colours, times and speeds are not the real ones, and there are no trams, freight trains or platform buildings yet (`src/rails.js`, `src/trains.js`).
 - Streets and passages that go through a building have a real opening in its walls, with side walls and a ceiling (`src/gates.js`).
 - Single trees, street lamps, traffic lights, benches, bins, post boxes, hydrants, bollards, fountains and bus stops stand where they are mapped. They arrive a few seconds after you land.
@@ -67,7 +68,8 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth
 - Aurora: OVATION forecast, NOAA Space Weather Prediction Center
-- Waves and water temperature: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Its free service is for non-commercial use, up to 10,000 calls a day; a game that makes money needs their paid plan.
+- Clouds from space: [Live Cloud Maps](https://github.com/matteason/live-cloud-maps) by Matt Eason, made from EUMETSAT data, new every three hours. It does not see the poles; there the game uses cloud numbers from Open-Meteo.
+- Weather, waves and water temperature: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Its free service is for non-commercial use, up to 10,000 calls a day; a game that makes money needs their paid plan.
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - Street details and roof shapes: the same data, asked from [overpass.private.coffee](https://overpass.private.coffee) and [VK Maps](https://maps.vk.com/osm/tools/overpass/), two shared servers open to any project. Each piece of the map is asked once and kept in the browser for 90 days. If the game gets many players, run your own Overpass server and put it in `src/detail.js`.

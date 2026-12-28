@@ -33,6 +33,8 @@ const depthAt = (m) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 
 const ATMO = `
 uniform float uR, uCamH, uHR, uHM, uG, uTop, uE, uHas; uniform vec3 uUp, uSun, uRay, uMie, uExt, uAmb, uUnder;
 uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint;
+// Live weather: uWx = cover here (-1: unknown), how much of the sun is hidden, fog per km, snow on the ground. uFog = its colour, dark rain clouds. uDrift = moved by the wind, wet ground.
+uniform vec4 uWx, uFog, uDrift; uniform float uFlash;
 float chap(float X, float mu){
   float c = sqrt(1.5708 * X); if (mu >= 0.) return c / ((c - 1.) * mu + 1.);
   float s = sqrt(max(0., 1. - mu*mu)), e = X * mu*mu / (1. + s);
@@ -66,12 +68,13 @@ vec3 march(vec3 rd, float t0, float t1, int n, out vec3 T){
 float cloudCover(vec3 d, float dist){
   float m = globe(uCloudMap, d).r; if (uCloud.y > .5) return 1.;
   float k = smoothstep(4000., 150., dist);
-  if (k > 0.) { vec3 p = d * uR; float n = fbm(p / 38.) * .55 + fbm(p / 6.5 + 7.) * .3 * smoothstep(900., 60., dist) + .1; m = mix(m, clamp(m * 1.25 + (n - .5) * 1.5, 0., 1.), k); }
+  if (k > 0.) { vec3 p = d * uR - uDrift.xyz; float n = fbm(p / 38.) * .55 + fbm(p / 6.5 + 7.) * .3 * smoothstep(900., 60., dist) + .1; m = mix(m, clamp(m * 1.25 + (n - .5) * 1.5 * smoothstep(0., .12, m), 0., 1.), k);
+    if (uWx.x >= 0.) m = mix(m, clamp(mix(-.25, 1.2, uWx.x) + (n - .5) * 1.5, 0., 1.) * smoothstep(0., .06, uWx.x), smoothstep(95., 35., dist)); }
   return smoothstep(.18, .85, m) * .96;
 }
 vec3 cloudColor(vec3 d, float below){
   float mu = dot(d, uSun); vec3 s = sunT(uCloud.x, mu); vec3 tex = uCloud.y > .5 ? lin(globe(uCloudMap, d).rgb) * 1.35 : vec3(.92);
-  return tex * uCloudTint * (s * (max(0., mu) * .8 + .16) + uAmb * smoothstep(-.12, .3, mu) * .7) * mix(1.25, .8, below);
+  return tex * uCloudTint * (s * (max(0., mu) * .8 + .16) + uAmb * smoothstep(-.12, .3, mu) * .7) * mix(1.25, mix(.8, .34, uFog.w), below) + uFlash * vec3(.5, .55, .7);
 }
 vec3 air(vec3 rd, float t0, float t1, vec3 bg, int n, out vec3 T){
   float tc = -1., mu = dot(uUp, rd);
@@ -211,10 +214,14 @@ void main(){
     n = normalize(n + (q3.xyz * .5 * s3 + q2.xyz * .55 * s2 + q1.xyz * .7 * s1) * (1. - road * .8));
     if (river > .5) { n = normalize(up + (tri(vD / 16. - uTime * .03, w).xyz * .08 + tri(vD / 4. + uTime * .08, w).xyz * .05 * s1) * s2); spec = 1.; }
   }
-  float overcast = uCloud.y > .5 ? 1. : 0., ndl = max(0., dot(n, uSun));
+#ifdef EARTH
+  if (uWx.w > 0. && !wet) { float s = uWx.w * smoothstep(45000., 12000., tm) * smoothstep(.45, .2, slope) * (1. - river) * (1. - road * .55); alb = mix(alb, vec3(.78,.82,.87), s * .93); }
+  if (uDrift.w > 0. && !wet) alb *= 1. - .38 * uDrift.w * smoothstep(45000., 12000., tm) * (1. - uWx.w);
+#endif
+  float overcast = max(uCloud.y > .5 ? 1. : 0., uWx.y * smoothstep(70000., 25000., tm)), ndl = max(0., dot(n, uSun));
   vec3 T = sunT(h, mu), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045);
   float sh = (tm < 130. && !wet) || tm < 130. ? shadow(up) : 1.;
-  vec3 direct = T * smoothstep(-.02, .02, mu + .01);
+  amb = mix(amb, vec3(dot(amb, vec3(.3,.5,.2))) * vec3(1., 1.02, 1.06), overcast * .75 * step(uCloud.y, .5)) + uFlash * vec3(.35, .4, .5); vec3 direct = T * smoothstep(-.02, .02, mu + .01);
   col = alb * (direct * ndl * 1.6 * sh * (1. - overcast) + amb * (.65 + .35 * dot(n, up)) * (1. + overcast * 1.6 * max(0., mu)));
   if (spec > 0.) {
     float fr = .02 + .98 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 hv = normalize(uSun - rd); float rough = mix(70., 420., s2);
@@ -232,6 +239,7 @@ void main(){
 #else
     col = air(rd, t0, t, col, tm < 2500. ? 2 : tm < 30000. ? 5 : 10, Tv);
 #endif
+  if (uWx.z > 0.) col = mix(uFog.rgb, col, exp(-uWx.z * t));
   gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
 #ifndef FARTILE
   ${DEPTH}
@@ -272,7 +280,8 @@ void main(){
     alb *= mix(.72, 1., smoothstep(0., 3., vU.y)) * (.94 + .12 * vn(vec3(vU * .7, seed * 40.)));
   } else if (vU.x > -1.5) alb *= .8 + .3 * vn(vW * .0 + vec3(vC.a * 60.));
   if (vU.x < -1.5 && vU.y > -.9) { float s = fract(vU.y), f = fwidth(vU.y) + 1e-4; alb *= mix(.75, 1.75, mix(.4, smoothstep(.3 - f, .3 + f, s) * (1. - smoothstep(.7 - f, .7 + f, s)), smoothstep(.7, .25, f))); } // railway sleepers
-  vec3 T = sunT(h, mu) * smoothstep(-.02, .02, mu + .01), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045); float sh = tm < 130. ? shadow(n) : 1.;
+  if (vU.x > -1.5) { float r = smoothstep(.75, .95, dot(n, up)); alb = mix(alb, vec3(.78,.82,.87), uWx.w * r * .9); alb *= 1. - .3 * uDrift.w * r * (1. - uWx.w); }
+  vec3 T = sunT(h, mu) * smoothstep(-.02, .02, mu + .01) * (1. - uWx.y), amb = uAmb * (smoothstep(-.14, .4, mu) * (1. + uWx.y * .9 * max(0., mu))) + vec3(.0025,.003,.0045); amb = mix(amb, vec3(dot(amb, vec3(.3,.5,.2))) * vec3(1., 1.02, 1.06), uWx.y * .75) + uFlash * vec3(.35, .4, .5); float sh = tm < 130. ? shadow(n) : 1.;
   // Streets are lit by the sky and by light bouncing between the walls.
   vec3 bounce = T * max(0., mu) * .16, sky = amb * (1.05 + .25 * dot(n, up)) + bounce; vec3 col = alb * (T * max(0., dot(n, uSun)) * 1.6 * sh + sky);
   float fr = .06 + .94 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 r = reflect(rd, n); float gl = pow(max(0., dot(r, uSun)), 220.);
@@ -286,6 +295,7 @@ void main(){
 #else
     col = air(rd, 0., t, col, tm < 2500. ? 2 : 4, Tv);
 #endif
+  if (uWx.z > 0.) col = mix(uFog.rgb, col, exp(-uWx.z * t));
   gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
 #ifndef FARTILE
   ${DEPTH}
@@ -308,7 +318,8 @@ void main(){
 #define SKYSTEPS 16
 #endif
   vec3 T, L = air(rd, t0, t1, vec3(0.), SKYSTEPS, T); float day = clamp(dot(L, vec3(.33)) * 9., 0., 1.);
-  gl_FragColor = vec4(L + dith() * min(1., L.g * 20.), 1. - dot(T, vec3(.3333)) * (1. - day * .9));
+  float a = 1. - dot(T, vec3(.3333)) * (1. - day * .9); if (uWx.z > 0.) { float f = exp(-uWx.z * min(60., .45 / max(.004, mu))); L = mix(uFog.rgb, L, f); a = 1. - (1. - a) * f; }
+  gl_FragColor = vec4(L + dith() * min(1., L.g * 20.), a);
 }`;
 
 // ---------- lava ----------
@@ -525,7 +536,7 @@ void main(){ vec3 d = normalize(vW - uCam); d.xz = vec2(d.x * cos(uSpin) - d.z *
 
 // ---------- material helpers ----------
 const UNI = ['world', 'viewProjection', 'uCam', 'uFwd', 'uTime'];
-const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uCloud', 'uCloudTint'];
+const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uCloud', 'uCloudTint', 'uWx', 'uFog', 'uDrift', 'uFlash'];
 export const live = new Set(); // every material that needs the camera uniforms
 export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
   const m = new ShaderMaterial(name, scene, { vertex: name, fragment: name }, { attributes: o.attributes ?? ['position'], uniforms: [...UNI, ...uniforms], samplers, defines: o.defines ?? [], needAlphaBlending: !!o.blend });
@@ -534,7 +545,7 @@ export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
 }
 const v3 = (a) => new Vector3(...a), cache = {};
 // Pictures of planets arrive only when you get close enough to see them, small ones first. Until then a planet has its average colour.
-const HUE = { mercury: [142, 134, 128], venus: [190, 150, 90], venus_clouds: [222, 200, 160], earth: [60, 78, 96], earth_night: [6, 6, 12], earth_clouds: [90, 90, 90], moon: [128, 126, 122], mars: [176, 112, 76], jupiter: [186, 164, 142], saturn: [214, 194, 152], uranus: [160, 212, 220], neptune: [72, 104, 200] }, maps = {};
+const HUE = { mercury: [142, 134, 128], venus: [190, 150, 90], venus_clouds: [222, 200, 160], earth: [60, 78, 96], earth_night: [6, 6, 12], earth_clouds: [0, 0, 0], moon: [128, 126, 122], mars: [176, 112, 76], jupiter: [186, 164, 142], saturn: [214, 194, 152], uranus: [160, 212, 220], neptune: [72, 104, 200] }, maps = {};
 const heavy = []; export const setLite = (on) => heavy.forEach((m) => { if (m.options.defines.some((d) => d.startsWith('LITE')) !== on) m.setDefine('LITE', on); });
 function lazyMap(m, uniform, name, scene) { if (!name) { m.setTexture(uniform, tex(scene)); return; } const q = maps[name] ??= { users: [], level: 0, t: null, hue: RawTexture.CreateRGBATexture(new Uint8Array([...HUE[name], 255]), 1, 1, scene, false) }; q.users.push([m, uniform]); m.setTexture(uniform, q.t ?? q.hue); }
 /** Level 0 frees a picture, 1 is the small one, 2 the full one. */
@@ -543,6 +554,8 @@ export function wantMap(scene, name, level) {
   if (!level) { if (q.level) { q.level = 0; give(null); } return; } const next = q.level ? level : 1; if (next <= q.level) return; q.busy = true;
   const t = new Texture(`/tex/${next > 1 ? '' : 's/'}${name}.jpg`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE, () => { q.busy = false; q.level = next; give(t); }, () => { q.busy = false; q.retry = performance.now() + 8000; t.dispose(); }); t.anisotropicFilteringLevel = 8; t.wrapV = Texture.CLAMP_ADDRESSMODE;
 }
+/** Puts a picture that was made while playing in the place of one from a file. */
+export function giveMap(name, t) { const q = maps[name], old = q.t; q.t = t; for (const [m, u] of q.users) m.setTexture(u, t ?? q.hue); old?.dispose(); }
 export function tex(scene, name) {
   if (!name) return cache.none ??= RawTexture.CreateRGBATexture(new Uint8Array([0, 0, 0, 255]), 1, 1, scene, false);
   if (cache[name]) return cache[name];
@@ -568,7 +581,10 @@ export async function ringTexture(scene) {
   const d = new Uint8Array(await (await fetch('/tex/saturn_ring.bin')).arrayBuffer());
   const t = RawTexture.CreateRGBATexture(d, 2048, 1, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return cache.ring = t;
 }
+/** The materials that show the weather of the Earth. */
+export const earthAir = [];
 function airConst(m, scene, def) {
+  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); if (def.name === 'Earth') earthAir.push(m);
   const a = def.atmo, z = [0, 0, 0], c = def.clouds;
   m.setFloat('uR', def.R / 1000); m.setFloat('uHas', a ? 1 : 0); m.setFloat('uHR', a?.HR ?? 8); m.setFloat('uHM', a?.HM ?? 2); m.setFloat('uG', a?.g ?? 0.7); m.setFloat('uTop', a?.top ?? 1); m.setFloat('uE', 9);
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));

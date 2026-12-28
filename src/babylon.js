@@ -7,7 +7,7 @@ export { Engine } from '@babylonjs/core/Engines/engine.js';
 export { Constants } from '@babylonjs/core/Engines/constants.js';
 export { Scene } from '@babylonjs/core/scene.js';
 export { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
-export { Vector2, Vector3, Quaternion, Matrix } from '@babylonjs/core/Maths/math.vector.js';
+export { Vector2, Vector3, Vector4, Quaternion, Matrix } from '@babylonjs/core/Maths/math.vector.js';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 export { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 export { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';

@@ -40,7 +40,7 @@ export const SOL = [
   { name: 'Earth', type: 'rock', R: 6371000, gravity: 9.81, terrain: 'earth', dem: 'earth', seed: 11, map: 'earth', night: 'earth_night', sat: 1.15, gain: 1.25, rock: '#6f675d', liquid: 1, glint: '#a9ccff',
     air: earthAir,
     atmo: { ray: [0.0058, 0.0135, 0.0331], HR: 8.4, mie: [0.0035, 0.0035, 0.0035], ext: [0.0039, 0.0039, 0.0039], HM: 1.3, g: 0.78, top: 100, amb: [0.17, 0.25, 0.4] },
-    clouds: { alt: 6, cover: 0, map: 'earth_clouds', tint: [1, 1, 1] },
+    clouds: { alt: 6, cover: 0, map: 'earth_clouds', live: true, tint: [1, 1, 1] },
     facts: 'Half of the air is below 5.5 km. Space officially starts at 100 km.' },
   { name: 'Moon', type: 'rock', R: 1737400, moonOf: 'Earth', gravity: 1.62, terrain: 'moon', dem: 'moon', seed: 5, map: 'moon', sat: 0.35, gain: 0.85, rock: '#77746f', surfaceT: [120, 390], glint: '#dddddd',
     facts: 'With no air the sky is black even at midday, and shadows are sharp.' },

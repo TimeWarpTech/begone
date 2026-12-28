@@ -40,7 +40,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Trains run on the real tracks, above ground and below, over the real bridges, through tunnels, and stop at the real stations. E gets you on and off while the doors are open. At a raised station, E at the sign takes you up. Lines, colours, times and speeds are not the real ones, and there are no trams, freight trains or platform buildings yet (`src/rails.js`, `src/trains.js`).
 - Streets and passages that go through a building have a real opening in its walls, with side walls and a ceiling (`src/gates.js`).
 - Single trees, street lamps, traffic lights, benches, bins, post boxes, hydrants, bollards, fountains and bus stops stand where they are mapped. They arrive a few seconds after you land.
-- The free ground heights also measured roofs and treetops in most countries. `src/ground.js` takes those bumps off flat land.
+- The free ground heights also measured roofs and treetops in most countries. `src/ground.js` takes those bumps off flat land. Something very tall on flat land goes only if OpenStreetMap has a building or a pier there, so real sea rocks stay.
 - Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridge heights are guessed.
 - Street names on signs and on the map. Forests and parks are where the map says, but each single tree is invented.
 - 1,206 volcanoes from the Smithsonian list, with their height and last eruption. The ones that erupted since 2020 smoke and have lava. The lava's path follows the real slope, but it is not a live eruption.

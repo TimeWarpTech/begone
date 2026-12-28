@@ -29,6 +29,26 @@ function shore(z, x, y) {
     if (!any) return null; const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] < 128 ? 0 : d[i * 4] > 127 ? 1 : 2; return o;
   })(); p.catch(() => shores.delete(k)); shores.set(k, p); if (shores.size > 60) shores.delete(shores.keys().next().value); return p;
 }
+/** Buildings and piers in one tile, a little wider than they are because the radar saw them blurred. The map has them from zoom 13. */
+const towns = new Map();
+function town(z, x, y) {
+  const n = 2 ** z; x = (x % n + n) % n; const k = z + '/' + x + '/' + y; let p = towns.get(k); if (p) return p; const Z = Math.max(13, z), f = 2 ** (Z - z), S = 256 / f;
+  p = (async () => {
+    const all = await Promise.all(Array.from({ length: f * f }, async (_, i) => { const r = await fetch((await link()).replace('{z}', Z).replace('{x}', x * f + i % f).replace('{y}', y * f + Math.floor(i / f)), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(r.status); return new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers; }));
+    sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 256, 256); sg.fillStyle = sg.strokeStyle = '#fff'; sg.lineJoin = 'round'; sg.lineWidth = z > 12 ? 5 : 3;
+    all.forEach((l, i) => { for (const b of [l?.building, l?.transportation]) if (b) for (let j = 0; j < b.length; j++) { const q = b.feature(j); if (b === l.transportation && q.properties.class !== 'pier') continue; const s = S / q.extent, X = i % f * S, Y = Math.floor(i / f) * S; sg.beginPath(); for (const g of q.loadGeometry()) g.forEach((v, w) => (w ? sg.lineTo(X + v.x * s, Y + v.y * s) : sg.moveTo(X + v.x * s, Y + v.y * s))); if (q.type === 3) sg.fill('evenodd'); sg.stroke(); } });
+    const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] > 100 ? 1 : 0; return o;
+  })(); p.catch(() => towns.delete(k)); towns.set(k, p); if (towns.size > 40) towns.delete(towns.keys().next().value); return p;
+}
+/** Which of the tall pixels around a tile are made by people; only the tiles that hold some are asked for. */
+async function built(tall, W, A, z, x, y) {
+  const need = new Map(), at = (o) => { const X = o % W - A, Y = Math.floor(o / W) - A; return [Math.floor(X / 256), Math.floor(Y / 256), (Y & 255) * 256 + (X & 255)]; }; for (let o = 0; o < tall.length; o++) if (tall[o]) { const [i, j] = at(o); need.set(i + ',' + j, [i, j]); }
+  await Promise.all([...need].map(async ([k, [i, j]]) => need.set(k, await town(z, x + i, y + j).catch(() => null)))); const out = new Uint8Array(W * W); for (let o = 0; o < tall.length; o++) if (tall[o]) { const [i, j, q] = at(o); out[o] = need.get(i + ',' + j)?.[q] ?? 0; }
+  const seen = new Uint8Array(W * W); for (let o = 0; o < tall.length; o++) { // the radar often saw a tower a little beside its place, so each lump is judged as a whole
+    if (!tall[o] || seen[o]) continue; const lump = [o]; seen[o] = 1; let made = 0; for (let k = 0; k < lump.length; k++) { const q = lump[k], X = q % W; made += out[q]; for (let j = -W; j <= W; j += W) for (let i = -1; i < 2; i++) { const t = q + j + i; if (t >= 0 && t < tall.length && X + i >= 0 && X + i < W && tall[t] && !seen[t]) { seen[t] = 1; lump.push(t); } } }
+    if (made > lump.length * 0.35) for (const q of lump) out[q] = 1;
+  } return out;
+}
 /** Steps to the nearest marked pixel, up to `max`. */
 function reach(on, W, max) {
   const d = new Float32Array(W * W); for (let i = 0; i < d.length; i++) d[i] = on[i] ? 0 : max; const D = Math.SQRT2;
@@ -56,7 +76,7 @@ async function ground({ tpl, z, x, y }) {
   const a = await metres(tpl, z, x, y); if (z < 12) return a; const m = 156543.034 / 2 ** z * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** z)))), { A } = apron(m), W = 256 + A * 2, h = new Float32Array(W * W);
   const near = await Promise.all([-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => (i || j ? metres(tpl, z, x + i, y + j).catch(() => null) : a))));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = i - A, Y = j - A, u = X < 0 ? 0 : X > 255 ? 2 : 1, v = Y < 0 ? 0 : Y > 255 ? 2 : 1, t = near[v * 3 + u]; h[j * W + i] = t ? t[(Y & 255) * 256 + (X & 255)] : a[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; }
-  const n = 2 ** z * 256; return bare(h, W, m, ROCKS.map(([lon, lat, r]) => { const s = Math.sin(lat * Math.PI / 180); return [(lon / 360 + 0.5) * n - x * 256, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y * 256, r]; }).filter((q) => Math.abs(q[0]) < 400 && Math.abs(q[1]) < 400));
+  const n = 2 ** z * 256; return bare(h, W, m, ROCKS.map(([lon, lat, r]) => { const s = Math.sin(lat * Math.PI / 180); return [(lon / 360 + 0.5) * n - x * 256, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y * 256, r]; }).filter((q) => Math.abs(q[0]) < 400 && Math.abs(q[1]) < 400), (tall) => Promise.race([built(tall, W, A, z, x, y), new Promise((r) => setTimeout(r, 7000, null))]));
 }
 onmessage = async ({ data: { id, url, tile } }) => {
   try {

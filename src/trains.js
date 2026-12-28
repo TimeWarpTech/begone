@@ -60,8 +60,10 @@ export class Trains {
   /** Trains keep to the side of their country where two tracks lie side by side. */
   _way(q) {
     if (q.road.way) return q.road.way; const g = q.out ? this.rails.grid : this.tunnels.grid, find = (z) => [2.8, 3.8, 5, 6.5].some((m) => { const x = q.a.x - q.dy * m / q.unit * z, y = q.a.y + q.dx * m / q.unit * z; return (g.get(Math.floor(x / 64) * 2e6 + Math.floor(y / 64)) ?? []).some((o) => o.road !== q.road && o.road.rail && Math.abs(o.dx * q.dx + o.dy * q.dy) > 0.9 && (q.out || Math.abs(o.a.h - q.a.h) < 2) && this.tunnels._near(o, x, y).e < 0.9 / q.unit); });
-    const right = find(1), left = find(-1), k = left && !right ? 1 : right && !left ? -1 : 0; if (!k) return Math.random() < 0.5 ? 1 : -1; return q.road.way = this.left(q) ? -k : k; // map y points south, so +1 is the right-hand side
+    const right = find(1), left = find(-1), k = left && !right ? 1 : right && !left ? -1 : 0; if (!k) return q.road.way = Math.random() < 0.5 ? 1 : -1; return q.road.way = this.left(q) ? -k : k; // map y points south, so +1 is the right-hand side
   }
+  /** True if a train on this path would meet another one head-on. */
+  _meets(path) { const on = new Map(); for (const e of path) if (e.s) on.set(e.s, e.s.b === e.p); return this.list.some((t) => t.path.some((e) => e.s && e.at > t.s - t.len && on.has(e.s) && on.get(e.s) !== (e.s.b === e.p))); }
   // ---------- coming and going ----------
   _paint() { if (!this.paint) { this.paint = mat(this.scene, 'trainPaint', '#ffffff', { spec: 0.25 }); this.paint.emissiveColor.set(0.34, 0.33, 0.3); this.paint.backFaceCulling = false; this.white = mat(this.scene, 'trainLamp', '#000000', { emit: '#fff4d6' }); this.red = mat(this.scene, 'trainTail', '#000000', { emit: '#e0312a' }); } }
   _make(n) {
@@ -78,8 +80,14 @@ export class Trains {
     for (const w of [this._way(h.s), -this._way(h.s)]) {
       const back = []; this._push(back, h.s, h.T, w > 0 ? h.s.b : h.s.a); this._push(back, h.s, h.T, w > 0 ? h.s.a : h.s.b); this._extend(back, 300); const path = this._turn(back), end = path[path.length - 1].at; if (end < LEN * 1.5 + 8) continue;
       const at = (s) => this._at(path, s), from = at(LEN + 2); if (Vector3.Distance(from, me) < 100 || Vector3.Distance(at(LEN / 2), me) < 100) continue; if (this.list.some((t) => t.cars.some((c) => Math.min(Vector3.Distance(c.c, from), Vector3.Distance(c.c, at(1))) < 90))) continue;
-      const t = Object.assign(this._make(CARS), { len: LEN, top: TOP, path, s: LEN + 2, v: TOP * 0.8, halts: null, last: null, stop: null, stuck: 0, left: false, lost: false, outside: false, need: 0 }); this._extend(path, 1200); this._halts(t); this._place(t); this.list.push(t); return true;
+      const t = Object.assign(this._make(CARS), { len: LEN, top: TOP, path, s: LEN + 2, v: TOP * 0.8, halts: null, last: null, stop: null, stuck: 0, left: false, lost: false, outside: false, need: 0 }); this._extend(path, 1200); if (this._meets(path)) { this._gone(t); continue; } this._halts(t); this._place(t); this.list.push(t); return true;
     } return false;
+  }
+  /** The platform you stand on, if no train is on its way to it. */
+  _mine(me) {
+    let at = null, near = 45; for (const st of this.tunnels.stations()) { if (!st.at?.q) continue; const e = Vector3.Distance(st.at.d.scale(st.at.r), me); if (e < near) { near = e; at = st.at; } } if (!at || (at.q.next ?? 0) > this.t) return null;
+    if (this.list.some((t) => t.stop?.h.s === at.q || t.halts.some((h) => h.s === at.q && h.at - t.s < 500))) return null;
+    if (!this.tunnels.list.has(at.T?.key)) at.T = [...this.tunnels.list.values()].find((T) => T.segs.includes(at.q)); return at.T ? { s: at.q, T: at.T } : null;
   }
   /** Sends a train along the tracks above ground, starting far away or in a tunnel. */
   _sendOut(me, full) {
@@ -92,7 +100,7 @@ export class Trains {
       const hid = back.findIndex((e, i) => i && !e.T.out && e.at > 60); if (hid > 0) { const to = back[hid].at + len + 20; let i = hid; while (i < back.length - 1 && back[i].at < to) i++; if (back[i].at >= to - 25) back.length = i + 1; } // it can wait inside a tunnel, where nobody sees it
       const path = this._turn(back), end = path[path.length - 1].at; if (end < len + 40) continue; const from = this._at(path, len + 2), e = path.find((q) => q.at > len + 2); if (Vector3.Distance(from, me) < (e.T.out ? 480 : 90) || Vector3.Distance(this._at(path, 1), me) < (e.T.out ? 480 : 60)) continue;
       const mid = this._at(path, len / 2); if (this.list.some((t) => t.cars.some((c) => Vector3.DistanceSquared(c.c, mid) < 260 ** 2 && this._ahead({ path, s: 0 }, c.c, 2.2) < 400))) continue;
-      const top = s.road.metro ? TOP : s.road.slow ? 13 : 31, t = Object.assign(this._make(n), { len, top, path, s: len + 2, v: top * 0.8, halts: null, last: null, stop: null, stuck: 0, left: false, lost: false, outside: true, need: 0 }); this._extend(path, 900); this._halts(t); this._place(t); this.list.push(t); return true;
+      const top = s.road.metro ? TOP : s.road.slow ? 13 : 31, t = Object.assign(this._make(n), { len, top, path, s: len + 2, v: top * 0.8, halts: null, last: null, stop: null, stuck: 0, left: false, lost: false, outside: true, need: 0 }); this._extend(path, 900); if (this._meets(path)) { this._gone(t); continue; } this._halts(t); this._place(t); this.list.push(t); return true;
     }
   }
   _gone(t) { for (const c of t.cars) c.root.setEnabled(false); const l = this.pool.get(t.cars.length); if (l) l.push(t); else this.pool.set(t.cars.length, [t]); }
@@ -110,12 +118,13 @@ export class Trains {
   _drive(t, dt, things) {
     if (t.stop) { t.stop.t -= dt; if (t.stop.t < 1.2 && !t.stop.shut) { t.stop.shut = true; this.on.doors(t, false); } if (t.stop.t > 0) return; t.last = t.stop.h; t.halts = t.halts.filter((h) => h !== t.last); t.last.s.next = this.t + 32; t.stop = null; t.left = false; }
     const end = () => t.path[t.path.length - 1].at; if (end() - t.s < 900 && this.t > t.need) { if (!this._extend(t.path, 500)) t.need = this.t + 1; this._halts(t); }
-    const h = t.halts.find((q) => q.at + t.len / 2 > t.s - 0.5); let room = end() - 1 - t.s, why = 'end'; if (h && (h.at + t.len / 2 - t.s < room || t.need > this.t && h.at < end())) { room = Math.min(room, h.at + t.len / 2 - t.s); why = 'halt'; } // where the track ends just after a station, it stops a little early
+    const h = t.halts.find((q) => q.at + t.len / 2 > t.s - 0.5); let room = end() - 1 - t.s, why = 'end', foe = null; if (h && (h.at + t.len / 2 - t.s < room || t.need > this.t && h.at < end())) { room = Math.min(room, h.at + t.len / 2 - t.s); why = 'halt'; } // where the track ends just after a station, it stops a little early
     // It brakes for whatever is on the track ahead.
     for (const p of things) { const a = this._ahead(t, p, HALF + 0.1); if (a < 215 && a - 4 < room) { room = Math.max(0, a - 4); why = 'way'; } }
-    for (const o of this.list) if (o !== t) for (const c of [o.cars[0], o.cars[o.cars.length - 1]]) { if (Vector3.DistanceSquared(c.c, t.cars[0].c) > 57600) continue; const a = this._ahead(t, c.c, 1.9) - CAR / 2; if (a < 215 && a - 8 < room) { room = Math.max(0, a - 8); why = 'way'; } }
+    for (const o of this.list) if (o !== t) for (const c of [o.cars[0], o.cars[o.cars.length - 1]]) { if (Vector3.DistanceSquared(c.c, t.cars[0].c) > 57600) continue; const a = this._ahead(t, c.c, 1.9) - CAR / 2; if (a < 215 && a - 8 < room) { room = Math.max(0, a - 8); why = 'way'; foe = o; } }
     t.why = why; t.v = Math.min(t.top, t.v + ACC * dt, Math.sqrt(2 * (why === 'way' ? 3 : BRAKE) * Math.max(0, room))); t.s += Math.min(t.v * dt, Math.max(0, room));
-    if (why === 'halt' && room < 0.25) { t.v = 0; t.stuck = 0; t.stop = { t: WAIT, h, side: this._door(t, h) }; this.on.doors(t, true); } else if (why !== 'halt' && room < 1.5 && t.v < 1.8) { t.v = 0; t.stuck += dt; if (t.stuck > (why === 'end' ? 9 : 25) && !(why === 'end' && (this.tunnels.busy || this.rails.busy))) if (t.cars[0].out && t !== this.rider && Math.min(...t.cars.map((c) => c.near ?? 0)) > 420) t.lost = true; else this._back(t); } else t.stuck = 0;
+    if (why === 'halt' && room < 0.25) { t.v = 0; t.stuck = 0; t.stop = { t: WAIT, h, side: this._door(t, h) }; this.on.doors(t, true); } else if (why !== 'halt' && room < 1.5 && t.v < 1.8) { t.v = 0; t.stuck += dt; const shy = foe && t.stuck > 3 && foe.stuck > 2 && !foe.stop && t !== this.rider && (foe === this.rider || this.list.indexOf(t) > this.list.indexOf(foe)) && dot(t.cars[0].f, foe.cars[0].f) < -0.5; // two trains nose to nose: one of them makes room
+      if (shy && Math.min(...t.cars.map((c) => c.near ?? 0)) > 130) t.lost = true; else if (shy || t.stuck > (why === 'end' ? 9 : 25) && !(why === 'end' && (this.tunnels.busy || this.rails.busy))) if (t.cars[0].out && t !== this.rider && Math.min(...t.cars.map((c) => c.near ?? 0)) > 420) t.lost = true; else this._back(t); } else t.stuck = 0;
     while (t.path.length > 4 && t.path[2].at < t.s - t.len - 60) t.path.shift();
   }
   /** Goes back the way it came. */
@@ -129,7 +138,9 @@ export class Trains {
     if ((this.ask = (this.ask ?? 0) - dt) < 0) {
       this.ask = 1.2; this.list = this.list.filter((t) => { const out = t.cars.some((c) => c.out), e = Vector3.Distance(t.cars[1].c, me); if (t === ride?.t || !t.lost && e < (out ? 1700 : 750) && (below || out || (t.dark = (t.dark ?? 0) + 1.2) < 25)) { if (out || below) t.dark = 0; return true; } this._gone(t); return false; });
       const outside = this.list.filter((t) => t.outside).length; const lim = Q.lite ? 2 : Q.big ? 5 : 3; if (!below && outside <= lim) this._sendOut(me, outside === lim);
-      if (below && this.list.length - outside < (Q.lite ? 3 : Q.big ? 6 : 4)) { const l = this.tunnels.halts.filter((h) => { const s = h.s; if ((s.next ?? 0) > this.t || !this.tunnels.list.has(h.T.key)) return false; h.v ??= new Vector3(...s.a.d).scaleInPlace(s.a.h); h.e = Vector3.Distance(h.v, me); return h.e < 420 && !this.list.some((t) => t.stop?.h.s === s || t.halts.some((q) => q.s === s)); }).sort((a, b) => a.e - b.e); for (const h of l.slice(0, 4)) if (this._send(h, me)) break; else h.s.next = this.t + 8; }
+      const most = Q.lite ? 3 : Q.big ? 6 : 4, inside = this.list.length - outside, mine = below ? this._mine(me) : null;
+      if (mine && inside > most) { const far = (t) => Math.min(...t.cars.map((c) => c.near ?? 0)), t = this.list.filter((t) => !t.outside && t !== ride?.t && far(t) > 280).sort((a, b) => far(b) - far(a))[0]; if (t) { this._gone(t); this.list = this.list.filter((o) => o !== t); } } // a train in another tunnel makes room for yours
+      if (!(mine && inside <= most && this._send(mine, me)) && below && inside < most) { const l = this.tunnels.halts.filter((h) => { const s = h.s; if ((s.next ?? 0) > this.t || !this.tunnels.list.has(h.T.key)) return false; h.v ??= new Vector3(...s.a.d).scaleInPlace(s.a.h); h.e = Vector3.Distance(h.v, me); return h.e < 420 && !this.list.some((t) => t.stop?.h.s === s || t.halts.some((q) => q.s === s)); }).sort((a, b) => a.e - b.e); for (const h of l.slice(0, 4)) if (this._send(h, me)) break; else h.s.next = this.t + 8; }
     }
     let left = 8; for (const t of this.list) for (const e of t.path) { if (!left) break; if (e.T.out && e.at > t.s - t.len - 20 && e.at < t.s + 260 && this.rails.fresh(e.p)) left--; }
     for (const t of this.list) { this._drive(t, dt, t === ride?.t ? things.slice(1) : things); this._place(t); }

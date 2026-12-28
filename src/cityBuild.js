@@ -24,7 +24,22 @@ const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // The pyramids of Giza are mapped as plain buildings with a height; give them their slopes back.
 const PYRAMIDS = [[31.1342, 29.9792], [31.1308, 29.9761], [31.1282, 29.9725]];
 
-export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
+/** Where enough buildings around have a mapped colour, the others get one of those: they look like their neighbours. */
+function localWalls(layer) {
+  const n = new Map(); let sum = 0, all = 0; for (let i = 0; layer && i < layer.length; i++) { const f = layer.feature(i), P = f.properties; if (P.hide_3d) continue; const k = f.loadGeometry().length; all += k; const c = colour(P.colour); if (!c || P.colour === '#5a81a0') continue; const hi = Math.max(...c), lo = Math.min(...c); if (hi < 0.25 || hi - lo > 0.42 || c[1] > c[0] + 0.04) continue; n.set(P.colour, { c, k: (n.get(P.colour)?.k ?? 0) + k }); sum += k; }
+  if (sum < 40 || sum < all * 0.04) return null; const l = [...n.values()].filter((q) => q.k > sum * 0.03); if (l.length < 2) return null; const w = l.reduce((a, q) => a + q.k, 0); return (v) => { let s = v * w; for (const q of l) if ((s -= q.k) <= 0) return q.c; return l[0].c; };
+}
+/** The colour of a roof on the satellite photo (one pixel is about 6 to 10 m), brightened like the ground is. */
+function roofSeen(a) {
+  const S = 256 / EXT, up = (v, k) => Math.min(0.92, ((v / 255) ** 2.2 * k / 0.85) ** (1 / 2.2)); return (ring, cx, cy) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of ring) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } const c = [0, 0, 0]; let n = 0;
+    const add = (x, y) => { const i = (Math.min(255, Math.max(0, y)) * 256 + Math.min(255, Math.max(0, x))) * 4; for (let k = 0; k < 3; k++) c[k] += a[i + k]; n++; }, inside = (x, y) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i].y > y !== ring[j].y > y && x < (ring[j].x - ring[i].x) * (y - ring[i].y) / (ring[j].y - ring[i].y) + ring[i].x) hit = !hit; return hit; };
+    const step = Math.max(1, Math.ceil((x1 - x0) * S / 12), Math.ceil((y1 - y0) * S / 12)); for (let y = Math.floor(y0 * S); y <= y1 * S; y += step) for (let x = Math.floor(x0 * S); x <= x1 * S; x += step) if (inside((x + 0.5) / S, (y + 0.5) / S)) add(x, y); if (!n) add(Math.floor(cx * S), Math.floor(cy * S));
+    if (c[0] + c[1] + c[2] < 12 * n) return null; const o = [up(c[0] / n, 1.8), up(c[1] / n, 1.5), up(c[2] / n, 1.42)], g = (o[0] + o[1] + o[2]) / 3; return o.map((v) => g + (v - g) * 0.72);
+  };
+}
+
+export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo }) {
   const R = def.R, layers = new VectorTile(new Reader(new Uint8Array(buf))).layers, layer = layers.building, mid = tileDir(tx, ty, EXT / 2, EXT / 2), C = mid.map((q) => q * t.ground(...mid).r);
   const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map(), through = full ? wayFinder(layers, unit) : null, passes = [];
   const bucket = (x, y) => { const k = full ? Math.min(CHUNKS - 1, Math.floor(x / EXT * CHUNKS)) * CHUNKS + Math.min(CHUNKS - 1, Math.floor(y / EXT * CHUNKS)) : 0; let b = buckets.get(k); if (!b) buckets.set(k, b = { pos: [], nor: [], col: [], uv: [], idx: [] }); return b; };
@@ -37,6 +52,7 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
   const whole = [], old = [], has = (r, x, y) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; };
   for (let i = 0, L = layers.poi; L && i < L.length; i++) { const f = L.feature(i); if (OLD.test(f.properties.class) || OLD.test(f.properties.subclass)) old.push(f.loadGeometry()[0][0]); }
   for (let i = 0; layer && i < layer.length; i++) { const f = layer.feature(i); if (f.properties.hide_3d) for (const r of f.loadGeometry()) if (area(r) > 0) { let x = 0, y = 0; for (const p of r) { x += p.x / r.length; y += p.y / r.length; } whole.push({ r, x, y, col: colour(f.properties.colour), old: old.some((p) => has(r, p.x, p.y)) }); } }
+  const local = localWalls(layer), seen = photo ? roofSeen(photo) : null;
   for (let i = 0; layer && i < layer.length; i++) {
     const f = layer.feature(i), P = f.properties; if (P.hide_3d) continue;
     // One feature holds every building with the same height and colour.
@@ -47,7 +63,7 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
       let h = P.render_height ?? 5; const low = P.render_min_height ?? 0; if (h === 5 && !low) h = 4 + seed * 4; if (h - low < 0.5) continue; if (!full && h < BIG) continue;
       let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } const base = sum / n, top = base + h, bot = low ? base + low : min - 1.3;
       const lon = (tx + cx / EXT) / N * 360 - 180, lat = Math.asin(tileDir(tx, ty, cx, cy)[1]) / RAD, pyramid = !low && h > 40 && PYRAMIDS.some((p) => Math.hypot(p[0] - lon, p[1] - lat) < 0.0012);
-      const glass = !stone && (h > 55 && seed > 0.3 || h > 28 && seed > 0.75), own = colour(P.colour) ?? W?.col, pick = (l) => rgb(l[Math.floor(hash(kx, ky) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? pick(stone ? STONE : glass ? GLASS : WALLS), shaped = pyramid ? null : more.roof(raw[0], unit), plan = roofPlan(shaped, raw[0], unit, h - low), eave = top - (plan?.rise ?? 0), roof = pyramid ? wall : shaped?.col?.map((v, i, c) => v * 0.6 + (c[0] + c[1] + c[2]) * 0.133) ?? (h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF)), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
+      const glass = !stone && (h > 55 && seed > 0.3 || h > 28 && seed > 0.75), own = colour(P.colour) ?? W?.col, pick = (l) => rgb(l[Math.floor(hash(kx, ky) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? (!stone && !glass && local && hash(ky, kx) < 0.85 ? local(hash(kx, ky)) : pick(stone ? STONE : glass ? GLASS : WALLS)), shaped = pyramid ? null : more.roof(raw[0], unit), plan = roofPlan(shaped, raw[0], unit, h - low), eave = top - (plan?.rise ?? 0), roof = pyramid ? wall : shaped?.col?.map((v, i, c) => v * 0.6 + (c[0] + c[1] + c[2]) * 0.133) ?? seen?.(outer, cx, cy) ?? (h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF)), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
       const b = bucket(Math.min(EXT - 1, Math.max(0, cx)), Math.min(EXT - 1, Math.max(0, cy))), up = tileDir(tx, ty, cx, cy), l = Math.hypot(up[0], up[2]), east = [-up[2] / l, 0, up[0] / l], north = [-up[1] * up[0] / l, l, -up[1] * up[2] / l], floors = Math.max(1, Math.round(h / 3.5));
       const gates = full && !pyramid && low < 3 ? through(rings).map((g) => { const f = g.path.map((p) => t.ground(...tileDir(tx, ty, p.x, p.y)).r); return { ...g, f, top: Math.min(Math.max(f[0], f[f.length - 1]) + g.tall, eave - 0.25) }; }).filter((g) => g.top - Math.max(g.f[0], g.f[g.f.length - 1]) > 2.2) : [];
       for (const g of gates) for (let k = 1; k < g.path.length; k++) { // the passage itself: two side walls and a ceiling

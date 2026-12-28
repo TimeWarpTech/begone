@@ -40,6 +40,9 @@ export class Photos {
     this.layers = LEVELS.map((z) => { const t = new RawTexture(null, SIDE * 256, SIDE * 256, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; return { z, t, slot: new Array(SIDE * SIDE).fill(null), cx: -1, cy: -1, on: false }; });
     for (const l of this.layers) l.t.update(new Uint8Array(SIDE * SIDE * 256 * 256 * 4));
   }
+  /** The pixels of one close-up photo, usually already here for the ground. */
+  pixels(x, y) { const k = `${LEVELS[0]}/${x}/${y}`, c = this.cache.get(k); return c ? Promise.resolve(c) : (this.asked ??= new Map()).get(k) ?? this._ask(k, x, y); }
+  _ask(k, x, y) { const p = decode({ url: PHOTO(LEVELS[0], x, y) }).then(({ a }) => { this.cache.set(k, a); return a; }).catch(() => null).finally(() => this.asked.delete(k)); this.asked.set(k, p); return p; }
   _put(l, x, y, data) { this.engine.updateTextureData(l.t.getInternalTexture(), data, (x % SIDE) * 256, (y % SIDE) * 256, 256, 256); }
   _load() {
     while (this.busy < 10 && this.queue.length) {

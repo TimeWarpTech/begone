@@ -39,6 +39,13 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - The Earth screen in the menu shows how much is there. Its numbers come from `node tools/coverage.mjs`, which checks the biggest city of each country.
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
 
+## Speed
+
+- Options has Low, Medium and High picture quality. Automatic, the normal choice, starts from a guess about your computer and then adapts while you play.
+- Planet pictures and the exact ground of Mars and the Moon load only when you go there. Far trees are simple shapes, and hidden things cost almost nothing.
+- For new features: import from `src/babylon.js`, not the whole library; read limits from `Q` in `src/quality.js`; do heavy work in a worker; add planet pictures with `lazyMap`.
+- `node tools/pack-dem.mjs <folder>` packs the raw elevation maps.
+
 ## Not real
 
 Animals are placed by region in a simplified way. Other planets turn in step with the Earth's day. The second galaxy is invented.

@@ -1,5 +1,5 @@
 // Things to ride: on the road, on water and in the air. Grip, turning, lift and falling all follow the real gravity and air of the planet.
-import { MeshBuilder, Mesh, Quaternion, TransformNode, Vector3 } from '@babylonjs/core';
+import { MeshBuilder, Mesh, Quaternion, TransformNode, Vector3 } from './babylon.js';
 import { mat } from './models.js';
 
 const dot = Vector3.Dot, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (k, dt) => 1 - Math.exp(-k * dt), UP = Vector3.Up(), FWD = Vector3.Forward(), RIGHT = Vector3.Right();

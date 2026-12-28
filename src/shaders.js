@@ -1,4 +1,4 @@
-import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from '@babylonjs/core';
+import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from './babylon.js';
 import { GALAXY_DIR } from './bodies.js';
 
 export const FAR = 1e14;
@@ -15,7 +15,12 @@ float h13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return frac
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
   return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z); }
-float fbm(vec3 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.07+3.7; a*=.5; } return s; }
+#ifdef LITE
+#define OCT 3
+#else
+#define OCT 5
+#endif
+float fbm(vec3 p){ float s=0., a=.5; for(int i=0;i<OCT;i++){ s+=a*vn(p); p=p*2.07+3.7; a*=.5; } return s; }
 vec2 lonlat(vec3 d){ return vec2(atan(d.z, d.x) / (2.*PI) + .5, asin(clamp(d.y,-1.,1.)) / PI + .5); }
 vec4 globe(sampler2D s, vec3 d){ vec2 u = lonlat(d), a = dFdx(u), b = dFdy(u); a.x -= floor(a.x + .5); b.x -= floor(b.x + .5); return textureGrad(s, u, a, b); }
 vec3 lin(vec3 c){ return c * c * (c * .305 + .682) + c * .0125; }
@@ -114,13 +119,23 @@ vec4 street(sampler2D s, vec4 J, vec2 k, vec2 dm, float foot, out float cover){
 }
 #endif
 // Tiling noise projected from three sides: slope in xyz, height in w.
+#ifdef LITE
+// Weak graphics cards look from one side only: a third of the work.
+vec4 tri(vec3 p, vec3 w){ if (w.y >= w.x && w.y >= w.z) { vec4 b = texture2D(uNoise, p.xz); b.gb -= .5; return vec4(b.g, 0., b.b, b.r); } if (w.x >= w.z) { vec4 a = texture2D(uNoise, p.zy); a.gb -= .5; return vec4(0., a.b, a.g, a.r); } vec4 c = texture2D(uNoise, p.xy); c.gb -= .5; return vec4(c.g, c.b, 0., c.r); }
+#else
 vec4 tri(vec3 p, vec3 w){ vec4 a = texture2D(uNoise, p.zy), b = texture2D(uNoise, p.xz), c = texture2D(uNoise, p.xy); a.gb -= .5; b.gb -= .5; c.gb -= .5; return vec4(vec3(0.,a.b,a.g)*w.x + vec3(b.g,0.,b.b)*w.y + vec3(c.g,c.b,0.)*w.z, a.r*w.x + b.r*w.y + c.r*w.z); }
+#endif
 float shadow(vec3 n){
   if (uShadowOn < .5) return 1.;
   vec4 p = uShadowM * vec4(vW + n * .06, 1.); vec3 q = vec3(p.xy * .5 + .5, p.z * .5 + .5);
   vec2 e = abs(p.xy); if (max(e.x, e.y) > .98) return 1.;
+  #ifdef LITE
+  float s = 0.; for (int i = 0; i < 4; i++) s += step(q.z - .0006, texture2D(uShadow, q.xy + vec2(i - i / 2 * 2, i / 2) / 1024.).x);
+  return mix(s / 4., 1., smoothstep(.8, .98, max(e.x, e.y)));
+#else
   float s = 0.; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(q.z - .0003, texture2D(uShadow, q.xy + vec2(i, j) / 2048.).x);
   return mix(s / 9., 1., smoothstep(.8, .98, max(e.x, e.y)));
+#endif
 }
 void main(){
   vec3 rel = vW - uCam; float tm = length(rel), t = tm * .001; vec3 rd = rel / tm;
@@ -184,11 +199,17 @@ void main(){
     float gl = pow(max(0., dot(n, hv)), rough); col = mix(col, amb * 1.6 + uRay * 6. * smoothstep(-.1, .3, mu), min(.75, fr)) + direct * gl * (rough * .004) * sh * (1. - overcast);
   }
   col += glow;
-  if (uNightOn > .5) { vec3 c = lin(globe(uNight, up).rgb); c = max(vec3(0.), c - vec3(.012,.014,.03)); col += c * vec3(2.6, 1.9, 1.1) * smoothstep(.04, -.14, mu) * smoothstep(3000., 40000., tm) * mix(.05, 1., smoothstep(3., 80., uCamH)); }
+  // City lights only matter where it is dark and from high up.
+  if (uNightOn > .5 && mu < .05 && tm > 2900.) { vec3 c = lin(globe(uNight, up).rgb); c = max(vec3(0.), c - vec3(.012,.014,.03)); col += c * vec3(2.6, 1.9, 1.1) * smoothstep(.04, -.14, mu) * smoothstep(3000., 40000., tm) * mix(.05, 1., smoothstep(3., 80., uCamH)); }
   if (uNightOn > .5 && road > .9) col += roadC * vec3(1., .66, .34) * .32 * smoothstep(.92, 1., road) * (1. - river) * smoothstep(.04, -.12, mu);
   if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
   float t0 = uCamH > uTop ? max(0., enterT(uTop, dot(uUp, rd))) : 0.; vec3 Tv;
-  if (uHas > .5) col = air(rd, t0, t, col, tm < 2500. ? 2 : tm < 30000. ? 5 : 10, Tv);
+  if (uHas > .5) 
+#ifdef LITE
+    col = air(rd, t0, t, col, tm < 2500. ? 1 : tm < 30000. ? 3 : 6, Tv);
+#else
+    col = air(rd, t0, t, col, tm < 2500. ? 2 : tm < 30000. ? 5 : 10, Tv);
+#endif
   gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
 #ifndef FARTILE
   ${DEPTH}
@@ -210,8 +231,13 @@ float shadow(vec3 n){
   if (uShadowOn < .5) return 1.;
   vec4 p = uShadowM * vec4(vW + n * .06, 1.); vec3 q = vec3(p.xy * .5 + .5, p.z * .5 + .5);
   vec2 e = abs(p.xy); if (max(e.x, e.y) > .98) return 1.;
+  #ifdef LITE
+  float s = 0.; for (int i = 0; i < 4; i++) s += step(q.z - .0006, texture2D(uShadow, q.xy + vec2(i - i / 2 * 2, i / 2) / 1024.).x);
+  return mix(s / 4., 1., smoothstep(.8, .98, max(e.x, e.y)));
+#else
   float s = 0.; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(q.z - .0003, texture2D(uShadow, q.xy + vec2(i, j) / 2048.).x);
   return mix(s / 9., 1., smoothstep(.8, .98, max(e.x, e.y)));
+#endif
 }
 void main(){
   vec3 rel = vW - uCam; float tm = length(rel), t = tm * .001; vec3 rd = rel / tm, up = normalize(vW - uCenter), n = normalize(vN); float mu = dot(up, uSun), h = max(0., length(vW - uCenter) * .001 - uR);
@@ -230,7 +256,12 @@ void main(){
   vec3 pane = vec3(.03,.04,.05) * sky * 4. + (amb * (1.1 + .9 * max(0., dot(r, up))) + uRay * 5. * smoothstep(-.1, .3, mu)) * vec3(.95, .8, .58) * min(1., fr * .9 + .2 + glass * .14) + T * gl * 5. * sh;
   col = mix(col, pane, win); float night = smoothstep(.05, -.1, mu); col += vec3(1., .72, .38) * lit * night * .55;
   if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
-  vec3 Tv; if (uHas > .5) col = air(rd, 0., t, col, tm < 2500. ? 2 : 4, Tv);
+  vec3 Tv; if (uHas > .5) 
+#ifdef LITE
+    col = air(rd, 0., t, col, tm < 2500. ? 1 : 2, Tv);
+#else
+    col = air(rd, 0., t, col, tm < 2500. ? 2 : 4, Tv);
+#endif
   gl_FragColor = vec4(max(col, vec3(0.)) + dith() * .3, 1.);
 #ifndef FARTILE
   ${DEPTH}
@@ -247,7 +278,12 @@ void main(){
   vec3 rd = normalize(vW - uCam); float mu = dot(uUp, rd), t0 = 0., t1;
   if (uCamH > uTop) { t0 = enterT(uTop, mu); if (t0 < 0.) discard; }
   t1 = exitT(uTop, mu); if (uCamH > -.5) { float g = enterT(-.6, mu); if (g > 0.) t1 = min(t1, g); }
-  vec3 T, L = air(rd, t0, t1, vec3(0.), 16, T); float day = clamp(dot(L, vec3(.33)) * 9., 0., 1.);
+#ifdef LITE
+#define SKYSTEPS 9
+#else
+#define SKYSTEPS 16
+#endif
+  vec3 T, L = air(rd, t0, t1, vec3(0.), SKYSTEPS, T); float day = clamp(dot(L, vec3(.33)) * 9., 0., 1.);
   gl_FragColor = vec4(L + dith() * min(1., L.g * 20.), 1. - dot(T, vec3(.3333)) * (1. - day * .9));
 }`;
 
@@ -464,6 +500,16 @@ export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
   m.transparencyMode = o.blend ? Material.MATERIAL_ALPHABLEND : Material.MATERIAL_OPAQUE; m.backFaceCulling = false; live.add(m); return m;
 }
 const v3 = (a) => new Vector3(...a), cache = {};
+// Pictures of planets arrive only when you get close enough to see them, small ones first. Until then a planet has its average colour.
+const HUE = { mercury: [142, 134, 128], venus: [190, 150, 90], venus_clouds: [222, 200, 160], earth: [60, 78, 96], earth_night: [6, 6, 12], earth_clouds: [90, 90, 90], moon: [128, 126, 122], mars: [176, 112, 76], jupiter: [186, 164, 142], saturn: [214, 194, 152], uranus: [160, 212, 220], neptune: [72, 104, 200] }, maps = {};
+const heavy = []; export const setLite = (on) => heavy.forEach((m) => { if (m.options.defines.some((d) => d.startsWith('LITE')) !== on) m.setDefine('LITE', on); });
+function lazyMap(m, uniform, name, scene) { if (!name) { m.setTexture(uniform, tex(scene)); return; } const q = maps[name] ??= { users: [], level: 0, t: null, hue: RawTexture.CreateRGBATexture(new Uint8Array([...HUE[name], 255]), 1, 1, scene, false) }; q.users.push([m, uniform]); m.setTexture(uniform, q.t ?? q.hue); }
+/** Level 0 frees a picture, 1 is the small one, 2 the full one. */
+export function wantMap(scene, name, level) {
+  const q = maps[name]; if (!q || q.busy || performance.now() < (q.retry ?? 0)) return; const give = (t) => { const old = q.t; q.t = t; for (const [m, u] of q.users) m.setTexture(u, t ?? q.hue); old?.dispose(); };
+  if (!level) { if (q.level) { q.level = 0; give(null); } return; } const next = q.level ? level : 1; if (next <= q.level) return; q.busy = true;
+  const t = new Texture(`/tex/${next > 1 ? '' : 's/'}${name}.jpg`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE, () => { q.busy = false; q.level = next; give(t); }, () => { q.busy = false; q.retry = performance.now() + 8000; t.dispose(); }); t.anisotropicFilteringLevel = 8; t.wrapV = Texture.CLAMP_ADDRESSMODE;
+}
 export function tex(scene, name) {
   if (!name) return cache.none ??= RawTexture.CreateRGBATexture(new Uint8Array([0, 0, 0, 255]), 1, 1, scene, false);
   if (cache[name]) return cache[name];
@@ -493,7 +539,7 @@ function airConst(m, scene, def) {
   const a = def.atmo, z = [0, 0, 0], c = def.clouds;
   m.setFloat('uR', def.R / 1000); m.setFloat('uHas', a ? 1 : 0); m.setFloat('uHR', a?.HR ?? 8); m.setFloat('uHM', a?.HM ?? 2); m.setFloat('uG', a?.g ?? 0.7); m.setFloat('uTop', a?.top ?? 1); m.setFloat('uE', 9);
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));
-  m.setVector4('uCloud', { x: c?.alt ?? -1, y: c?.cover ?? 0, z: 0, w: 0 }); m.setVector3('uCloudTint', v3(c?.tint ?? [1, 1, 1])); m.setTexture('uCloudMap', tex(scene, c?.map));
+  m.setVector4('uCloud', { x: c?.alt ?? -1, y: c?.cover ?? 0, z: 0, w: 0 }); m.setVector3('uCloudTint', v3(c?.tint ?? [1, 1, 1])); lazyMap(m, 'uCloudMap', c?.map, scene); if (['terrain', 'city', 'airsky'].includes(m.name)) heavy.push(m);
 }
 export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVector3('uUp', up); m.setVector3('uSun', body.sun); }
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
@@ -506,7 +552,7 @@ export function terrainMaterial(scene, def, far) {
   m.setVector4('uLook', { x: def.map ? 1 : 0, y: def.sat, z: def.gain, w: 0 }); m.setVector3('uRock', new Vector3(r.r, r.g, r.b)); m.setVector3('uLiquidCol', v3(def.liquidColor ?? [0, 0.1, 0.2]));
   m.setFloat('uLiquid', def.liquid ?? 0); m.setFloat('uNightOn', def.night ? 1 : 0); m.setFloat('uEarth', def.name === 'Earth' ? 1 : 0); m.setFloat('uLamp', 0); m.setFloat('uShadowOn', 0); m.setMatrix('uShadowM', Matrix.Identity());
   m.setVector3('uLampP', Vector3.Zero()); m.setVector3('uLampD', Vector3.Up());
-  m.setTexture('uMap', tex(scene, def.map)); m.setTexture('uNight', tex(scene, def.night)); m.setTexture('uNoise', noiseTexture(scene)); m.setTexture('uShadow', tex(scene)); return m;
+  lazyMap(m, 'uMap', def.map, scene); lazyMap(m, 'uNight', def.night, scene); m.setTexture('uNoise', noiseTexture(scene)); m.setTexture('uShadow', tex(scene)); return m;
 }
 export function cityMaterial(scene, def, far) {
   const m = shader(scene, 'city', [...AIR, 'uCenter', 'uLampP', 'uLampD', 'uLamp', 'uShadowM', 'uShadowOn'], ['uCloudMap', 'uShadow'], { attributes: ['position', 'normal', 'color', 'uv'], defines: far ? ['#define FARTILE'] : [] }); airConst(m, scene, def); m.backFaceCulling = true;
@@ -515,6 +561,6 @@ export function cityMaterial(scene, def, far) {
 export function skyMaterial(scene, def) { const m = shader(scene, 'airsky', AIR, ['uCloudMap'], { blend: 'pre' }); airConst(m, scene, def); return m; }
 export function giantMaterial(scene, def) {
   const m = shader(scene, 'giant', [...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm'], ['uCloudMap', 'uMap', 'uRingTex'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
-  m.setVector3('uDeep', v3(def.deep)); m.setTexture('uMap', tex(scene, def.map)); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260);
+  m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260);
   m.setVector2('uRing', new Vector2(def.ring ? def.ring.inner / 1000 : 0, def.ring ? def.ring.outer / 1000 : 0)); return m;
 }

@@ -1,7 +1,7 @@
 // Paints roads, rivers, parks, railways and runways from OpenStreetMap into square pictures for the ground.
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
-const Reader = PBF.PbfReader ?? PBF.default, SOURCE = 'https://tiles.openfreemap.org/planet', Z = 14, EXT = 4096, PX = 1024, MASK = 256;
+const Reader = PBF.PbfReader ?? PBF.default, SOURCE = 'https://tiles.openfreemap.org/planet', Z = 14, EXT = 4096, MASK = 256; let PX = 1024;
 let source = null; const tiles = new Map(), canvas = new OffscreenCanvas(PX, PX), g = canvas.getContext('2d', { willReadFrequently: true });
 const url = () => (source ??= fetch(SOURCE, { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));
 /** One downloaded tile, kept for a while because sixteen close-up pictures share it. */
@@ -52,5 +52,6 @@ function paint({ layers, town }, x, y, zoom) {
   return { data: out, mask, names };
 }
 onmessage = async ({ data: q }) => {
+  if (q.px !== PX) { PX = q.px; canvas.width = canvas.height = PX; }
   const k = 2 ** (q.z - Z); try { const r = paint(await tile(Math.floor(q.x / k), Math.floor(q.y / k)), q.x, q.y, q.z); postMessage({ id: q.id, ...r }, [r.data.buffer, ...(r.mask ? [r.mask.buffer] : [])]); } catch (e) { postMessage({ id: q.id, error: e.message }); }
 };

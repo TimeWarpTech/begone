@@ -1,6 +1,7 @@
-import { Mesh, Vector3, MeshBuilder, VertexData } from '@babylonjs/core';
+import { Mesh, Vector3, MeshBuilder, VertexData } from './babylon.js';
 import { makeTerrain, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
+import { Q } from './quality.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -10,7 +11,7 @@ const V = GRID + 1, INDEX = (() => {
     const s = (n) => (e === 0 ? n : e === 1 ? GRID * V + n : e === 2 ? n * V : n * V + GRID), o = V * V + e * V + q;
     a.push(s(q), s(q + 1), o + 1, s(q), o + 1, o);
   }
-  return new Uint32Array(a);
+  return new Uint16Array(a);
 })();
 
 /** Builds terrain tiles on background threads. */
@@ -27,6 +28,8 @@ export class TilePool {
   add(def, data) { const d = { ...def }; delete d.air; if (data?.tiles) data = { ...data, tiles: undefined }; for (const w of this.workers) w.postMessage({ def: d, data }); }
   /** Shares (or drops) one live elevation tile with every worker. */
   tile(name, key, data) { for (const w of this.workers) w.postMessage({ tileFor: name, key, data }); }
+  /** Gives every worker a sharper elevation map of one world. */
+  dem(name, dem) { for (const w of this.workers) w.postMessage({ demFor: name, dem }); }
   get free() { return this.jobs.size < this.workers.length * 3; }
   run(job, cb) {
     const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a)), id = ++this.id;
@@ -34,6 +37,8 @@ export class TilePool {
   }
 }
 
+/** Moves something only when it really moved: standing still then costs nothing. */
+export const put = (m, at) => { if (!m.position.equals(at)) m.position.copyFrom(at); };
 let templates;
 export class Planet {
   constructor(scene, def, pool, data) {
@@ -52,7 +57,7 @@ export class Planet {
   }
 
   /** A field of trees or other scenery: one mesh repeated at every matrix in `buf`. */
-  plant(kind, buf) { const p = new Mesh(kind, this.scene); templates[kind].data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 }); p.isPickable = false; p.receiveShadows = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p; }
+  plant(kind, buf) { const p = new Mesh(kind, this.scene); templates[kind].data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 }); p.isPickable = false; p.receiveShadows = true; p.mats = buf; p.doNotSyncBoundingInfo = p.alwaysSelectAsActiveMesh = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p; }
   /** Real gravity here: weaker with height, and on Earth a little stronger toward the poles. */
   pull(d, r) { const s = d.y * d.y; return (this.def.name === 'Earth' ? 9.780327 * (1 + 0.0053024 * s - 0.0000058 * 4 * s * (1 - s)) : this.gravity) * (this.R / Math.max(r, 1)) ** 2; }
   ground(dir) { const g = this.terrain.ground(dir.x, dir.y, dir.z); return { r: g.r, n: new Vector3(...g.n), liquid: g.liquid }; }
@@ -71,10 +76,21 @@ export class Planet {
     return best ?? near.clone();
   }
 
+  /** Swaps in the full elevation map. The coarse ground stays visible until the new one is built. */
+  refine(dem) { this.terrain.setDem(dem); this.pool.dem(this.name, dem); for (const n of this.roots) { n.kids?.forEach((k) => this._drop(k)); n.kids = null; } }
+  /** Shows a field of trees: detailed close by, simple shapes further away. Returns the mesh in use. */
+  show(p, on, far, at) {
+    const low = on && far && templates[p.name]?.low; if (low && !p.low) { const m = p.low = new Mesh(p.name, this.scene); low.applyToMesh(m); m.material = p.material; m.isPickable = false; m.doNotSyncBoundingInfo = m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', p.mats, 16, true); }
+    const m = low ? p.low : p; p.setEnabled(on && m === p); p.low?.setEnabled(on && m === p.low); if (on) put(m, at); return m;
+  }
+  /** Is a ball around `v` (counted from the camera) inside the cone the camera sees? */
+  sees(v, rad) { const w = this.view; if (!w) return true; const z = Vector3.Dot(v, w.f), l = v.lengthSquared(); return l < rad * rad || Math.sqrt(Math.max(0, l - z * z)) * w.c - z * w.s < rad * 1.05; }
+  discard(p) { p.low?.dispose(); p.dispose(); }
+
   setActive(on) {
     this.active = on;
     if (on && !this.roots.length) for (let f = 0; f < 6; f++) { const n = this._node(f, 0, 0, 0, null); this.roots.push(n); this._request(n); }
-    if (!on) { for (const n of this.live) n.mesh?.setEnabled(false), n.props?.forEach((p) => p.setEnabled(false)); this.sky?.setEnabled(false); }
+    if (!on) { for (const n of this.live) n.mesh?.setEnabled(false), n.props?.forEach((p) => this.show(p, false)); this.sky?.setEnabled(false); }
   }
 
   _node(f, l, i, j) { return { f, l, i, j, size: this.R * Math.PI / 2 / 2 ** l, mesh: null, kids: null, props: null, solids: null, C: null, seen: 0 }; }
@@ -89,12 +105,12 @@ export class Planet {
       n.pending = false; if (n.dead) return;
       const m = new Mesh('tile', this.scene), vd = new VertexData();
       vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
-      m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; // culled in _walk, which is much cheaper
+      m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); // culled in _walk, which is much cheaper
       n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
       if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
         const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);
         t.data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 });
-        p.isPickable = false; p.receiveShadows = true; p.built = kind === 'house' || kind === 'tower'; p.mats = buf; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
+        p.isPickable = false; p.receiveShadows = true; p.built = kind === 'house' || kind === 'tower'; p.mats = buf; p.doNotSyncBoundingInfo = p.alwaysSelectAsActiveMesh = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
       });
       this.live.add(n);
     });
@@ -102,7 +118,7 @@ export class Planet {
 
   _drop(n) {
     if (n.kids) n.kids.forEach((k) => this._drop(k)); n.kids = null; n.dead = true;
-    n.mesh?.dispose(); n.props?.forEach((p) => p.dispose()); this.live.delete(n);
+    n.mesh?.dispose(); n.props?.forEach((p) => this.discard(p)); this.live.delete(n);
   }
 
   update(ctx) {
@@ -118,7 +134,7 @@ export class Planet {
     for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
   }
 
-  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => p.setEnabled(false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
+  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
 
   _walk(n, cam, up, focus) {
     if (!n.mesh) return;
@@ -126,7 +142,7 @@ export class Planet {
     // Tiles beyond the horizon are skipped, allowing for mountains that rise above it.
     const ang = Math.acos(Math.min(1, Math.max(-1, Vector3.Dot(up, n.dir)))) - n.rad / this.R;
     const over = ang > this.horizon + Math.acos(this.R / (this.R + Math.max(10, n.hi)));
-    const split = !over && n.l < this.terrain.maxLevel && edge < n.size * 1.4;
+    const split = !over && n.l < this.terrain.maxLevel && edge < n.size * Q.split;
     let ready = false;
     if (split) {
       n.seen = this.frame;
@@ -134,15 +150,15 @@ export class Planet {
       ready = n.kids.every((k) => k.mesh);
       if (!ready) { n.pri = edge / n.size + n.l * 0.02; this.wanted.push(n); }
     }
-    if (n.props) for (const p of n.props) { const on = !over && edge < (p.built ? 1500 : 950) && (!p.built || !this.city || this.city.failed); // invented houses only stand in when the real ones cannot load
-      p.setEnabled(on); if (on) { p.position = n.C.add(this.pos).subtractInPlace(focus); } }
+    if (n.props) for (const p of n.props) { const on = !over && (edge < 60 || this.sees(n.C.subtract(cam), n.rad + 20)) && edge < (p.built ? Q.props * 1.6 : Q.props) && (!p.built || !this.city || this.city.failed); // invented houses only stand in when the real ones cannot load
+      this.show(p, on, edge > Q.lod, on ? n.C.add(this.pos).subtractInPlace(focus) : null); }
     if (n.solids && edge < 60) this.propTiles.push(n);
     if (ready) { n.mesh.setEnabled(false); for (const k of n.kids) this._walk(k, cam, up, focus); return; }
     if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); }
     // Skip tiles outside the cone the camera sees.
-    let seen = !over; if (seen && edge > 0) { const v = n.C.subtract(cam), z = Vector3.Dot(v, this.view.f), side = Math.sqrt(Math.max(0, v.lengthSquared() - z * z)); seen = side * this.view.c - z * this.view.s < n.rad * 1.05; }
+    const seen = !over && (edge <= 0 || this.sees(n.C.subtract(cam), n.rad));
     n.mesh.setEnabled(seen);
-    if (seen) { n.mesh.material = edge < 90 ? this.material : this.farMaterial; n.mesh.near = edge; n.mesh.position = n.C.add(this.pos).subtractInPlace(focus); }
+    if (seen) { n.mesh.material = edge < 90 ? this.material : this.farMaterial; n.mesh.near = edge; put(n.mesh, n.C.add(this.pos).subtractInPlace(focus)); }
     if (!over && edge <= 0) this.finest = Math.max(this.finest, n.l);
   }
 }

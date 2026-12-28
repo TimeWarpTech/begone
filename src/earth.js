@@ -1,24 +1,17 @@
-import { RawTexture, Texture, Constants } from '@babylonjs/core';
+import { RawTexture, Texture, Constants } from './babylon.js';
+import { asker } from './ask.js';
 import { faceDir, tileKey, TZ_MAX, zoomFor, lonLatOf, mercator } from './terrain.js';
 
 const ELEV = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const PHOTO = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`;
-const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
-const g2d = canvas.getContext('2d', { willReadFrequently: true });
-async function pixels(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status);
-  const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  g2d.drawImage(b, 0, 0); b.close(); return g2d.getImageData(0, 0, 256, 256).data;
-}
+const decode = asker(new Worker(new URL('./pixelWorker.js', import.meta.url), { type: 'module' }));
 
 /** Real elevation, fetched as it is needed and shared with the terrain workers. */
 export class Elevation {
   constructor(pool, store) { this.pool = pool; this.store = store; this.wait = new Map(); this.used = new Map(); this.failed = new Set(); this.n = 0; }
   _get(z, x, y) {
     const k = tileKey(z, x, y); this.used.set(k, ++this.n); if (this.store.has(k) || this.failed.has(k)) return null; if (this.wait.has(k)) return this.wait.get(k);
-    const p = pixels(ELEV(z, x, y)).then((d) => {
-      const buf = window.crossOriginIsolated ? new SharedArrayBuffer(131072) : new ArrayBuffer(131072), a = new Int16Array(buf);
-      for (let i = 0; i < 65536; i++) a[i] = Math.max(-32768, Math.min(32767, Math.round((d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768) * 3.5)));
+    const p = decode({ url: ELEV(z, x, y), heights: true }).then(({ a }) => {
       this.store.set(k, a); this.pool.tile('earth', k, a); this._trim();
     }).catch(() => { this.failed.add(k); setTimeout(() => this.failed.delete(k), 20000); }).finally(() => this.wait.delete(k));
     this.wait.set(k, p); return p;
@@ -51,7 +44,7 @@ export class Photos {
   _load() {
     while (this.busy < 10 && this.queue.length) {
       const q = this.queue.shift(); if (!q.l.on || q.l.slot[q.s] !== q.k) continue; this.busy++;
-      pixels(PHOTO(q.l.z, q.x, q.y)).then((d) => { const a = new Uint8Array(d); this.cache.set(q.k, a); if (this.cache.size > 260) this.cache.delete(this.cache.keys().next().value); this.uploads.push([q, a]); }).catch(() => { q.l.slot[q.s] = null; q.l.retry = performance.now() + 5000; }).finally(() => { this.busy--; });
+      decode({ url: PHOTO(q.l.z, q.x, q.y) }).then(({ a }) => { this.cache.set(q.k, a); if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value); this.uploads.push([q, a]); }).catch(() => { q.l.slot[q.s] = null; q.l.retry = performance.now() + 5000; }).finally(() => { this.busy--; });
     }
   }
   update(dir, h, materials) {

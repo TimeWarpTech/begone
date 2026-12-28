@@ -24,6 +24,7 @@
   <div id="msg"></div>
   <div id="help"></div>
 </div>
+<div id="fps"></div>
 <div id="flash"></div>
 <div id="death" hidden><h2 id="deathTitle"></h2><p id="deathWhy"></p><p class="go">Press Space to try again from orbit</p></div>
 <div id="splash">
@@ -122,7 +123,8 @@
     <div class="set">
       <label>Sound <input type="range" id="vol" min="0" max="1" step="0.05"></label>
       <label>Mouse speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label>
-      <label>Picture <select id="quality"><option value="fast">Fast</option><option value="normal">Normal</option><option value="sharp">Sharp</option></select></label>
+      <label>Picture <select id="quality"><option value="auto">Automatic</option><option value="low">Low, for older computers</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Show frames per second <input type="checkbox" id="fpson"></label>
       <label>Flip up and down <input type="checkbox" id="invert"></label>
       <button id="now">Set the clock to right now</button>
       <button id="erase">Erase progress</button>

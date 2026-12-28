@@ -6,6 +6,7 @@ const worlds = new Map();
 onmessage = ({ data: m }) => {
   if (m.tileFor) { const s = worlds.get('Earth')?.tiles; if (s) { if (m.data) s.set(m.key, m.data); else s.delete(m.key); } return; }
   if (m.def) { if (m.def.dem === 'earth') m.data.tiles = new Map(); worlds.set(m.def.name, { def: m.def, tiles: m.data?.tiles, t: makeTerrain(m.def, m.data) }); return; }
+  if (m.demFor) { worlds.get(m.demFor).t.setDem(m.dem); return; }
   if (m.city) { let out; try { out = buildCity(worlds.get(m.body), m.city); } catch (e) { out = { error: e.message, transfer: [] }; } postMessage({ id: m.id, ...out }, out.transfer); return; }
   const w = worlds.get(m.body), out = build(w, m.f, m.l, m.i, m.j);
   postMessage({ id: m.id, ...out }, out.transfer);

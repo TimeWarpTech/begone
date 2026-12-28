@@ -1,5 +1,5 @@
 // Things people have put into space, at their real heights, tilts and speeds. Where each one is along its orbit is not live data.
-import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from '@babylonjs/core';
+import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from './babylon.js';
 import { mat, tint } from './models.js';
 import { clock, fromStars } from './clock.js';
 

@@ -2,7 +2,6 @@
 import { makeNoise, smooth } from './noise.js';
 import { WORLDS } from './worlds.js';
 
-const W = 4096, H = 2048;
 const FACES = [
   [[1,0,0],[0,0,1],[0,1,0]], [[-1,0,0],[0,0,-1],[0,1,0]], [[0,1,0],[1,0,0],[0,0,1]],
   [[0,-1,0],[1,0,0],[0,0,-1]], [[0,0,1],[-1,0,0],[0,1,0]], [[0,0,-1],[1,0,0],[0,1,0]],
@@ -42,6 +41,7 @@ function sampleTiles(store, lon, lat, want, out) {
 const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** Bicubic elevation lookup; also returns local relief. */
 function sampleDem(dem, x, y, z, out) {
+  const H = Math.round(Math.sqrt(dem.length / 2)), W = H * 2;
   const u = (Math.atan2(z, x) / (2 * Math.PI) + 0.5) * W - 0.5, v = Math.min(H - 1.001, Math.max(0, (0.5 - Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI) * H - 0.5));
   const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, row = [];
   let lo = 1e9, hi = -1e9;
@@ -74,7 +74,7 @@ function craters(X, Y, Z, sizes, chance, minWave) {
 }
 
 export function makeTerrain(def, data) {
-  const n = makeNoise(def.seed), R = def.R, dem = data?.dem, tmp = { relief: 0 }, live = { h: 0, relief: 0, px: 1 };
+  const n = makeNoise(def.seed), R = def.R, tmp = { relief: 0 }, live = { h: 0, relief: 0, px: 1 };
   /** Fractal detail between wavelengths `from` and `to` metres. */
   const detail = (X, Y, Z, from, to, amp, power, ridged) => {
     let s = 0;
@@ -85,6 +85,7 @@ export function makeTerrain(def, data) {
     }
     return s;
   };
+  let dem = data?.dem;
   let height, color = () => [1, 1, 1];
   if (def.terrain === 'earth' || def.terrain === 'mars' || def.terrain === 'moon') {
     const earth = def.terrain === 'earth', mars = def.terrain === 'mars';
@@ -169,5 +170,5 @@ export function makeTerrain(def, data) {
     const ra = Math.hypot(A[0], A[1], A[2]), off = (nx * (A[0] - d[0] * ra) + ny * (A[1] - d[1] * ra) + nz * (A[2] - d[2] * ra)) / dn;
     return { r: ra + off, n: [nx, ny, nz], liquid: wet && A[3] <= 0 && B[3] <= 0 && P[3] <= 0 };
   };
-  return { height, color, lim, ground, flora, maxLevel, propLevel };
+  return { setDem: (d) => { dem = d; }, height, color, lim, ground, flora, maxLevel, propLevel };
 }

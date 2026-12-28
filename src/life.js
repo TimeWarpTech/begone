@@ -1,4 +1,4 @@
-import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from '@babylonjs/core';
+import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from './babylon.js';
 import { mat, tint } from './models.js';
 
 const dot = Vector3.Dot, rnd = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)];

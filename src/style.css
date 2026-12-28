@@ -119,3 +119,4 @@ button:disabled{opacity:.45;cursor:default}#status{min-height:24px;margin-top:12
 @media(max-width:1000px){#where{max-width:56vw}#right{width:210px}#dial{width:150px;height:150px}#gauges{width:170px}#prompt{font-size:18px;bottom:190px;max-width:60vw}#help{display:none}}
 @media(max-height:640px){#dial{width:150px;height:150px}#speed{font-size:28px}#nav div:nth-child(n+6){display:none}}
 #nav div span{width:auto;min-width:0;margin:0;display:inline;text-align:right}
+#fps{position:fixed;left:50%;top:8px;transform:translateX(-50%);font:800 14px/1 Nunito,sans-serif;color:#7dffe0;text-shadow:0 1px 3px #000;pointer-events:none;z-index:5}

@@ -1,4 +1,4 @@
-import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
+import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3, VertexBuffer } from './babylon.js';
 
 export function mat(scene, name, color, o = {}) {
   const m = new StandardMaterial(name, scene);
@@ -35,16 +35,19 @@ export function propTemplates(scene) {
     const data = VertexData.ExtractFromMesh(m); m.dispose();
     return { data, r };
   };
-  const pine = (a, b, c) => done([cyl(2.4, 0.9, 0.6, -0.6, '#6b4a30'), cyl(3.2, 4.4, 0.8, 1.6, a, 7), cyl(2.8, 3.4, 0.5, 3.6, b, 7), cyl(2.6, 2.4, 0, 5.4, c, 7)], 0.6);
+  // `low` is the same tree from far away: a few triangles instead of hundreds.
+  const open = (h, b, t, y, col, tess) => { const m = MeshBuilder.CreateCylinder('t', { height: h, diameterBottom: b, diameterTop: t, tessellation: tess, cap: Mesh.NO_CAP }, scene); m.position.y = y + h / 2; return tint(m, col); };
+  const gem = (r, h, y, col) => { const m = MeshBuilder.CreatePolyhedron('t', { type: 1, size: 1 }, scene); m.scaling.set(r, h, r); m.position.y = y; return tint(m, col); };
+  const pine = (a, b, c) => ({ ...done([cyl(2.4, 0.9, 0.6, -0.6, '#6b4a30'), cyl(3.2, 4.4, 0.8, 1.6, a, 7), cyl(2.8, 3.4, 0.5, 3.6, b, 7), cyl(2.6, 2.4, 0, 5.4, c, 7)], 0.6), low: done([open(6.6, 4, 0, 1.4, b, 4)]).data });
   const box = (sx, sy, sz, y, col, x = 0, z = 0) => { const m = MeshBuilder.CreateBox('t', { width: sx, height: sy, depth: sz }, scene); m.position.set(x, y, z); return tint(m, col); };
   return {
     house: done([box(1, 1.3, 0.8, 0.3, '#cfc6b8'), box(1.04, 0.12, 0.84, 0.98, '#9a5a44')], 0.6),
     tower: done([box(1, 1.1, 1, 0.45, '#8f9aa6'), ...[0.2, 0.4, 0.6, 0.8].map((y) => box(1.015, 0.08, 1.015, y, '#3f4a58')), box(0.5, 0.06, 0.5, 1.02, '#6d7680')], 0.6),
     pine: pine('#2f6b3a', '#377a41', '#43894a'),
     snowpine: pine('#4d7a80', '#a9c9d4', '#eef6fa'),
-    round: done([cyl(3.6, 0.8, 0.5, -0.6, '#77543a'), ico(2, 1.7, 2, 4, '#5f9a3a'), ico(1.4, 1.2, 1.3, 5, '#72ad48', 0.9, 0.5), ico(1.2, 1, 1.2, 4.2, '#4f8a35', -1.2, -0.6)], 0.6),
+    round: { ...done([cyl(3.6, 0.8, 0.5, -0.6, '#77543a'), ico(2, 1.7, 2, 4, '#5f9a3a'), ico(1.4, 1.2, 1.3, 5, '#72ad48', 0.9, 0.5), ico(1.2, 1, 1.2, 4.2, '#4f8a35', -1.2, -0.6)], 0.6), low: done([open(3, 0.7, 0.5, -0.4, '#77543a', 3), gem(2, 1.7, 4.3, '#61993c')]).data },
     rock: (col) => done([ico(1.3, 0.9, 1.1, 0.2, col), ico(0.7, 0.55, 0.8, 0.1, col, 1.2, 0.5)], 1.3),
-    palm: done([lean(cyl(6.2, 0.5, 0.32, -0.4, '#8a6a48', 6), 0.05, 0.06), ...[0, 1, 2, 3, 4, 5, 6].map((i) => { const m = ico(1.7, 0.1, 0.42, 5.6, i % 2 ? '#4f9a44' : '#62ad4e', Math.cos(i * 0.9) * 1.35 - 0.3, Math.sin(i * 0.9) * 1.35 + 0.25); m.rotation.y = -i * 0.9; m.rotation.z = -0.32; return m; })], 0.5),
+    palm: { ...done([lean(cyl(6.2, 0.5, 0.32, -0.4, '#8a6a48', 6), 0.05, 0.06), ...[0, 1, 2, 3, 4, 5, 6].map((i) => { const m = ico(1.7, 0.1, 0.42, 5.6, i % 2 ? '#4f9a44' : '#62ad4e', Math.cos(i * 0.9) * 1.35 - 0.3, Math.sin(i * 0.9) * 1.35 + 0.25); m.rotation.y = -i * 0.9; m.rotation.z = -0.32; return m; })], 0.5), low: done([open(6, 0.5, 0.3, -0.4, '#8a6a48', 3), gem(2.2, 0.55, 5.5, '#58a449')]).data },
     cactus: done([cyl(4.6, 0.95, 0.75, -0.5, '#5d7a45', 7), cyl(0.5, 1.9, 1.7, 1.8, '#5d7a45', 5, 0.4), cyl(1.8, 0.6, 0.5, 2, '#6b8a50', 6, 1.2), cyl(0.7, 0.75, 0, 4.1, '#e07a6a', 6)], 0.7),
     shard: done([lean(cyl(6, 1.5, 0.2, -0.8, '#8fd3ee', 5), 0.12, 0.1), lean(cyl(4, 1.1, 0.1, -0.6, '#b9e8f7', 5, 1), 0.1, -0.5), lean(cyl(3, 0.9, 0.1, -0.5, '#6db7da', 5, -0.8, 0.5), 0.5, 0.35)], 1.1),
     spike: done([lean(cyl(7, 2.6, 0.2, -1, '#2c2628', 5), 0.1, 0.12), lean(cyl(4, 1.6, 0.1, -0.8, '#4a3c3c', 5, 1.4, 0.6), 0.1, -0.35)], 1.2),

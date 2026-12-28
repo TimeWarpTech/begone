@@ -9,11 +9,13 @@ import '@fontsource/nunito/latin-800.css';
 import {
   Engine, Scene, FreeCamera, Vector3, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
   ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, TransformNode, Effect,
-} from '@babylonjs/core';
+} from './babylon.js';
 import { SOL, NOVA, AU, C, GALAXY_DIR } from './bodies.js';
 import { Planet, TilePool } from './planet.js';
 import { Giant, Star, Hole, DeepSky } from './space.js';
-import { FAR, live, ringTexture, shader, auroraMaterial, setAir } from './shaders.js';
+import { FAR, live, ringTexture, shader, auroraMaterial, setAir, setLite, wantMap } from './shaders.js';
+import { Q, use, guess, Governor } from './quality.js';
+import { asker } from './ask.js';
 import { buildShip, buildAstronaut, mat } from './models.js';
 import { rng, smooth } from './noise.js';
 import { Sound } from './sound.js';
@@ -37,9 +39,12 @@ const tangent = (v, up) => { const t = flat(v, up); return t.lengthSquared() < 1
 const lonLat = (lon, lat) => { const a = lon * Math.PI / 180, b = lat * Math.PI / 180; return new Vector3(Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)); };
 
 const canvas = $('c');
-const engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance' });
-engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.25));
+const engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', doNotHandleContextLost: true });
+const saved = JSON.parse(localStorage.getItem('begone') ?? '{}'), NAMES = ['low', 'medium', 'high'], best = guess(engine); saved.quality = { fast: 'low', normal: 'auto', sharp: 'high' }[saved.quality] ?? saved.quality ?? 'auto';
+{ const i = saved.quality === 'auto' ? Math.min(best, saved.auto ?? best) : NAMES.indexOf(saved.quality); use(i); Q.street = i ? 1024 : 512; Q.sky = i > 1 ? 2048 : 1024; }
 const scene = new Scene(engine);
+// Thousands of tiles and forests wait in memory. Only those switched on are looked at each frame.
+const awake = { data: [], length: 0 }; scene.getActiveMeshCandidates = () => { let n = 0; for (const m of scene.meshes) if (m.isEnabled(false)) awake.data[n++] = m; awake.length = n; return awake; };
 scene.clearColor = new Color4(0, 0, 0, 1); scene.skipPointerMovePicking = true; scene.autoClear = true;
 const camera = new FreeCamera('cam', Vector3.Zero(), scene);
 camera.rotationQuaternion = new Quaternion(); camera.minZ = 0.1; camera.maxZ = FAR; camera.fov = 1;
@@ -48,21 +53,22 @@ camera.rotationQuaternion = new Quaternion(); camera.minZ = 0.1; camera.maxZ = F
 const sunLight = new DirectionalLight('sun', new Vector3(0, -1, 0), scene), ambient = new HemisphericLight('amb', UP, scene), torch = new SpotLight('torch', Vector3.Zero(), FWD, 1.5, 6, scene);
 torch.range = 90; torch.intensity = 0;
 sunLight.shadowFrustumSize = 150; sunLight.shadowMinZ = 1; sunLight.shadowMaxZ = 500;
-const shadows = new ShadowGenerator(2048, sunLight, true); shadows.usePoissonSampling = true; shadows.bias = 0.00025; shadows.normalBias = 0.03;
+const shadows = new ShadowGenerator(Q.shadow, sunLight, true); shadows.usePoissonSampling = true; shadows.bias = 0.00025; shadows.normalBias = 0.03;
 
 const pipe = new DefaultRenderingPipeline('pipe', true, scene, [camera]);
-pipe.samples = 2; pipe.bloomEnabled = true; pipe.bloomThreshold = 0.9; pipe.bloomWeight = 0.4; pipe.bloomKernel = 72; pipe.bloomScale = 0.5;
+pipe.samples = Q.samples; pipe.bloomEnabled = Q.bloom; pipe.bloomThreshold = 0.9; pipe.bloomWeight = 0.4; pipe.bloomKernel = 72; pipe.bloomScale = 0.5;
 pipe.imageProcessing.toneMappingEnabled = true; pipe.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
 pipe.imageProcessing.contrast = 1.1; pipe.imageProcessing.exposure = 1.15; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = 1.2;
 
 // ---------- load real elevation, then build both star systems ----------
 const share = (buf, T) => { if (!window.crossOriginIsolated) return new T(buf); const s = new T(new SharedArrayBuffer(buf.byteLength)); s.set(new T(buf)); return s; };
+const unpack = asker(new Worker(new URL('./demWorker.js', import.meta.url), { type: 'module' })), dem = (name) => unpack({ name }).then((d) => d.v, () => { throw new Error(`Missing map data: ${name}`); });
 const load = async (f, T) => { const r = await fetch(`/dem/${f}.bin`); if (!r.ok) throw new Error(`Missing map data: ${f}`); return share(await r.arrayBuffer(), T); };
 /** The loading screen: what is happening and how far along it is. */
 const status = (t, k) => { $('loadtext').textContent = t; if (k !== undefined) $('loadfill').style.transform = `scaleX(${k})`; };
 status('Unfolding the maps', 0.08);
 let earthDem, marsDem, moonDem, earthColor, ringTex, placeData;
-try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), load('earth', Int16Array), load('mars', Int16Array), load('moon', Int16Array), load('earth_color', Uint8Array), ringTexture(scene)]); }
+try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), dem('earth'), dem('mars_s'), dem('moon_s'), load('earth_color', Uint8Array), ringTexture(scene)]); }
 catch (e) { status(`${e.message}. Reload the page to try again.`); throw e; }
 const places = new Places(placeData), store = new Map(), cityDirs = places.cities.map(([, lon, lat, pop]) => [...lonLat(lon, lat).asArray(), 2 + Math.sqrt(pop) * 0.25]);
 const dems = { earth: { dem: earthDem, color: earthColor, tiles: store, cities: cityDirs }, mars: { dem: marsDem }, moon: { dem: moonDem } };
@@ -142,7 +148,7 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, quality: 'normal', map: 'street', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...JSON.parse(localStorage.getItem('begone') ?? '{}') };
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', fps: false, map: 'street', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved };
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
 addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => keys.clear());
@@ -692,10 +698,11 @@ function step(dt) {
   { const a = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, engine.getAspectRatio(camera))); ctx.view = { f: camF, c: Math.cos(a), s: Math.sin(a) }; }
   if (!sysId && body === home && eh0(focus) < 20000) city.update(up, mode === 'ship' ? ship.alt : car?.on ? car.alt : 0, mode === 'ship' ? ship.vel.length() : 0, focus, camera.position, frame); else city.hide();
   for (const b of bodies) b.update(ctx);
+  if (frame % 30 === 1) nearMaps();
   updateEarth(dt, focus, body);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', nearGround || ship.alt < 300 ? 1 : 0); }
   sky.update(camera.position, 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0), ctx.spin);
-  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(body.propTiles ?? []).flatMap((n) => n.props ?? [])];
+  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
 
   for (const c of crystals) {
     const on = !c.taken && c.sys === sysId && c.planet === body && hk < body.R / 1000 * 4; c.node.setEnabled(on); if (!on) continue; c.node.position = c.pos.subtract(focus); c.gem.rotation.y = time * 1.4; c.gem.position.y = 2 + Math.sin(time * 2) * 0.25;
@@ -722,6 +729,13 @@ function step(dt) {
   if (playing) { updateHud(); if (frame % 15 === 0) updateNav(); }
 }
 
+/** Loads the pictures and the exact ground of the worlds you are near, and frees those far behind. */
+const sharp = new Set(['earth']), needs = new Map();
+async function exact(b) { const n = b.def.dem; if (!n || sharp.has(n)) return; sharp.add(n); try { const d = await dem(n); b.refine(d); for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r; } catch { setTimeout(() => sharp.delete(n), 8000); } }
+function nearMaps() {
+  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.big ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
+  for (const [n, l] of needs) if (l !== 0.5) wantMap(scene, n, l); // 0.5: keep what is there
+}
 function floaters(focus, body, thick) {
   const M = new Matrix(), at = new Vector3(), sc = new Vector3(), v = ship.vel, sp = v.length();
   const fill = (set, S, scaleOf, q) => { const o = [focus.x % S, focus.y % S, focus.z % S]; set.pts.forEach((p, i) => { const w = (a, b) => { const x = a * S - b; return x - Math.floor(x / S) * S - S / 2; }; at.set(w(p[0], o[0]), w(p[1], o[1]), w(p[2], o[2])); scaleOf(p, at); Matrix.ComposeToRef(sc, q, at, M); M.copyToArray(set.buf, i * 16); }); set.m.thinInstanceBufferUpdated('matrix'); };
@@ -733,9 +747,16 @@ function floaters(focus, body, thick) {
 
 // Draw near tiles first so hidden ground is skipped, and lower the resolution a little if the GPU falls behind.
 scene.setRenderingOrder(0, (a, b) => (a.getMesh().near ?? 0) - (b.getMesh().near ?? 0));
-let slow = 0, scale = engine.getHardwareScalingLevel();
-const setQuality = () => { scale = { fast: 1.6, normal: 1 / Math.min(devicePixelRatio || 1, 1.25), sharp: 1 / Math.min(devicePixelRatio || 1, 2) }[opts.quality] ?? 1; engine.setHardwareScalingLevel(scale); }; setQuality();
-setInterval(() => { if (!playing || document.hidden || opts.quality === 'sharp') return; slow = engine.getFps() < 42 ? slow + 1 : 0; if (slow > 2 && scale < 1.8) { scale = Math.min(1.8, scale * 1.18); engine.setHardwareScalingLevel(scale); slow = 0; } }, 1000);
+const governor = new Governor(0, () => { opts.auto = governor.level; keep(); applyQuality(); });
+let shadowSize = Q.shadow;
+function applyQuality() {
+  const auto = opts.quality === 'auto'; use(auto ? governor.level : NAMES.indexOf(opts.quality)); const extra = auto ? governor.extra : 1;
+  engine.setHardwareScalingLevel(Math.max(1 / Math.min(devicePixelRatio || 1, Q.dpr), Math.sqrt(innerWidth * innerHeight / Q.pixels)) * extra);
+  if (pipe.samples !== Q.samples) pipe.samples = Q.samples; if (pipe.bloomEnabled !== Q.bloom) pipe.bloomEnabled = Q.bloom; setLite(Q.lite);
+  if (shadowSize !== Q.shadow) { shadowSize = shadows.mapSize = Q.shadow; shadows.getShadowMap().renderList = [...casters]; } shadows.getShadowMap().refreshRate = Q.shadowEvery;
+}
+function setQuality() { governor.top = best; governor.level = Math.min(best, opts.auto ?? best); governor.extra = 1; governor.locked = false; governor.rest(); applyQuality(); }
+const keep = () => localStorage.setItem('begone', JSON.stringify(opts)); setQuality();
 // ---------- menu ----------
 let view = 'ground', dive = null, spin = 0;
 /** Where the camera is while a menu is open: above the turning Earth, around the ship in the hangar, or diving down to the player. */
@@ -850,15 +871,14 @@ $('play').onclick = $('resume').onclick = begin; $('pausemap').onclick = openMap
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => show(b.dataset.go); }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
 let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (held && !on) pause(); held = on; });
 addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && started && (!$('s-live').hidden || !$('s-garage').hidden) && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyG' && !typing || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
-const keep = () => localStorage.setItem('begone', JSON.stringify(opts));
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
-$('quality').value = opts.quality; $('quality').onchange = (e) => { opts.quality = e.target.value; keep(); setQuality(); };
+$('quality').value = opts.quality; $('quality').onchange = (e) => { opts.quality = e.target.value; delete opts.auto; keep(); setQuality(); }; $('fpson').checked = opts.fps; $('fpson').onchange = (e) => { opts.fps = e.target.checked; keep(); };
 $('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 
 // The world map: click anywhere to go there. The dark part is where it is night.
-const mapImg = new Image(); mapImg.src = '/tex/earth.jpg'; mapImg.onload = () => { if (!$('s-map').hidden) drawMap(); };
+const mapImg = new Image(); mapImg.src = '/tex/s/earth.jpg'; mapImg.onload = () => { if (!$('s-map').hidden) drawMap(); };
 function drawMap() {
   const c = $('map'), g = c.getContext('2d'), W = 256, H = 128, sun = sunFrom(), o = document.createElement('canvas'); o.width = W; o.height = H; const og = o.getContext('2d'), im = og.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = lonLat((x + 0.5) / W * 360 - 180, 90 - (y + 0.5) / H * 180), k = (y * W + x) * 4; im.data[k + 2] = 24; im.data[k + 3] = 175 * smooth(0.08, -0.16, v.x * sun.x + v.y * sun.y + v.z * sun.z); }
@@ -907,8 +927,14 @@ async function travel(s) {
   $('splash').classList.add('off'); $('play').disabled = false; started = false; begin();
 }
 const test = { speed: 1 }; // fast-forward used by automated tests
-engine.runRenderLoop(() => { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, engine.getDeltaTime() / 1000)); scene.render(); });
-addEventListener('resize', () => engine.resize());
+let drawnAt = 0, countN = 0, countT = 0;
+engine.runRenderLoop(() => {
+  // Behind an open menu 30 pictures a second are plenty.
+  const now = performance.now(), gap = now - drawnAt; if (started && !playing && !dive && gap < 30) return; drawnAt = now;
+  if (playing && !document.hidden) { if (opts.quality === 'auto') governor.frame(gap); } else governor.rest();
+  countN++; if (now - countT > 500) { $('fps').textContent = opts.fps ? `${Math.round(countN / (now - countT) * 1000)} fps` : ''; countN = 0; countT = now; }
+  for (let i = 0; i < test.speed; i++) step(Math.min(0.05, engine.getDeltaTime() / 1000)); scene.render(); });
+addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
 if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

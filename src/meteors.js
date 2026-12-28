@@ -1,4 +1,4 @@
-import { Vector3, MeshBuilder, Quaternion } from '@babylonjs/core';
+import { Vector3, MeshBuilder, Quaternion } from './babylon.js';
 import { shader } from './shaders.js';
 import { mat } from './models.js';
 

@@ -1,4 +1,5 @@
-import { MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from '@babylonjs/core';
+import { MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
+import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
 
 const none = { T: 0, P: 0, rho: 0 };
@@ -65,7 +66,7 @@ export class Hole extends Body {
 export class DeepSky {
   constructor(scene) {
     const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uNova']); src.alwaysSelectAsActiveMesh = true; this.src = src;
-    this.probe = new ReflectionProbe('sky', 2048, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
+    this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
     this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uSpin'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
   }
   set(nova) { this.bake.setFloat('uNova', nova); this.wait = 6; this.src.setEnabled(true); }

@@ -1,10 +1,10 @@
-import { makeTerrain, faceDir, forShader, GRID } from './terrain.js';
+import { makeTerrain, faceDir, forShader, tidal, GRID } from './terrain.js';
 import { rng } from './noise.js';
 import { buildCity } from './cityBuild.js';
 
 const worlds = new Map();
 onmessage = ({ data: m }) => {
-  if (m.tileFor) { const s = worlds.get('Earth')?.tiles; if (s) { if (m.data) s.set(m.key, m.data); else s.delete(m.key); } return; }
+  if (m.tileFor) { const s = worlds.get('Earth')?.tiles; if (s) { if (m.data) { if (m.flat) m.data.flat = m.flat; s.set(m.key, m.data); } else s.delete(m.key); } return; }
   if (m.def) { if (m.def.dem === 'earth') m.data.tiles = new Map(); worlds.set(m.def.name, { def: m.def, tiles: m.data?.tiles, t: makeTerrain(m.def, m.data) }); return; }
   if (m.demFor) { worlds.get(m.demFor).t.setDem(m.dem); return; }
   if (m.city) { let out; try { out = buildCity(worlds.get(m.body), m.city); } catch (e) { out = { error: e.message, transfer: [] }; } postMessage({ id: m.id, ...out }, out.transfer); return; }
@@ -36,7 +36,7 @@ function build({ def, t }, f, l, i, j) {
     for (let x = 0; x < 3; x++) { pos[o * 3 + x] = P[k * 3 + x]; dp[o * 3 + x] = P[k * 3 + x] + m[x]; }
     rad = Math.max(rad, Math.hypot(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]));
     const cc = t.color(Hs[k], 1 - (nx * q[0] + ny * q[1] + nz * q[2]), q[0], q[1], q[2]);
-    col[o * 4] = cc[0]; col[o * 4 + 1] = cc[1]; col[o * 4 + 2] = cc[2]; col[o * 4 + 3] = def.liquid ? forShader(Hs[k]) : Hs[k];
+    col[o * 4] = cc[0]; col[o * 4 + 1] = cc[1]; col[o * 4 + 2] = cc[2]; col[o * 4 + 3] = def.liquid ? forShader(Hs[k]) : Hs[k]; if (def.dem === 'earth') { const q = tidal(Hs[k]); if (q >= 0) col[o * 4 + 1] = 2 + q; } // green says where a mud flat lies between low and high tide
   }
   // Skirts hide the small cracks between tiles of different detail.
   const drop = cell * 1.6 + cell * GRID * 0.012;

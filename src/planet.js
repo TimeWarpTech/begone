@@ -27,7 +27,7 @@ export class TilePool {
   }
   add(def, data) { const d = { ...def }; delete d.air; if (data?.tiles) data = { ...data, tiles: undefined }; for (const w of this.workers) w.postMessage({ def: d, data }); }
   /** Shares (or drops) one live elevation tile with every worker. */
-  tile(name, key, data) { for (const w of this.workers) w.postMessage({ tileFor: name, key, data }); }
+  tile(name, key, data, flat) { for (const w of this.workers) w.postMessage({ tileFor: name, key, data, flat }); }
   /** Gives every worker a sharper elevation map of one world. */
   dem(name, dem) { for (const w of this.workers) w.postMessage({ demFor: name, dem }); }
   get free() { return this.jobs.size < this.workers.length * 3; }

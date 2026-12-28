@@ -26,8 +26,9 @@ export class Sea {
   constructor(home, materials) { Object.assign(this, { home, materials, wait: 0, cache: new Map(), key: '', now: null, next: null, k: 0, t: 0, w: Array.from({ length: COUNT }, () => ({ D: new Vector3(), a: 0, k: 0, o: 0, p: 0 })), foam: 0, cam: new Vector3() }); }
   _ask(lon, lat, key) {
     this.wait = 3; const q = { key, busy: true }; this.cache.set(key, q); if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
-    fetch(`${WAVES}?latitude=${lat}&longitude=${lon}&current=wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature&cell_selection=sea`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => {
-      const c = d.current, far = Math.hypot(d.latitude - lat, (((d.longitude - lon) % 360 + 540) % 360 - 180) * Math.cos(lat * RAD)) > 0.4; q.busy = false; q.at = performance.now(); if (far || c.wind_wave_height == null && c.swell_wave_height == null) return;
+    fetch(`${WAVES}?latitude=${lat}&longitude=${lon}&current=wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature&hourly=sea_level_height_msl&past_days=7&forecast_days=7&timeformat=unixtime&cell_selection=sea`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => {
+      const c = d.current, far = Math.hypot(d.latitude - lat, (((d.longitude - lon) % 360 + 540) % 360 - 180) * Math.cos(lat * RAD)); q.busy = false; q.at = performance.now(); if (far > 0.4) return; const H = d.hourly?.sea_level_height_msl, v = H?.filter((h) => h != null) ?? []; if (v.length > 100) q.tide = { t: d.hourly.time[0] * 1000, h: H, low: v.reduce((a, b) => Math.min(a, b)), high: v.reduce((a, b) => Math.max(a, b)) };
+      if (c.wind_wave_height == null && c.swell_wave_height == null) return;
       q.data = { wind: [c.wind_wave_height ?? 0, c.wind_wave_direction ?? 0, c.wind_wave_period ?? 0], swell: [c.swell_wave_height ?? 0, c.swell_wave_direction ?? 0, c.swell_wave_period ?? 0], temp: c.sea_surface_temperature };
     }).catch(() => { this.cache.delete(key); this.wait = 30; });
   }
@@ -39,12 +40,20 @@ export class Sea {
       const a = (dir + 180 + turn) * RAD; w.a = H / 4 * Math.SQRT2 * part; w.k = (2 * Math.PI) ** 2 / (9.81 * T * T); w.o = 2 * Math.PI / T; w.D = n.scale(Math.cos(a)).addInPlace(e.scale(Math.sin(a))); // deep water: length = g T² / 2π
     });
   }
-  update(dt, cam, focus, on) {
-    this.t += dt; const v = cam.subtract(this.home.pos), l = v.length(), d = v.scale(1 / l), near = on && l - this.home.R < 12000; this.cam.copyFrom(v);
+  /** The height of the sea at a moment; for days outside the forecast, the height right now. */
+  _level(q, time) { const i = (time - q.t) / 3.6e6, a = q.h[Math.floor(i)], b = q.h[Math.floor(i) + 1]; if (a == null || b == null) return time === null ? null : this._level(q, Math.abs(time - Date.now()) < 1e4 ? null : Date.now()); const f = i % 1; return a + (b - a) * f * f * (3 - 2 * f); }
+  _tide(dt, d, near, time) {
+    const T = this.home.terrain.tide; if (this.here?.tide) { this.rise = this.here.tide; this.riseAt = d.clone(); } else if (this.here || this.riseAt && dot(this.riseAt, d) < 0.99995) this.rise = null;
+    const q = this.rise, now = q ? this._level(q, time) : null, go = now === null ? [0, 0, 0] : [now, q.low, q.high], far = !this.last || dot(this.last, d) < 0.99999, k = far ? 1 : 1 - Math.exp(-dt / 2); this.last = d.clone();
+    ['now', 'low', 'high'].forEach((n, i) => { T[n] += (go[i] - T[n]) * k; }); this.tide = now === null ? null : { now, up: this._level(q, time + 6e5) > now }; for (const m of this.materials) m.setVector4('uTide', { x: T.now, y: T.low, z: T.high, w: 0 });
+  }
+  update(dt, cam, focus, on, time = Date.now()) {
+    this.t += dt; const v = cam.subtract(this.home.pos), l = v.length(), d = v.scale(1 / l), near = on && l - this.home.R < 12000; this.here = null; this.cam.copyFrom(v);
     if (near) {
       const [lon, lat] = lonLatOf(d.x, d.y, d.z), x = Math.round(lon * 4) / 4, y = Math.round(lat * 4) / 4, key = `${x},${y}`; let q = this.cache.get(key); if (q?.at && performance.now() - q.at > 3.6e6) { this.cache.delete(key); q = null; }
-      if (!q && (this.wait -= dt) <= 0) this._ask(x, y, key); if (q && !q.busy) this.next = q;
+      if (!q && (this.wait -= dt) <= 0) this._ask(x, y, key); if (q && !q.busy) this.next = this.here = q;
     }
+    this._tide(dt, d, near, time);
     // New numbers come in gently: the old waves calm down and the new ones grow.
     if (this.next && this.next !== this.now) { this.k = this.now?.data ? this.k - dt / 2.5 : 0; if (this.k <= 0) { this.k = 0; this._take(this.next, d); } } else this.k = Math.min(1, this.k + dt / 2.5);
     this.live = near && this.k > 0 && this.w.some((w) => w.a); const at = focus.subtract(this.home.pos);
@@ -57,5 +66,5 @@ export class Sea {
     let h = 0; const n = d.clone(); for (const w of this.w) { if (!w.a) continue; const q = (w.k * dot(w.D, p) - w.o * this.t) % (2 * Math.PI); h += w.a * f * Math.sin(q); n.subtractInPlace(w.D.scale(w.a * w.k * f * Math.cos(q))); } g.r += h; g.n = n.normalize(); return g;
   }
   /** What to tell the player about the water. */
-  get text() { const s = this.now?.data; return s ? `Waves ${Math.hypot(s.wind[0], s.swell[0]).toFixed(1)} m${s.temp == null ? '' : ` · water ${Math.round(s.temp)} °C`}` : ''; }
+  get text() { const s = this.now?.data, q = this.tide, up = q ? `Tide ${q.now < 0 ? '−' : '+'}${Math.abs(q.now).toFixed(1)} m, ${q.up ? 'rising' : 'falling'}` : ''; return up + (up && s ? ' · ' : '') + (s ? `Waves ${Math.hypot(s.wind[0], s.swell[0]).toFixed(1)} m${s.temp == null ? '' : ` · water ${Math.round(s.temp)} °C`}` : ''); }
 }

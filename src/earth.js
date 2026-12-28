@@ -11,8 +11,8 @@ export class Elevation {
   constructor(pool, store) { this.pool = pool; this.store = store; this.wait = new Map(); this.used = new Map(); this.failed = new Set(); this.n = 0; }
   _get(z, x, y) {
     const k = tileKey(z, x, y); this.used.set(k, ++this.n); if (this.store.has(k) || this.failed.has(k)) return null; if (this.wait.has(k)) return this.wait.get(k);
-    const p = decode({ tile: { tpl: ELEV, z, x, y } }).then(({ a }) => {
-      this.store.set(k, a); this.pool.tile('earth', k, a); this._trim();
+    const p = decode({ tile: { tpl: ELEV, z, x, y } }).then(({ a, flat }) => {
+      if (flat) a.flat = flat; this.store.set(k, a); this.pool.tile('earth', k, a, flat); this._trim();
     }).catch(() => { this.failed.add(k); setTimeout(() => this.failed.delete(k), 20000); }).finally(() => this.wait.delete(k));
     this.wait.set(k, p); return p;
   }

@@ -97,10 +97,11 @@ Effect.ShadersStore.terrainVertexShader = `precision highp float;
 attribute vec3 position, normal, dp; attribute vec4 color; uniform mat4 world, viewProjection;
 varying vec3 vW, vN, vD; varying vec4 vC; varying float vFD;
 #ifdef EARTH
-uniform vec4 uW0, uW1, uW2, uW3, uWA; uniform vec3 uCam; varying float vSea;
+uniform vec4 uW0, uW1, uW2, uW3, uWA, uTide; uniform vec3 uCam, uCenter; varying float vSea, vTop, vFlat;
 #endif
 void main(){ vec4 w = world * vec4(position,1.);
 #ifdef EARTH
+  vTop = color.a; vFlat = 0.; if (color.a <= 0.) { vTop = uTide.x; if (color.g > 1.5) vTop = max(vTop, mix(uTide.y, uTide.z, color.g - 2.)); vFlat = vTop - uTide.x; w.xyz += normalize(w.xyz - uCenter) * vTop; } // the tide, and mud flats that rise out of it
   vSea = 0.; float hi = uWA.x + uWA.y + uWA.z + uWA.w; if (hi > 0. && color.a < 0.) { float f = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); vSea = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.);
     if (f > 0.) w.xyz += normal * f * dot(uWA, sin(vec4(dot(uW0.xyz, w.xyz) + uW0.w, dot(uW1.xyz, w.xyz) + uW1.w, dot(uW2.xyz, w.xyz) + uW2.w, dot(uW3.xyz, w.xyz) + uW3.w))); }
 #endif
@@ -122,7 +123,7 @@ void photo(sampler2D s, vec4 I, vec2 m, float foot, inout vec4 acc){
 }
 #endif
 #ifdef EARTH
-uniform vec4 uW0, uW1, uW2, uW3, uWA; uniform float uFoam; varying float vSea;
+uniform vec4 uW0, uW1, uW2, uW3, uWA; uniform float uFoam; uniform vec4 uTide; varying float vSea, vTop, vFlat;
 uniform sampler2D uT0, uT1, uHoles; uniform vec4 uJ0, uJ1, uK; uniform vec3 uHoleP;
 // Roads and rivers. The position is counted from the camera, because a whole-Earth position is too coarse for a road.
 vec4 street(sampler2D s, vec4 J, vec2 k, vec2 dm, float foot, out float cover){
@@ -179,7 +180,10 @@ void main(){
     road = a.a; if (road > .01) { roadC = lin(a.rgb / road); river = road * smoothstep(.12, .2, (a.b - a.r) / road); }
   }
 #endif
-  bool wet = uLiquid > .5 && vC.a <= 0.;
+  bool wet = uLiquid > .5 && vC.a <= 0.; float bare = 0.;
+#ifdef EARTH
+  if (wet && (vFlat > .04 || abs(vTop - uTide.x) > .08 + tm * .003)) { wet = false; bare = 1.; road = 0.; river = 0.; }
+#endif
   if (wet) {
     float deep = smoothstep(0., -60., vC.a);
     n = up; vec3 bw = vec3(0.);
@@ -210,6 +214,9 @@ void main(){
     }
     if (uLook.x > .5) alb = mix(alb, lin(uRock) * (.7 + dot(alb, vec3(.6))), smoothstep(.10, .24, slope + (d2 - .5) * .1 * s2) * smoothstep(200000., 8000., tm) * .85 * (1. - shot * .75));
     alb *= mix(1., .55 + .9 * d3, .55 * s3 * (1. - shot * .8)) * mix(1., .5 + d2, .6 * s2 * (1. - shot * .4)) * mix(1., .45 + 1.1 * d1, .7 * s1);
+#ifdef EARTH
+    if (bare > .5) alb = mix(vec3(.17,.14,.10), vec3(.42,.36,.25), clamp((vTop - uTide.x) * .45 + (d2 - .5) * .5, 0., 1.)); // wet mud, paler where it had time to dry
+#endif
     if (road > .01) alb = mix(alb, roadC * mix(1., .7 + .6 * d1, .5 * s1), road);
     n = normalize(n + (q3.xyz * .5 * s3 + q2.xyz * .55 * s2 + q1.xyz * .7 * s1) * (1. - road * .8));
     if (river > .5) { n = normalize(up + (tri(vD / 16. - uTime * .03, w).xyz * .08 + tri(vD / 4. + uTime * .08, w).xyz * .05 * s1) * s2); spec = 1.; }
@@ -594,8 +601,8 @@ export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVec
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap', 'uOval', 'uNoise'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); m.setTexture('uNoise', noiseTexture(scene)); return m; }
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uFoam'], ['uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
-  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
+  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam'], ['uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
+  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
   airConst(m, scene, def); const r = Color3.FromHexString(def.rock);
   m.setVector4('uLook', { x: def.map ? 1 : 0, y: def.sat, z: def.gain, w: 0 }); m.setVector3('uRock', new Vector3(r.r, r.g, r.b)); m.setVector3('uLiquidCol', v3(def.liquidColor ?? [0, 0.1, 0.2]));

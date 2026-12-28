@@ -45,6 +45,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Street names on signs and on the map. Forests and parks are where the map says, but each single tree is invented.
 - 1,206 volcanoes from the Smithsonian list, with their height and last eruption. The ones that erupted since 2020 smoke and have lava. The lava's path follows the real slope, but it is not a live eruption.
 - Northern and southern lights are live: they show only where NOAA's forecast has them right now, on the night side, and as strong as it says. No data means no lights. The shape of each curtain is invented.
+- Tides are live too: the sea rises and falls as it does now at that coast, and the mud flats, salt marshes and beaches drawn in OpenStreetMap fall dry. No free map has the exact shape of the sea bed there, so between low and high water the ground rises evenly (`src/live.js`, `src/pixelWorker.js`).
 - Sea waves have the live height, length, direction and speed for where you are, with the water temperature. Boats and swimmers ride the same waves you see (`src/live.js`). Waves get lower near the shore; tides, currents and sea ice are not there yet.
 - Land below the sea, like the Netherlands, the Dead Sea shore and Death Valley, is dry. These places are listed in `src/terrain.js`, so a small one could be missing.
 - The Earth screen in the menu shows how much is there. Its numbers come from `node tools/coverage.mjs`, which checks the biggest city of each country.

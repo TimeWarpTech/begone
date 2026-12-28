@@ -33,6 +33,7 @@ function sampleTiles(store, lon, lat, want, out) {
     const fx = gx - i, fy = gy - j, ix = i - tx * 256, iy = j - ty * 256, r = [0, 0, 0, 0]; let lo = 1e9, hi = -1e9; const inside = ix > 0 && ix < 254 && iy > 0 && iy < 254;
     const px = (a, b) => { const X = ix + a, Y = iy + b; if (inside || X >= 0 && X < 256 && Y >= 0 && Y < 256) return t[Y * 256 + X]; const q = store.get(tileKey(z, ((Math.floor((i + a) / 256) % n) + n) % n, Math.floor((j + b) / 256))); return q ? q[((Y + 256) % 256) * 256 + (X + 256) % 256] : t[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; };
     for (let k = 0; k < 4; k++) { const b = px(0, k - 1), c = px(1, k - 1); if (k === 1 || k === 2) { lo = Math.min(lo, b, c); hi = Math.max(hi, b, c); } r[k] = cub(px(-1, k - 1), b, c, px(2, k - 1), fx); }
+    out.flat = -1; if (t.flat) { const q = t.flat, X = Math.min(255, Math.max(0, ix)), Y = Math.min(255, Math.max(0, iy)), X1 = Math.min(255, Math.max(0, ix + 1)), Y1 = Math.min(255, Math.max(0, iy + 1)); if (q[(fy < 0.5 ? Y : Y1) * 256 + (fx < 0.5 ? X : X1)]) { let s = 0, m = 0; const add = (v, k) => { if (v) { s += v * k; m += k; } }; add(q[Y * 256 + X], (1 - fx) * (1 - fy)); add(q[Y * 256 + X1], fx * (1 - fy)); add(q[Y1 * 256 + X], (1 - fx) * fy); add(q[Y1 * 256 + X1], fx * fy); out.flat = (s / m - 1) / 254; } }
     out.relief = (hi - lo) / 3.5; out.px = PX0 / n * Math.cos(lat * Math.PI / 180); out.h = cub(r[0], r[1], r[2], r[3], fy) / 3.5; return true;
   }
   return false;
@@ -49,9 +50,12 @@ export function lowland(x, y) {
   let c = 0; const p = HOLLAND; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > y) !== (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c ^= 1; return c;
 }
 // A height of zero or less means sea. Dry land below that is stored 100 km lower and the Caspian 200 km lower, so nothing mixes them up. The map has no depths for the Caspian, so it is at least 5 m deep.
-const DRY = 1e5, LAKE = 2e5, isDry = (h) => h < -5e4 && h > -1.5e5, below = (h, x, y) => { const k = lowland(x, y); return !k ? null : k === 2 && h < -27.6 ? Math.min(-5, h + 28) - LAKE : Math.min(0, h) - DRY; };
+// Mud flats and beaches that fall dry at low tide are stored 300 km lower, with their place between low and high tide.
+const DRY = 1e5, LAKE = 2e5, FLAT = 3e5, isDry = (h) => h < -5e4 && h > -1.5e5, below = (h, x, y) => { const k = lowland(x, y); return !k ? null : k === 2 && h < -27.6 ? Math.min(-5, h + 28) - LAKE : Math.min(0, h) - DRY; };
 /** The real height of dry land, or the depth of the water as a negative number. */
-export const unpack = (h) => (h > -5e4 ? h : isDry(h) ? h + DRY : h + LAKE);
+/** Where a mud flat lies between the lowest tide (0) and the highest (1), or -1 for all other places. */
+export const tidal = (h) => (h < -2.5e5 ? (-FLAT - h) / 1000 : -1);
+export const unpack = (h) => (h < -2.5e5 ? -0.5 : h > -5e4 ? h : isDry(h) ? h + DRY : h + LAKE);
 /** Height for the shader, where zero or less means water. */
 export const forShader = (h) => (isDry(h) ? 6 : unpack(h));
 
@@ -110,6 +114,7 @@ export function makeTerrain(def, data) {
       if (earth && data.tiles?.size) {
         const q = zoomOf(w);
         if (q) { const [lon, lat] = lonLatOf(x, y, z); if (sampleTiles(data.tiles, lon, lat, q, live)) {
+          if (live.flat >= 0) return -FLAT - live.flat * 1000;
           if (live.h <= 0.3) { const q = below(live.h, lon, lat); if (q !== null) return q; }
           if (live.h <= 0.3) return Math.min(-1, live.h, sampleDem(dem, x, y, z, tmp));
           const steep = Math.min(1, live.relief / live.px); return Math.max(0.35, live.h + detail(x * R, y * R, z * R, live.px * 2, w, (0.5 + steep * live.px * 0.09) * smooth(0, 25, live.h), 1.05, steep * 0.6));
@@ -142,7 +147,7 @@ export function makeTerrain(def, data) {
     color = (h, s, x, y, z) => wd.color(h / VS, s, x, y, z, n);
   }
   const wet = !!def.liquid;
-  const lim = (h) => (!wet || h >= 0 ? h : isDry(h) ? h + DRY : h < -5e4 ? -28 : 0), sea = (h) => h <= 0 && !isDry(h);
+  const lim = (h) => (!wet || h >= 0 ? h : h < -2.5e5 ? 0 : isDry(h) ? h + DRY : h < -5e4 ? -28 : 0), sea = (h) => h <= 0 && !isDry(h);
 
   /** Which scenery grows at a point: list of [kind, chance]. */
   const flora = (() => {
@@ -173,21 +178,21 @@ export function makeTerrain(def, data) {
   const propLevel = Math.round(Math.log2(R * Math.PI / 2 / 620));
 
   /** Exact radius and normal of the finest rendered triangle under a unit direction. */
-  const N = GRID * 2 ** maxLevel;
+  const N = GRID * 2 ** maxLevel, tide = { now: 0, low: 0, high: 0 }; // metres above the middle sea level; only the page knows them, the workers build for a flat sea
   const ground = (x, y, z) => {
     const d = [x, y, z]; let f = 0, best = -9;
     for (let i = 0; i < 6; i++) { const q = FACES[i][0], v = q[0] * x + q[1] * y + q[2] * z; if (v > best) { best = v; f = i; } }
     const [, r, t] = FACES[f], u = (r[0] * x + r[1] * y + r[2] * z) / best, v = (t[0] * x + t[1] * y + t[2] * z) / best;
     const cell = (q) => Math.min(N - 1, Math.max(0, Math.floor((Math.atan(q) * 4 / Math.PI + 1) / 2 * N))), edge = (i) => Math.tan((i / N * 2 - 1) * Math.PI / 4);
     const i = cell(u), j = cell(v), fu = (u - edge(i)) / (edge(i + 1) - edge(i)), fv = (v - edge(j)) / (edge(j + 1) - edge(j));
-    const at = (a, b) => { const q = faceDir(f, a / N * 2 - 1, b / N * 2 - 1), h = height(q[0], q[1], q[2]), s = R + lim(h); return [q[0] * s, q[1] * s, q[2] * s, h]; };
+    let under = wet; const at = (a, b) => { const q = faceDir(f, a / N * 2 - 1, b / N * 2 - 1), h = height(q[0], q[1], q[2]); let y = lim(h); if (wet) { if (!sea(h)) under = false; else { const k = tidal(h), top = k < 0 ? -1e9 : tide.low + (tide.high - tide.low) * k; if (top > tide.now) under = false; y += Math.max(tide.now, top); } } const s = R + y; return [q[0] * s, q[1] * s, q[2] * s, h]; };
     const A = at(i, j), B = at(i + 1, j + 1), P = fu >= fv ? at(i + 1, j) : at(i, j + 1);
     const e = [P[0] - A[0], P[1] - A[1], P[2] - A[2]], g = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
     let nx = e[1] * g[2] - e[2] * g[1], ny = e[2] * g[0] - e[0] * g[2], nz = e[0] * g[1] - e[1] * g[0]; const l = 1 / Math.hypot(nx, ny, nz); nx *= l; ny *= l; nz *= l;
     let dn = nx * d[0] + ny * d[1] + nz * d[2]; if (dn < 0) { nx = -nx; ny = -ny; nz = -nz; dn = -dn; }
     // Offset from vertex A keeps full precision at planetary radii.
     const ra = Math.hypot(A[0], A[1], A[2]), off = (nx * (A[0] - d[0] * ra) + ny * (A[1] - d[1] * ra) + nz * (A[2] - d[2] * ra)) / dn;
-    return { r: ra + off, n: [nx, ny, nz], liquid: wet && sea(A[3]) && sea(B[3]) && sea(P[3]) };
+    return { r: ra + off, n: [nx, ny, nz], liquid: under };
   };
-  return { setDem: (d) => { dem = d; }, height, color, lim, ground, flora, maxLevel, propLevel };
+  return { setDem: (d) => { dem = d; }, tide, height, color, lim, ground, flora, maxLevel, propLevel };
 }

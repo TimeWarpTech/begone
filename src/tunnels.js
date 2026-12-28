@@ -10,7 +10,7 @@ const dirAt = (x, y) => tileDir(0, 0, x, y);
 
 export class Tunnels {
   constructor(scene, earth, city, elevation, materials) {
-    Object.assign(this, { scene, earth, city, elevation, materials, asked: new Map(), any: false, list: new Map(), grid: new Map(), busy: 0, holeAt: null, dirty: false, stops: new Map(), tmp: new Vector3() }); this.ask = asker(new Worker(new URL('./tunnelWorker.js', import.meta.url), { type: 'module' }));
+    Object.assign(this, { scene, earth, city, elevation, materials, asked: new Map(), any: false, list: new Map(), grid: new Map(), busy: 0, holeAt: null, dirty: false, stops: new Map(), halts: [], tmp: new Vector3() }); this.ask = asker(new Worker(new URL('./tunnelWorker.js', import.meta.url), { type: 'module' }));
     const built = earth.blocked; earth.blocked = (d) => built(d) || !!this.at(d, 1e9)?.open;
     this.canvas = new OffscreenCanvas(PX, PX).getContext('2d', { willReadFrequently: true }); this.holes = new RawTexture(new Uint8Array(PX * PX * 4), PX, PX, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); this.holes.wrapU = this.holes.wrapV = Texture.CLAMP_ADDRESSMODE; for (const m of materials) { m.setTexture('uHoles', this.holes); m.setVector3('uHoleP', new Vector3(0, 0, 0)); }
   }
@@ -61,15 +61,23 @@ export class Tunnels {
   /** Real stations: every track close to one gets a platform, and the closest is where the stairs lead. */
   _stops(stops, k) {
     const all = [...this.list.values()].filter((T) => T.segs[0]?.road.rail), out = []; for (const s of stops) {
-      const [x, y] = s.p, unit = 40075017 * Math.sqrt(1 - dirAt(x, y)[1] ** 2) / WORLD, near = new Map(); for (const T of all) for (const q of T.segs) { if (q.open || Math.abs(q.a.x - x) * unit > 130 || Math.abs(q.a.y - y) * unit > 130) continue; const { e } = this._near(q, x, y), m = e * unit; if (m < 110 && m < (near.get(q.road)?.m ?? 1e9)) near.set(q.road, { m, q, T }); }
+      const [x, y] = s.p, unit = 40075017 * Math.sqrt(1 - dirAt(x, y)[1] ** 2) / WORLD, near = new Map(); for (const T of all) for (const q of T.segs) { if (q.open || Math.abs(q.a.x - x) * unit > 130 || Math.abs(q.a.y - y) * unit > 130) continue; const { e, t } = this._near(q, x, y), m = e * unit; if (m < 110 && m < (near.get(q.road)?.m ?? 1e9)) near.set(q.road, { m, q, T, t }); }
       if (!near.size) continue; for (const { q, T } of near.values()) if (!T.meshes.length) for (const o of T.segs) if (o.road === q.road && !o.open && Math.hypot(o.a.x - q.a.x, o.a.y - q.a.y) * unit < 70) { o.st = true; o.half = 5.6 / unit; }
-      const to = [...near.values()].filter((v) => v.q.st).sort((a, b) => a.m - b.m)[0]; if (to) out.push({ name: s.name, metro: s.metro, d: new Vector3(...dirAt(x, y)), q: to.q, unit });
+      for (const { m, q, T, t } of near.values()) if (q.st && !(q.haltM < m)) { if (!q.halt) this.halts.push({ s: q, T }); q.halt = s.name; q.haltM = m; q.haltT = t; } // trains stop here
+      const to = [...near.values()].filter((v) => v.q.st).sort((a, b) => a.m - b.m); if (to.length) out.push({ name: s.name, metro: s.metro, d: new Vector3(...dirAt(x, y)), q: to[0].q, tracks: to, unit, x, y });
     } this.stops.set(k, out);
   }
   /** Is there room for a platform on this side of the track, or does another track lie there? */
   _side(s, z) { const x = (s.a.x + s.b.x) / 2, y = (s.a.y + s.b.y) / 2, w = 3.7 / s.unit * z, h = (s.a.h + s.b.h) / 2, u = x - s.dy * w, v = y + s.dx * w; return !(this.grid.get(Math.floor(u / CELL) * 2e6 + Math.floor(v / CELL)) ?? []).some((o) => { if (o.road === s.road) return false; const { t, e } = this._near(o, u, v); return e < 2.3 / s.unit && Math.abs(o.a.h + (o.b.h - o.a.h) * t - h) < 3; }); }
+  /** From the spot of one track closest to where a train stops to that of another. */
+  _gap(o, s, st) { const [p, q] = [o, s].map((k) => { const { t } = this._near(k, st.x, st.y); return [k.a.x + (k.b.x - k.a.x) * t, k.a.y + (k.b.y - k.a.y) * t]; }); return [p[0] - q[0], p[1] - q[1]]; }
   /** The platform of a station: a direction, a radius and the way the track runs. */
-  platform(st) { const q = st.q, z = this._side(q, 1) ? 1 : this._side(q, -1) ? -1 : 0, w = Math.min((q.wa ?? q.half) - 0.8 / st.unit, 3.4 / st.unit) * z, d = new Vector3(...dirAt(q.a.x - q.dy * w, q.a.y + q.dx * w)); return { d, r: q.a.h, along: new Vector3(...q.b.d).subtract(new Vector3(...q.a.d)).normalize() }; }
+  platform(st) {
+    // The first track with a real platform; where none has room, the widest side of the closest one.
+    let q = st.q, z = 0; const near = this.halts.filter((h) => h.s.halt === st.name && Math.hypot(h.s.a.x - st.x, h.s.a.y - st.y) * st.unit < 300 && this.list.has(h.T.key)).sort((a, b) => a.s.haltM - b.s.haltM), seen = new Set(), home = st;
+    for (const { s, T } of near.length ? near : st.tracks.map((t) => ({ s: t.q, T: t.T }))) { if (seen.has(s.road)) continue; seen.add(s.road); st = { ...home, ...(s.haltT == null ? {} : { x: s.a.x + (s.b.x - s.a.x) * s.haltT, y: s.a.y + (s.b.y - s.a.y) * s.haltT }) }; q = s; const l = T.segs.filter((o) => o.road === s.road && o.st && (o === s || this._near(o, st.x, st.y).e * st.unit < 112 && Math.hypot(...this._gap(o, s, st)) * st.unit < 24) && Math.min(o.wa, o.wb) * st.unit > 3).sort((a, b) => Math.abs(a.i - s.i) - Math.abs(b.i - s.i)); for (const o of l) { z = this._side(o, 1) ? 1 : this._side(o, -1) ? -1 : 0; if (z) { q = o; break; } } if (z) break; } if (!z) { z = 1; st = home; q = near[0]?.s ?? st.q; }
+    const w = Math.min((q.wa ?? q.half) - 0.8 / st.unit, 3.4 / st.unit) * z, { t } = this._near(q, st.x, st.y), d = new Vector3(...dirAt(q.a.x + (q.b.x - q.a.x) * t - q.dy * w, q.a.y + (q.b.y - q.a.y) * t + q.dx * w)); return { d, r: q.a.h + (q.b.h - q.a.h) * t, along: new Vector3(...q.b.d).subtract(new Vector3(...q.a.d)).normalize() };
+  }
   *stations() { for (const l of this.stops.values()) yield* l; }
   _widths(T) {
     const { unit } = T, S = [T.segs[0].a]; T.roads = new Set(T.segs.map((s) => s.road));
@@ -149,5 +157,5 @@ export class Tunnels {
     }
   }
   hide() { for (const T of this.list.values()) if (T.shown) for (const m of T.meshes) m.setEnabled(false); for (const T of this.list.values()) T.shown = false; }
-  _drop(T) { T.meshes.forEach((m) => m.dispose()); this.list.delete(T.key); const gone = new Set(T.segs); if (!gone.size) return; for (const [k, l] of this.grid) { const n = l.filter((s) => !gone.has(s)); if (n.length) this.grid.set(k, n); else this.grid.delete(k); } this.dirty = true; }
+  _drop(T) { this.halts = this.halts.filter((h) => h.T !== T); T.meshes.forEach((m) => m.dispose()); this.list.delete(T.key); const gone = new Set(T.segs); if (!gone.size) return; for (const [k, l] of this.grid) { const n = l.filter((s) => !gone.has(s)); if (n.length) this.grid.set(k, n); else this.grid.delete(k); } this.dirty = true; }
 }

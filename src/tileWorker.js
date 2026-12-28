@@ -1,4 +1,4 @@
-import { makeTerrain, faceDir, GRID } from './terrain.js';
+import { makeTerrain, faceDir, forShader, GRID } from './terrain.js';
 import { rng } from './noise.js';
 import { buildCity } from './cityBuild.js';
 
@@ -36,7 +36,7 @@ function build({ def, t }, f, l, i, j) {
     for (let x = 0; x < 3; x++) { pos[o * 3 + x] = P[k * 3 + x]; dp[o * 3 + x] = P[k * 3 + x] + m[x]; }
     rad = Math.max(rad, Math.hypot(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]));
     const cc = t.color(Hs[k], 1 - (nx * q[0] + ny * q[1] + nz * q[2]), q[0], q[1], q[2]);
-    col[o * 4] = cc[0]; col[o * 4 + 1] = cc[1]; col[o * 4 + 2] = cc[2]; col[o * 4 + 3] = Hs[k];
+    col[o * 4] = cc[0]; col[o * 4 + 1] = cc[1]; col[o * 4 + 2] = cc[2]; col[o * 4 + 3] = def.liquid ? forShader(Hs[k]) : Hs[k];
   }
   // Skirts hide the small cracks between tiles of different detail.
   const drop = cell * 1.6 + cell * GRID * 0.012;
@@ -50,7 +50,7 @@ function build({ def, t }, f, l, i, j) {
     const r = rng(f * 9973 + i * 7919 + j * 104729 + def.seed), solids = [], invented = [];
     for (let k = 0; k < 900; k++) {
       const a = r(), b = r(), pick = r(), yaw = r() * 6.283, sz = r(), tall = r();
-      const d = at(a * GRID, b * GRID), h = t.height(d[0], d[1], d[2]); if (def.liquid && h < 1.5) continue;
+      const d = at(a * GRID, b * GRID), h = t.height(d[0], d[1], d[2]); if (def.liquid && forShader(h) < 1.5) continue;
       let acc = 0, kind = null; for (const [n, p] of t.flora(d[0], d[1], d[2], h)) { acc += p; if (pick < acc) { kind = n; break; } }
       if (!kind) continue;
       const g = t.ground(d[0], d[1], d[2]), slope = g.n[0] * d[0] + g.n[1] * d[1] + g.n[2] * d[2];

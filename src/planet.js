@@ -1,5 +1,5 @@
 import { Mesh, Vector3, MeshBuilder, VertexData } from './babylon.js';
-import { makeTerrain, GRID } from './terrain.js';
+import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
 import { Q } from './quality.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
@@ -67,7 +67,7 @@ export class Planet {
   findSpot(near, spread, r, hMin = 15, hMax = 1e9, tries = 260) {
     let best = null, score = 1e9;
     for (let k = 0; k < tries; k++) {
-      const d = near.add(new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).scale(spread * 2)).normalize(), h = this.terrain.height(d.x, d.y, d.z);
+      const d = near.add(new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).scale(spread * 2)).normalize(), h = this.def.liquid ? forShader(this.terrain.height(d.x, d.y, d.z)) : this.terrain.height(d.x, d.y, d.z);
       if ((this.def.liquid && h < hMin) || h > hMax) continue;
       const t = Vector3.Cross(d, new Vector3(0.3, 1, 0.1)).normalize(), b = Vector3.Cross(t, d), e = 22 / this.R;
       let s = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = d.add(t.scale(i * e)).add(b.scale(j * e)).normalize(); s = Math.max(s, Math.abs(this.terrain.height(q.x, q.y, q.z) - h)); }

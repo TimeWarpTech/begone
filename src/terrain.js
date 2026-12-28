@@ -38,6 +38,23 @@ function sampleTiles(store, lon, lat, want, out) {
   return false;
 }
 
+// ---------- land below the sea ----------
+// Dry places that lie lower than the sea: [west, south, east, north], and the Caspian, a sea 28 m below the others.
+const CASPIAN = [44, 36.3, 55.2, 49.5], HOLLAND = [4.0, 51.97, 4.38, 52.2, 4.55, 52.45, 4.61, 52.7, 4.7, 52.96, 4.95, 52.94, 5.05, 52.94, 5.4, 53.08, 5.4, 53.2, 5.75, 53.33, 6.2, 53.42, 6.75, 53.47, 7.0, 53.34, 7.25, 53.24, 7.2, 52.6, 5.5, 51.6, 4.4, 51.3, 3.4, 51.35, 3.43, 51.54, 3.68, 51.7, 3.82, 51.83];
+const LOW = [[51.3, 43.2, 52.4, 43.8], [35.3, 30.5, 35.75, 33.05], [-117.3, 35.6, -116.4, 36.8], [-116.4, 32.3, -115.2, 33.8], [87.5, 42, 91, 43.4], [25, 28.6, 29.6, 30.6], [30.2, 29.2, 31, 29.6], [39.9, 12.8, 40.75, 14.75], [42.33, 11.6, 42.5, 11.72], [136.5, -29.8, 138.3, -27.6], [-68.7, -49.8, -68, -49.2], [-64.05, -42.7, -63.85, -42.5], [5.7, 33.9, 8.2, 34.7], [-12.9, 27.5, -12.5, 27.8], [56.8, 41, 58.2, 42.4], [-71.9, 18.35, -71.3, 18.65], [-0.3, 52.35, 0.4, 52.8], [11.9, 44.6, 12.35, 45.15], [-90.35, 29.85, -89.75, 30.05]];
+const within = (b, x, y) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
+/** 1 where low land is dry, 2 around the Caspian, 0 where everything below zero is sea. */
+export function lowland(x, y) {
+  for (const b of LOW) if (within(b, x, y)) return 1; if (within(CASPIAN, x, y)) return 2; if (x < 3.4 || x > 7.25 || y < 51.3 || y > 53.47) return 0;
+  let c = 0; const p = HOLLAND; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > y) !== (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c ^= 1; return c;
+}
+// A height of zero or less means sea. Dry land below that is stored 100 km lower and the Caspian 200 km lower, so nothing mixes them up. The map has no depths for the Caspian, so it is at least 5 m deep.
+const DRY = 1e5, LAKE = 2e5, isDry = (h) => h < -5e4 && h > -1.5e5, below = (h, x, y) => { const k = lowland(x, y); return !k ? null : k === 2 && h < -27.6 ? Math.min(-5, h + 28) - LAKE : Math.min(0, h) - DRY; };
+/** The real height of dry land, or the depth of the water as a negative number. */
+export const unpack = (h) => (h > -5e4 ? h : isDry(h) ? h + DRY : h + LAKE);
+/** Height for the shader, where zero or less means water. */
+export const forShader = (h) => (isDry(h) ? 6 : unpack(h));
+
 const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** Bicubic elevation lookup; also returns local relief. */
 function sampleDem(dem, x, y, z, out) {
@@ -93,12 +110,14 @@ export function makeTerrain(def, data) {
       if (earth && data.tiles?.size) {
         const q = zoomOf(w);
         if (q) { const [lon, lat] = lonLatOf(x, y, z); if (sampleTiles(data.tiles, lon, lat, q, live)) {
+          if (live.h <= 0.3) { const q = below(live.h, lon, lat); if (q !== null) return q; }
           if (live.h <= 0.3) return Math.min(-1, live.h, sampleDem(dem, x, y, z, tmp));
           const steep = Math.min(1, live.relief / live.px); return Math.max(0.35, live.h + detail(x * R, y * R, z * R, live.px * 2, w, (0.5 + steep * live.px * 0.09) * smooth(0, 25, live.h), 1.05, steep * 0.6));
         } }
       }
       const b = sampleDem(dem, x, y, z, tmp), X = x * R, Y = y * R, Z = z * R, rel = smooth(20, 1700, tmp.relief);
       if (earth) {
+        if (b < 0) { const [lon, lat] = lonLatOf(x, y, z), q = below(b, lon, lat); if (q !== null) return q; }
         if (b < -300) return b;
         const coast = b > 0 ? 0.05 + 0.95 * smooth(0, 260, b) : 0.05;
         return b + 4 * smooth(-20, 6, b) + detail(X, Y, Z, 15000, w, (45 + 900 * rel) * coast, 1.02, rel);
@@ -123,7 +142,7 @@ export function makeTerrain(def, data) {
     color = (h, s, x, y, z) => wd.color(h / VS, s, x, y, z, n);
   }
   const wet = !!def.liquid;
-  const lim = (h) => (wet && h < 0 ? 0 : h);
+  const lim = (h) => (!wet || h >= 0 ? h : isDry(h) ? h + DRY : h < -5e4 ? -28 : 0), sea = (h) => h <= 0 && !isDry(h);
 
   /** Which scenery grows at a point: list of [kind, chance]. */
   const flora = (() => {
@@ -168,7 +187,7 @@ export function makeTerrain(def, data) {
     let dn = nx * d[0] + ny * d[1] + nz * d[2]; if (dn < 0) { nx = -nx; ny = -ny; nz = -nz; dn = -dn; }
     // Offset from vertex A keeps full precision at planetary radii.
     const ra = Math.hypot(A[0], A[1], A[2]), off = (nx * (A[0] - d[0] * ra) + ny * (A[1] - d[1] * ra) + nz * (A[2] - d[2] * ra)) / dn;
-    return { r: ra + off, n: [nx, ny, nz], liquid: wet && A[3] <= 0 && B[3] <= 0 && P[3] <= 0 };
+    return { r: ra + off, n: [nx, ny, nz], liquid: wet && sea(A[3]) && sea(B[3]) && sea(P[3]) };
   };
   return { setDem: (d) => { dem = d; }, height, color, lim, ground, flora, maxLevel, propLevel };
 }

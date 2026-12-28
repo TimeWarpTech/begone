@@ -13,6 +13,7 @@ import {
 import { SOL, NOVA, AU, C, GALAXY_DIR } from './bodies.js';
 import { Planet, TilePool } from './planet.js';
 import { Giant, Star, Hole, DeepSky } from './space.js';
+import { Lights, Sea } from './live.js';
 import { FAR, live, ringTexture, shader, auroraMaterial, setAir, setLite, wantMap } from './shaders.js';
 import { Q, use, guess, Governor } from './quality.js';
 import { asker } from './ask.js';
@@ -27,6 +28,7 @@ import { Craft } from './craft.js';
 import { FlatMap } from './map.js';
 import { City } from './city.js';
 import { Tunnels } from './tunnels.js';
+import { RIDE, Trains } from './trains.js';
 import { lonLatOf } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -95,6 +97,7 @@ systems[1].forEach((b) => b.setActive(false));
 const home = byName('Earth'), elevation = new Elevation(pool, store), photos = new Photos(scene); home.elevation = elevation; const START = lonLat(origin[1], origin[2]);
 home.materials.forEach((m) => photos.layers.forEach((l, i) => m.setTexture('uS' + i, l.t)));
 const photoMats = [...home.materials], city = new City(scene, home, pool, elevation); home.materials.push(...city.materials); const streets = city.streets = new Streets(scene, photoMats), tunnels = new Tunnels(scene, home, city, elevation, photoMats);
+const sea = new Sea(home, photoMats); { const flat = home.ground.bind(home); home.ground = (d) => { const g = flat(d); return g.liquid ? sea.lift(g, d) : g; }; } // boats, swimmers and ships ride the waves
 /** Where something at radius `r` would stand: the ground, or the roof under it. */
 const standOn = (P, d, r, walks) => { const g = P.ground(d); if (P !== home) return g; if (walks) { const t = tunnels.at(d, r); if (t && (t.open || r < g.r - 1)) return { r: t.r, n: t.n, liquid: false, roof: true, tunnel: t }; } const top = city.roof(d, r); if (top > g.r) return { r: top, n: d.clone(), liquid: false, roof: true }; if (!g.liquid && streets.kind(d) === 2) g.liquid = true; return g; };
 /** Buildings push things out of their walls, but not something driving underneath them. */
@@ -399,7 +402,7 @@ function updatePlayer(dt) {
     for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + 0.35; if (dx * dx + dy * dy + dz * dz < min * min + 6) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 3.5) local.addInPlace(t.scale((min - l) / l)); } } }
   const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 6) { const t = flat(sd, up), l = t.length(); if (l < 3.2 && l > 1e-4) local.addInPlace(t.scale((3.2 - l) / l)); }
   if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
-  if (P === home) { const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
+  if (P === home) { const q = trains.push(local, 0.4); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
   up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7, true), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt; if (g.tunnel && r > g.tunnel.top - 1.95) { r = g.tunnel.top - 1.95; player.vr = Math.min(0, player.vr); }
   if (r <= floor || (player.grounded && r - floor < 0.8)) { if (player.vr < -9) sound.thud(); r = floor; player.vr = 0; player.grounded = true; player.chute = false; } else player.grounded = false;
   player.swim = g.liquid && r - floor < 0.3; player.pos = P.pos.add(up.scale(r)); player.up = up;
@@ -420,7 +423,8 @@ function gather(P) {
 
 function interact() {
   if (ship.dead) return;
-  if (mode === 'foot' && car?.on) { leaveCar(); return; }
+  if (ride) { leaveTrain(); return; } if (mode === 'foot' && car?.on) { leaveCar(); return; }
+  const door = mode === 'foot' && player.planet === home && trains.door(player.pos.subtract(home.pos)); if (door) { boardTrain(door); return; }
   if (mode === 'foot' && car && nearCar()) { boardCar(); return; }
   const stop = mode === 'foot' && Vector3.Distance(player.pos, ship.pos) >= 10 && nearStop(); if (stop) { useStop(stop); return; }
   if (mode === 'foot') { if (Vector3.Distance(player.pos, ship.pos) > 10) return; mode = 'ship'; astro.root.setEnabled(false); camQ = ship.q.clone(); startBlend(); sound.click(); return; }
@@ -432,6 +436,28 @@ function interact() {
     mode = 'foot'; astro.root.setEnabled(true); cockpit = false; startBlend(); sound.click();
   } else if (P.landable && ship.alt < P.R * 4) { ship.nav = ship.face = null; endDrive(); ship.safety = true; if (!ship.auto) ship.spot = null; ship.auto = true; say(`Landing on ${the(P)}`, '', 2000); }
   else say(P.landable ? 'Get closer to land' : `There is no ground to land on here`, '', 2500);
+}
+
+// ---------- metro trains ----------
+// While you ride, your place is counted inside the carriage: `x` to the right, `z` forward, `yaw` is where you look.
+let ride = null; const trains = new Trains(scene, home, tunnels, {
+  doors: (t, open) => { if (t.cars.some((c) => c.near < 60)) { if (open) sound.tone(660, 0, 0.35, 0.12, 'sine', 520); else [880, 700, 880].forEach((f, i) => sound.tone(f, i * 0.16, 0.14, 0.1, 'square')); } if (ride?.t === t) { if (open) say(t.stop.h.name, 'E to get off', 5000); else { const n = trains.coming(t); if (n) say(`Next: ${n}`, '', 3000); } } },
+  turned: (t) => { if (ride?.t !== t) return; Object.assign(ride, { i: t.cars.length - 1 - ride.i, x: -ride.x, z: -ride.z, yaw: ride.yaw + Math.PI, face: ride.face === undefined ? undefined : ride.face + Math.PI }); say('End of the line', 'The train goes back', 3500); },
+});
+function boardTrain({ t, i, z }) { const c = t.cars[i], f = tangent(player.heading, c.u); ride = { t, i, x: 0, z, yaw: Math.atan2(dot(f, c.r), dot(f, c.f)), at: player.pos.subtract(home.pos) }; player.v.setAll(0); player.vr = 0; player.grounded = true; astro.jets.forEach((j) => j.setEnabled(false)); startBlend(); sound.click(); const n = trains.coming(t); say(n ? `Next: ${n}` : t.stop.h.name, 'Walk around, or wait for a station and press E', 4500); }
+function leaveTrain() {
+  const { t, i, z } = ride; if (!t.stop || t.stop.shut) { say('Wait for the next station', '', 1800); return; }
+  // The closest door with a floor outside it: first on the platform side, then on the other one, then from the next carriages.
+  let d = null, g = null, c = null; const door = Math.abs(z - 4) < Math.abs(z + 4) ? 4 : -4; for (const k of [i, i + 1, i - 1, i + 2, i - 2, i + 3, i - 3]) for (const x of [t.stop.side * 2.5, t.stop.side * 1.9, -t.stop.side * 2.5]) for (const q of [door, -door]) { if (g || !t.cars[k]) continue; const p = trains.world(t.cars[k], x, 0.2, q), l = p.length(), u = p.normalizeToNew(), at = tunnels.at(u, l + 0.8); if (at && Math.abs(at.r - l) < 1.5) { d = u; g = at; c = t.cars[k]; } }
+  if (!g) { say('No platform here', 'Stay on until the next station', 2500); return; } t.left = true; ride = null; const f = tangent(c.f, d); Object.assign(player, { up: d, pos: home.pos.add(d.scale(g.r)), v: Vector3.Zero(), vr: 0, heading: f, face: f, grounded: true }); startBlend(); sound.click();
+}
+/** Moves you along with the train. Anything that takes you somewhere else, like fast travel, ends the ride. */
+function updateRide(dt) {
+  if (Vector3.Distance(player.pos.subtract(home.pos), ride.at) > 30 || !trains.list.includes(ride.t)) { ride = null; return false; }
+  ride.yaw += mx * 0.0024 + (key('ArrowRight') - key('ArrowLeft')) * dt * 2; player.pitch = clamp(player.pitch + my * 0.0022 + (key('ArrowDown') - key('ArrowUp')) * dt * 1.4, -1.2, 1.35);
+  const fw = key('KeyW') - key('KeyS'), sd = key('KeyD') - key('KeyA'), l = Math.hypot(fw, sd) || 1, s = Math.sin(ride.yaw), k = Math.cos(ride.yaw), dx = (s * fw + k * sd) / l * 2.6 * dt, dz = (k * fw - s * sd) / l * 2.6 * dt; ride.x = clamp(ride.x + dx, -RIDE.x, RIDE.x); ride.z = clamp(ride.z + dz, -RIDE.z, RIDE.z);
+  const c = ride.t.cars[ride.i]; ride.at = trains.world(c, ride.x, RIDE.floor, ride.z); player.pos = home.pos.add(ride.at); player.up = c.u; player.heading = tangent(c.f.scale(k).add(c.r.scale(s)), c.u); if (fw || sd) ride.face = Math.atan2(dx, dz); const a = ride.face ?? ride.yaw; player.face = c.f.scale(Math.cos(a)).add(c.r.scale(Math.sin(a)));
+  player.step += fw || sd ? dt * 4 : 0; const w = fw || sd ? Math.sin(player.step) * 0.3 : 0; astro.legs[0].rotation.x = w; astro.legs[1].rotation.x = -w; astro.arms[0].rotation.x = -w; astro.arms[1].rotation.x = w; astro.root.rotationQuaternion = look(player.face, player.up); return true;
 }
 
 // ---------- vehicles ----------
@@ -450,7 +476,7 @@ function crash(why = 'Try again: press G for another one') { const name = car.T.
 function bump(P, local, r, w) {
   const up = local.normalizeToNew(), start = local.clone(), half = Math.min(w, 2.2); for (const n of P === home ? [...P.propTiles, ...city.groves] : P.propTiles) for (const s of city.failed && n.invented ? [n.solids, n.invented] : [n.solids]) { const lx = local.x - n.C.x, ly = local.y - n.C.y, lz = local.z - n.C.z; for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + half * 0.8; if (dx * dx + dy * dy + dz * dz < min * min + 9) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 4) local.addInPlace(t.scale((min - l) / l)); } } }
   if (ship.body === P) { const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 9) { const t = flat(sd, up), l = t.length(), min = 3 + half; if (l < min && l > 1e-4) local.addInPlace(t.scale((min - l) / l)); } }
-  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
+  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const q = trains.push(local, half); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
   const d = local.subtract(start); return d.lengthSquared() > 1e-8 ? d.normalize() : null;
 }
 function updateCar(dt) {
@@ -505,7 +531,7 @@ function updateCamera(dt) {
   } else if (b === home && mode === 'foot') {
     // The same on foot and in a car. Below ground only the walls and the roof of the tunnel count.
     const v = player.pos.subtract(home.pos), l0 = v.length(), t = tunnels.at(v.scale(1 / l0), l0 + 0.5); below = t ? t.g - l0 > 0.7 : l0 < home.ground(v.scale(1 / l0)).r - 1.5; // also in a small gap between two tracks
-    const eye = player.pos.add(player.up.scale(1.65)), full = Vector3.Distance(eye, pos), free = (m) => { const p = Vector3.Lerp(eye, pos, m / full).subtract(home.pos), l = p.length(), u = p.scale(1 / l); if (!below) return !city.inside(u, l); const q = tunnels.at(u, l, 0.35); return !!q && l > q.r + 0.3 && l < q.top - 0.3 || l > home.ground(u).r + 0.7; };
+    const eye = player.pos.add(player.up.scale(1.65)), full = Vector3.Distance(eye, pos), free = (m) => { const p = Vector3.Lerp(eye, pos, m / full).subtract(home.pos); if (ride) return RIDE.inside(trains.local(ride.t.cars[ride.i], p)); const l = p.length(), u = p.scale(1 / l); if (!below) return !city.inside(u, l); const q = tunnels.at(u, l, 0.35); return !!q && l > q.r + 0.3 && l < q.top - 0.3 && !trains.push(p, 0) || l > home.ground(u).r + 0.7; };
     let room = full; if (l0 < home.R + 10000) for (let m = 0.3; m < full + 0.3; m += 0.3) if (!free(Math.min(m, full))) { room = Math.max(0, m - 0.6); break; }
     camRoom = room < camRoom ? room : camRoom + (room - camRoom) * ease(5, dt); const least = car?.on ? 3.4 : 1.6; // closer than this you would look into your own head, so see through your own eyes instead
     if (camRoom < (nearNow ? least + 0.4 : least) && full > least + 0.5) { near = car?.on ? 'car' : 'foot'; pos = eye; } else pos = Vector3.Lerp(eye, pos, Math.min(1, camRoom / full));
@@ -552,16 +578,16 @@ const volcanoes = new Volcanoes(scene, home, await fetch('/data/volcanoes.json')
   load: (d) => within(elevation.region(d), 9000), rumble: (k) => { sound.tone(48, 0, 2.6, 0.5 * k, 'sawtooth', 22); shakeAmt = Math.max(shakeAmt, 0.3 * k * k); },
   near: (v) => say(v.name, `${v.active ? 'Active volcano' : 'Volcano'}, ${Math.round(v.h).toLocaleString('en')} m high. ${v.last === null ? 'Nobody knows when it last erupted' : `Last known eruption: ${v.last < 0 ? `${-v.last} BC` : v.last}`}`, 6000),
 });
-const aurora = MeshBuilder.CreateSphere('aurora', { diameter: 2, segments: 32 }, scene), MAG = lonLat(-72.7, 80.7); aurora.scaling.setAll((home.R + 400e3) * 1.02); aurora.material = auroraMaterial(scene, home.def); aurora.material.backFaceCulling = true; aurora.material.cullBackFaces = false; aurora.material.setVector3('uMag', MAG); aurora.alphaIndex = 3; aurora.alwaysSelectAsActiveMesh = true; aurora.isPickable = false; aurora.setEnabled(false);
+const aurora = MeshBuilder.CreateSphere('aurora', { diameter: 2, segments: 32 }, scene), MAG = lonLat(-72.7, 80.7); aurora.scaling.setAll((home.R + 400e3) * 1.02); aurora.material = auroraMaterial(scene, home.def); aurora.material.backFaceCulling = true; aurora.material.cullBackFaces = false; aurora.material.setVector3('uMag', MAG); aurora.alphaIndex = 3; aurora.alwaysSelectAsActiveMesh = true; aurora.isPickable = false; aurora.setEnabled(false); const lights = new Lights(scene, aurora.material);
 const signs = new Signs(scene, home, streets, city), shops = new ShopSigns(scene, home, city);
 // Stations: a sign in the street, and E to go down to the platform and up again.
 const stopSpot = (s) => { if (s.dir) return s.dir; const p = city._at(s.d); if (!p || !city.tiles.has(p.x * (2 ** 14) + p.y)) return null; const u = s.d, e = new Vector3(-u.z, 0, u.x).normalize(), n = Vector3.Cross(e, u); for (let k = 0; k < 500; k++) { const a = k * 2.4, w = Math.sqrt(k) * 5 / home.R, d = u.add(e.scale(Math.cos(a) * w)).add(n.scale(Math.sin(a) * w)).normalize(); if (!home.blocked(d) && streets.kind(d) !== 2 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => !city.inside(d.add(e.scale(a * 4 / home.R)).add(n.scale(b * 4 / home.R)).normalize()))) return s.dir = d; } return s.dir = u; };
 const stopSigns = new Signs(scene, home, { signs: (d, far) => [...tunnels.stations()].filter((s) => Vector3.DistanceSquared(s.d, d) < ((far + 60) / home.R) ** 2 && stopSpot(s)).map((s) => (s.sign ??= { dir: s.dir, name: (s.metro ? 'Metro · ' : 'Station · ') + s.name, along: tunnels.platform(s).along })) }, { inside: () => false }, '#b3261e', 1.35);
-const nearStop = () => { if (mode !== 'foot' || car?.on || player.planet !== home || !playing) return null; const v = player.pos.subtract(home.pos), l = v.length(), d = v.scale(1 / l), t = tunnels.at(d, l + 0.5), below = !!t && !t.open && t.g - l > 3; let best = null; for (const s of tunnels.stations()) { if (Vector3.DistanceSquared(s.d, d) > (190 / home.R) ** 2) continue; const e = below ? Vector3.Distance(v, (s.at ??= tunnels.platform(s)).d.scale(s.at.r)) : stopSpot(s) ? Vector3.Distance(d, s.dir) * home.R : 1e9; if (e < (below ? 45 : 11) && (!best || e < best.e)) best = { s, e, below }; } return best; };
+const nearStop = () => { if (mode !== 'foot' || car?.on || ride || player.planet !== home || !playing) return null; const v = player.pos.subtract(home.pos), l = v.length(), d = v.scale(1 / l), t = tunnels.at(d, l + 0.5), below = !!t && !t.open && t.g - l > 3; let best = null; for (const s of tunnels.stations()) { if (Vector3.DistanceSquared(s.d, d) > (190 / home.R) ** 2) continue; const e = below ? Vector3.Distance(v, (s.at ??= tunnels.platform(s)).d.scale(s.at.r)) : stopSpot(s) ? Vector3.Distance(d, s.dir) * home.R : 1e9; if (e < (below ? 45 : 11) && (!best || e < best.e)) best = { s, e, below }; } return best; };
 function useStop({ s, below }) { const at = below ? { d: s.dir ?? stopSpot(s) ?? s.d, along: s.at.along } : (s.at ??= tunnels.platform(s)), r = below ? home.ground(at.d).r : at.r, f = tangent(at.along, at.d); Object.assign(player, { up: at.d.clone(), pos: home.pos.add(at.d.scale(r + 0.1)).add(f.scale(below ? 1.8 : 0)), v: Vector3.Zero(), vr: 0, heading: f, face: f, grounded: true, chute: false }); say(s.name, below ? 'Back in the street' : 'Walk along the tracks, or press E to go up', 3000); }
 function updateEarth(dt, focus, body) {
-  const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp, m = Math.asin(Math.abs(dot(u, MAG))) * 57.3;
-  const show = on && l < home.R * 14 && (h > 340e3 || m > 50 && dot(u, home.sun) < 0.12); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
+  const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp;
+  const show = on && l < home.R * 14 && lights.on && (h > 340e3 || dot(u, home.sun) < 0.12 && lights.near(u)); if (on) lights.update(dt); sea.update(playing ? dt : 0, camAbs, focus, on && body === home); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
   volcanoes.update(dt, camAbs, focus, on && playing); signs.update(u, focus, frame, on && h < 1200 && body === home); stopSigns.update(u, focus, frame, on && h < 1200 && body === home); shops.update(u, Vector3.Distance(camAbs, home.pos), focus, frame, on && h < 1200 && body === home);
   if (playing && mode === 'foot' && body === home && volcanoes.hot(player.pos.subtract(home.pos)) && (player.grounded || car?.on && car.alt < 2)) { if (car?.on) crash('Lava is about 1,100 °C. Nothing drives through that'); else { player.vr = 8; player.grounded = false; sound.thud(); say('Lava!', 'About 1,100 °C. Your boots say no', 2500); } }
 }
@@ -632,7 +658,7 @@ function updateHud() {
   $('life').textContent = `${life.seen.size}/${SPECIES.length - 1}`;
   $('place').textContent = far ? (sysId ? 'Second galaxy' : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : '');
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
-  $('env').textContent = far ? 'Vacuum' : `${fmtP(a.P)} · ${degC(T ?? 250)} · ${pullOf(here, pos.subtract(here.pos).normalize(), here.R + hh).toFixed(2)} m/s² gravity`;
+  $('env').textContent = far ? 'Vacuum' : `${fmtP(a.P)} · ${degC(T ?? 250)} · ${pullOf(here, pos.subtract(here.pos).normalize(), here.R + hh).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) $('env').textContent += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && home.ground(d).liquid) $('env').textContent += ` · ${sea.text}`; }
   $('crystals').textContent = `${crystals.filter((c) => c.taken).length}/${crystals.length}`;
   const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const top = car.T.boost * 3.6, step = [5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * 3.6; dial(Math.round(v), 'km/h', v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); $('alt').textContent = car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : ''); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
@@ -643,7 +669,7 @@ function updateHud() {
     if (here.def.type === 'hole' && ship.h < here.R * 40) info += ` · Time runs ${(1 / Math.sqrt(Math.max(1e-4, 1 - here.R / Math.max(here.R * 1.0001, here.R + ship.h)))).toFixed(2)}× slower`; $('hullText').textContent = info;
   }
   const warn = ship.warn && inShip ? { star: 'Hull overheating. Turn away from the star', burn: 'Hull overheating. Slow down', crush: 'Pressure too high. Climb now', venus: 'Heat is soaking into the hull' }[ship.warn] : '';
-  $('prompt').textContent = ship.dead || warp ? '' : warn || (inShip ? (ship.landed ? (target === mark ? `F to fly to ${mark.name}, E to get out` : 'Click or press E to get out, W to take off') : ship.nav ? `Flying to ${the(ship.nav)}. S to cancel` : ship.auto ? 'Landing. W to cancel' : here.landable && ship.alt < here.R * 4 ? (target === mark ? `F to fly to ${mark.name}, E to land` : 'E to land') : `F to fly to ${the(target)}, R for warp`) : car?.on ? (Math.abs(car.speed) < 3 || car.alt > 4 ? (car.alt > 4 ? 'E to jump out' : 'E to get out') : '') : car && nearCar() ? `E to get on the ${car.T.name.toLowerCase()}` : Vector3.Distance(player.pos, ship.pos) < 10 ? 'Click or press E to board' : (stopNow = frame % 6 ? stopNow : nearStop()) ? (stopNow.below ? `E to go up to the street` : `E to go down to ${stopNow.s.name}`) : '');
+  $('prompt').textContent = ship.dead || warp ? '' : warn || (inShip ? (ship.landed ? (target === mark ? `F to fly to ${mark.name}, E to get out` : 'Click or press E to get out, W to take off') : ship.nav ? `Flying to ${the(ship.nav)}. S to cancel` : ship.auto ? 'Landing. W to cancel' : here.landable && ship.alt < here.R * 4 ? (target === mark ? `F to fly to ${mark.name}, E to land` : 'E to land') : `F to fly to ${the(target)}, R for warp`) : ride ? (ride.t.stop && !ride.t.stop.shut ? `E to get off at ${ride.t.stop.h.name}` : trains.coming(ride.t) ? `Next stop: ${trains.coming(ride.t)}` : '') : car?.on ? (Math.abs(car.speed) < 3 || car.alt > 4 ? (car.alt > 4 ? 'E to jump out' : 'E to get out') : '') : player.planet === home && (doorNow = frame % 6 ? doorNow : trains.door(player.pos.subtract(home.pos))) ? `E to get on the train${trains.coming(doorNow.t) ? ` to ${trains.coming(doorNow.t)}` : ''}` : car && nearCar() ? `E to get on the ${car.T.name.toLowerCase()}` : Vector3.Distance(player.pos, ship.pos) < 10 ? 'Click or press E to board' : (stopNow = frame % 6 ? stopNow : nearStop()) ? (stopNow.below ? `E to go up to the street` : `E to go down to ${stopNow.s.name}`) : '');
   $('prompt').classList.toggle('bad', !!warn);
   const set = inShip ? (ship.landed ? 'W Take off,E Get out,F Fly to place,M Map,H Keys' : 'W S Speed,A D Turn,B Brake,Shift Boost,R Warp,E Land,Z Engines off,M Map,T Time,H Keys') : car?.on ? { ground: `W S Go,A D Steer,Shift Faster,Space ${car.T.hop ? 'Hop' : 'Brake'}`, plane: 'W S Power,A D Turn,Space Nose up,C Nose down', hover: 'Space Up,C Down,W S Move,A D Turn' }[car.T.kind] + ',E Get out,G Vehicles,H Keys' : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
   if (set !== helpFor) { helpFor = set; if (helpUntil < 1e12 && helpUntil - performance.now() < 1e8) helpUntil = performance.now() + 14000; $('help').replaceChildren(...set.split(',').map((q) => { const w = q.split(' '), n = q.startsWith('W S') || q.startsWith('A D') ? 2 : 1, d = document.createElement('div'); for (const c of w.slice(0, n)) { const e = document.createElement('kbd'); e.textContent = c; d.append(e); } d.append(w.slice(n).join(' ')); return d; })); }
@@ -670,8 +696,13 @@ const meteors = new Meteors(scene, {
   },
 });
 
+/** Trains run only while you are below ground. */
+function moveTrains(dt) {
+  if (mode !== 'foot' || player.planet !== home) { ride = null; trains.clear(); return; } const v = player.pos.subtract(home.pos), l = v.length(), things = [v]; if (car && car.P === home) things.push(car.pos.subtract(home.pos)); trains.update(dt, v, l < home.R + 9000 && home.ground(v.scale(1 / l)).r - l > 3, things, ride);
+}
+
 // ---------- frame ----------
-let time = 0, frame = 0, shade = 0, stopNow = null; const eh0 = (p) => Vector3.Distance(p, home.pos) - home.R;
+let time = 0, frame = 0, shade = 0, stopNow = null, doorNow = null; const eh0 = (p) => Vector3.Distance(p, home.pos) - home.R;
 function step(dt) {
   time += dt; frame++; moveSky(dt);
   if (playing) {
@@ -692,7 +723,7 @@ function step(dt) {
       if (pressed.has('KeyF')) { endDrive(); ship.auto = false; ship.nav = ship.nav ? null : target; ship.safety = true; sound.click(); }
       if (pressed.has('KeyX')) { ship.safety = !ship.safety; say(ship.safety ? 'Safety on' : 'Safety off', ship.safety ? 'The ship slows for air and ground' : 'You can now burn up and crash', 3000); }
     }
-    if (!warp) updateShip(dt, mode === 'ship'); if (mode === 'foot') { if (car?.on) updateCar(dt); else { updatePlayer(dt); car?.idle(dt); } }
+    if (!warp) updateShip(dt, mode === 'ship'); moveTrains(dt); if (mode === 'foot') { if (ride && updateRide(dt)); else if (car?.on) updateCar(dt); else { updatePlayer(dt); car?.idle(dt); } }
   } else { if (!started) player.heading = rot(tangent(player.heading, player.up), Quaternion.RotationAxis(player.up, dt * 0.06)); astro.root.rotationQuaternion = look(player.face, player.up); astro.jets.forEach((j) => j.setEnabled(false)); }
   mx = my = 0; pressed.clear(); updateCamera(dt);
 
@@ -701,7 +732,7 @@ function step(dt) {
   camera.position = camAbs.subtract(focus);
   shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
   if (car) { car.m.root.position = car.pos.subtract(focus); car.m.root.rotationQuaternion = car.q; car.m.root.setEnabled(car.P === body || Vector3.Distance(car.pos, focus) < 5000); if (car.on && mode === 'foot') { const s = car.seat(astro, time); astro.root.setEnabled(!!s); if (s) { astro.root.position = car.m.root.position.add(rot(s, car.q)); astro.root.rotationQuaternion = car.type === 'skate' ? car.q.multiply(Quaternion.RotationAxis(UP, 1.2)) : car.q; } } }
-  chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
+  trains.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
@@ -749,7 +780,7 @@ function step(dt) {
   const on = playing || !started || !!dive, walker = mode === 'foot';
   life.update(on ? dt : 0, { on, playing, body, focus, up, alt: walker ? 0 : ship.alt, frame, inShip: !walker, landed: ship.landed, nova: !!sysId, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
   floaters(focus, body, thick);
-  if (!playing) sound.update(0, 0, 0); else sound.update(car?.on && mode === 'foot' ? (car.T.engine ? 0.1 + 0.45 * (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) : 0) : thrust / 4.2, clamp(thick + (hot > 0 ? 0.6 : 0), 0, 1), mode === 'ship' ? Math.min(900, ship.vel.length()) : 0);
+  if (!playing) sound.update(0, 0, 0); else sound.update(car?.on && mode === 'foot' ? (car.T.engine ? 0.1 + 0.45 * (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) : 0) : ride ? 0.05 + ride.t.v * 0.012 : thrust / 4.2, clamp(thick + (hot > 0 ? 0.6 : 0), 0, 1), mode === 'ship' ? Math.min(900, ship.vel.length()) : 0);
   if (playing) { updateHud(); if (frame % 15 === 0) updateNav(); }
 }
 
@@ -828,7 +859,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Both poles'], ['Traffic', 0, 'Not yet'], ['Live weather', 0, 'Not yet'], ['Trains', 0, 'Not yet']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 0, 'Not yet'], ['Traffic', 0, 'Not yet'], ['Live weather', 0, 'Not yet'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 0, 'Not yet']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -839,9 +870,13 @@ function drawExtras() {
 for (const c of crystals) if (opts.taken.includes(crystalId(c))) c.taken = true;
 dress();
 $('rides').replaceChildren(...Object.entries(TYPES).map(([id, T], i) => { const b = document.createElement('button'), s = document.createElement('small'); b.className = 'ridecard'; b.style.setProperty('--c', ['#d92f8a', '#ff8a1e', '#2980b9', '#8e3bc4'][i % 4]); s.textContent = `${Math.round(T.boost * 3.6)} km/h`; b.append(T.name, s); b.onclick = () => getIn(id); return b; })); $('callship').onclick = callShip;
-// Places worth seeing. The northern lights go wherever it is darkest right now.
-const SIGHTS = [['Northern lights', null], ['Kīlauea volcano', -155.283, 19.408], ['Etna volcano', 15.012, 37.738], ['Stromboli volcano', 15.222, 38.797], ['Golden Gate Bridge', -122.4752, 37.8085], ['Tower Bridge', -0.0742, 51.5072], ['Brooklyn Bridge', -73.9935, 40.7025], ['Pyramids', 31.133, 29.976]], POLAR = [['Tromsø', 18.95, 69.65], ['Fairbanks', -147.7, 64.85], ['Yellowknife', -114.37, 62.46], ['Murmansk', 33.08, 68.96], ['Davis, Antarctica', 77.97, -68.58]];
-$('sights').replaceChildren(...SIGHTS.map((s) => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => travel(s[1] === null ? [...POLAR].sort((p, q) => dot(lonLat(p[1], p[2]), home.sun) - dot(lonLat(q[1], q[2]), home.sun))[0] : s); return b; }));
+// Places worth seeing. The northern lights button goes where they really are right now, if there are any.
+const SIGHTS = [['Northern lights', null], ['Kīlauea volcano', -155.283, 19.408], ['Etna volcano', 15.012, 37.738], ['Stromboli volcano', 15.222, 38.797], ['Golden Gate Bridge', -122.4752, 37.8085], ['Tower Bridge', -0.0742, 51.5072], ['Brooklyn Bridge', -73.9935, 40.7025], ['Pyramids', 31.133, 29.976]], POLAR = [['Tromsø', 18.95, 69.65], ['Fairbanks', -147.7, 64.85], ['Yellowknife', -114.37, 62.46], ['Murmansk', 33.08, 68.96], ['Davis, Antarctica', 77.97, -68.58], ['Reykjavík', -21.94, 64.15], ['Kiruna', 20.23, 67.86], ['Nuuk', -51.72, 64.18], ['Utqiaġvik', -156.79, 71.29], ['Churchill', -94.17, 58.77], ['Longyearbyen', 15.63, 78.22], ['Tiksi', 128.87, 71.64], ['Dikson', 80.52, 73.51], ['Iqaluit', -68.52, 63.75], ['McMurdo, Antarctica', 166.67, -77.85]];
+function lightsNow() {
+  if (!lights.on) return null; const dark = (d) => dot(d, home.sun) < -0.14, best = POLAR.map((p) => ({ p, d: lonLat(p[1], p[2]) })).filter((q) => dark(q.d)).map((q) => ({ p: q.p, c: lights.chance(q.d) })).sort((a, b) => b.c - a.c)[0]; if (best?.c > 4) return best.p;
+  let top = 2, at = null; for (let y = -85; y <= 85; y++) for (let x = -180; x < 180; x += 2) { const c = lights.a[(y + 90) * 360 + (x + 360) % 360]; if (c > top && dark(lonLat(x, y))) { top = c; at = [y > 0 ? 'Northern lights' : 'Southern lights', x, y]; } } return at;
+}
+$('sights').replaceChildren(...SIGHTS.map((s) => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => { const to = s[1] === null ? lightsNow() : s; if (to) travel(to); else { b.textContent = lights.on ? 'None on Earth right now' : 'No live data, try again soon'; setTimeout(() => { b.textContent = s[0]; }, 2500); } }; return b; }));
 $('lucky').onclick = () => { const c = places.cities[Math.floor(Math.random() * places.cities.length)]; travel([c[0], c[1], c[2]]); };
 let pausedAt = 0;
 // ---------- the map (M) ----------
@@ -961,4 +996,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, signs, shops, tunnels, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, trains, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

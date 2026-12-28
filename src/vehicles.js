@@ -116,7 +116,7 @@ export class Vehicle {
     this.alt = r - g.r; const near = this.grounded && !fly ? 0.2 : 0;
     if (r <= g.r + near) {
       if (fly && g.liquid && T.climb !== 4.5) event = 'water'; if (!this.grounded && this.vr < -5) event ??= 'land';
-      this.vr = fly ? 0 : clamp((g.r - r0) / Math.max(dt, 0.004), -25, 14); if (!this.grounded) this.vr = 0; r = g.r; this.grounded = true; this.alt = 0; const n = T.water || g.liquid ? d : g.n; this.n = this.n ? Vector3.Lerp(this.n, n, ease(10, dt)).normalize() : n.clone();
+      this.vr = fly ? 0 : clamp((g.r - r0) / Math.max(dt, 0.004), -25, 14); if (!this.grounded) this.vr = 0; r = g.r; this.grounded = true; this.alt = 0; const n = T.water ? g.n : g.liquid ? d : g.n; this.n = this.n ? Vector3.Lerp(this.n, n, ease(10, dt)).normalize() : n.clone();
     } else this.grounded = false;
     this.pos = P.pos.add(d.scale(r)); this.up = d; return event;
   }

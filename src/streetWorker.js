@@ -1,6 +1,7 @@
 // Paints roads, rivers, parks, railways and runways from OpenStreetMap into square pictures for the ground.
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
+import { lowland } from './terrain.js';
 const Reader = PBF.PbfReader ?? PBF.default, SOURCE = 'https://tiles.openfreemap.org/planet', Z = 14, EXT = 4096, MASK = 256; let PX = 1024;
 let source = null; const tiles = new Map(), canvas = new OffscreenCanvas(PX, PX), g = canvas.getContext('2d', { willReadFrequently: true });
 const url = () => (source ??= fetch(SOURCE, { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));
@@ -32,7 +33,8 @@ function paint({ layers, town }, x, y, zoom) {
   for (const f of seen('landcover')) if (f.area && GREEN[f.p.class]) fill(f, GREEN[f.p.class], 0.5);
   for (const f of seen('park')) if (f.area && town) fill(f, GREEN.grass, 0.35);
   for (const f of seen('landuse')) if (f.area && USE[f.p.class]) fill(f, USE[f.p.class], 0.6);
-  for (const f of seen('water')) if (f.area && f.p.class !== 'ocean' && f.p.brunnel !== 'tunnel') fill(f, '#1f4a5c');
+  const low = lowland((x + 0.5) / 2 ** zoom * 360 - 180, lat * 180 / Math.PI) === 1; // where land lies below the sea, the height alone does not show what is water
+  for (const f of seen('water')) if (f.area && (low || f.p.class !== 'ocean') && f.p.brunnel !== 'tunnel') fill(f, '#1f4a5c');
   for (const f of seen('waterway')) if (!f.area && f.p.brunnel !== 'tunnel') line(f, '#1f4a5c', m(RIVER[f.p.class] ?? 2));
   const air = seen('aeroway'); for (const f of air) if (f.area && f.p.class !== 'aerodrome') fill(f, f.p.class === 'runway' ? '#45464a' : '#77777a');
   for (const f of air) if (!f.area) { const run = f.p.class === 'runway'; line(f, run ? '#45464a' : '#5d5e62', m(run ? 45 : 18), null, 'butt'); line(f, run ? '#eeeeea' : '#d9b53a', m(run ? 0.9 : 0.35), run ? [m(30), m(20)] : null, 'butt'); }

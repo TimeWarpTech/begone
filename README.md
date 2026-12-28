@@ -35,13 +35,16 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Names of shops, cafes, schools and hotels hang on the nearest wall of the right building, on the mapped floor.
 - Road tunnels can be walked and driven from one mouth to the other, however long they are. Their real course comes from the map; depth, slope and lamps are worked out by the game (`src/tunnels.js`).
 - Train and metro tunnels have tracks, sleepers and lamps. Mountain tunnels run from one end to the other; metro networks are built one map square at a time. At a real station, a red sign marks the spot where E takes you down to the platform and up again.
+- Metro trains run on the real tracks and stop at the real stations. E gets you on and off while the doors are open. Lines, colours and times are not the real ones (`src/trains.js`).
 - Streets and passages that go through a building have a real opening in its walls, with side walls and a ceiling (`src/gates.js`).
 - Single trees, street lamps, traffic lights, benches, bins, post boxes, hydrants, bollards, fountains and bus stops stand where they are mapped. They arrive a few seconds after you land.
 - The free ground heights also measured roofs and treetops in most countries. `src/ground.js` takes those bumps off flat land.
 - Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridge heights are guessed.
 - Street names on signs and on the map. Forests and parks are where the map says, but each single tree is invented.
 - 1,206 volcanoes from the Smithsonian list, with their height and last eruption. The ones that erupted since 2020 smoke and have lava. The lava's path follows the real slope, but it is not a live eruption.
-- Northern and southern lights, in a ring around the magnetic poles, on the night side only. Their strength is not live data.
+- Northern and southern lights are live: they show only where NOAA's forecast has them right now, on the night side, and as strong as it says. No data means no lights. The shape of each curtain is invented.
+- Sea waves have the live height, length, direction and speed for where you are, with the water temperature. Boats and swimmers ride the same waves you see (`src/live.js`). Waves get lower near the shore; tides, currents and sea ice are not there yet.
+- Land below the sea, like the Netherlands, the Dead Sea shore and Death Valley, is dry. These places are listed in `src/terrain.js`, so a small one could be missing.
 - The Earth screen in the menu shows how much is there. Its numbers come from `node tools/coverage.mjs`, which checks the biggest city of each country.
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
 
@@ -62,6 +65,8 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth
+- Aurora: OVATION forecast, NOAA Space Weather Prediction Center
+- Waves and water temperature: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Its free service is for non-commercial use, up to 10,000 calls a day; a game that makes money needs their paid plan.
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - Street details and roof shapes: the same data, asked from [overpass.private.coffee](https://overpass.private.coffee) and [VK Maps](https://maps.vk.com/osm/tools/overpass/), two shared servers open to any project. Each piece of the map is asked once and kept in the browser for 90 days. If the game gets many players, run your own Overpass server and put it in `src/detail.js`.

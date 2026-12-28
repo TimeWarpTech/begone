@@ -2,7 +2,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import earcut from 'earcut';
-import { EXT, Z, tileDir } from './tile.js';
+import { EXT, Z, cutLine, tileDir } from './tile.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 const Reader = PBF.PbfReader ?? PBF.default;
 
@@ -84,16 +84,6 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra }) {
 
 // ---------- bridges ----------
 const LANE = { motorway: 13, trunk: 12, primary: 12, secondary: 11, tertiary: 9.5, minor: 7.5, busway: 7.5, raceway: 11, service: 4.6, track: 3.6, path: 3, rail: 5, transit: 5 }, SOLID = rgb('#8f8d88'), ROAD = rgb('#4b4c50'), WALK = rgb('#a39d92'), LINE = rgb('#e8e6dc');
-/** Splits a line at the tile border. Every part remembers which of its ends were cut there. */
-function cutLine(line) {
-  const parts = []; let now = null; const end = () => { if (now && now.p.length > 1) parts.push(now); now = null; };
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1], b = line[i], dx = b.x - a.x, dy = b.y - a.y; let t0 = 0, t1 = 1, out = false;
-    for (const [p, q] of [[-dx, a.x], [dx, EXT - a.x], [-dy, a.y], [dy, EXT - a.y]]) { if (p === 0) { if (q < 0) out = true; } else { const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); } }
-    if (out || t0 >= t1) { end(); continue; } const P = (t) => ({ x: a.x + dx * t, y: a.y + dy * t }); if (!now || t0 > 0) { end(); now = { p: [P(t0)], cut0: t0 > 0, cut1: false }; } now.p.push(P(t1)); if (t1 < 1) { now.cut1 = true; end(); }
-  }
-  end(); return parts;
-}
 /** Raised decks. Loose ends sit on the ground, everything between is spread evenly and lifted a little. */
 function bridges(layers, t, tx, ty, unit, bucket, put, tri) {
   const L = layers.transportation, parts = [], nodes = new Map(), out = []; if (!L) return new Float64Array(0); const ground = (x, y) => t.ground(...tileDir(tx, ty, x, y));

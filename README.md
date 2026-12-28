@@ -33,6 +33,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.
 - Names of shops, cafes, schools and hotels hang on the nearest wall of the right building, on the mapped floor.
+- Road tunnels can be walked and driven from one mouth to the other, however long they are. Their real course comes from the map; depth, slope and lamps are worked out by the game (`src/tunnels.js`). Train and metro tunnels are not there yet.
 - Single trees, street lamps, traffic lights, benches, bins, post boxes, hydrants, bollards, fountains and bus stops stand where they are mapped. They arrive a few seconds after you land.
 - The free ground heights also measured roofs and treetops in most countries. `src/ground.js` takes those bumps off flat land.
 - Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridge heights are guessed.

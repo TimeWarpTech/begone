@@ -112,6 +112,7 @@ export class Vehicle {
     let d = local.normalizeToNew(), g = env.stand(d, r0 + (this.grounded ? 0.7 : 0.4)), r = r0 + this.vr * dt;
     // Wheels stay out of deep water, and boats stay in it.
     if (!fly && !T.water === !!g.liquid && r - g.r < 0.6) { const was = env.stand(up, r0 + 0.6); if (!was.liquid === !T.water) { d = up; g = was; this.speed *= -0.25; event = T.water ? 'shore' : 'water'; } }
+    if (g.tunnel && r > g.tunnel.top - 1.9) { r = g.tunnel.top - 1.9; this.vr = Math.min(0, this.vr); }
     this.alt = r - g.r; const near = this.grounded && !fly ? 0.2 : 0;
     if (r <= g.r + near) {
       if (fly && g.liquid && T.climb !== 4.5) event = 'water'; if (!this.grounded && this.vr < -5) event ??= 'land';

@@ -111,7 +111,7 @@ void photo(sampler2D s, vec4 I, vec2 m, float foot, inout vec4 acc){
 }
 #endif
 #ifdef EARTH
-uniform sampler2D uT0, uT1; uniform vec4 uJ0, uJ1, uK;
+uniform sampler2D uT0, uT1, uHoles; uniform vec4 uJ0, uJ1, uK; uniform vec3 uHoleP;
 // Roads and rivers. The position is counted from the camera, because a whole-Earth position is too coarse for a road.
 vec4 street(sampler2D s, vec4 J, vec2 k, vec2 dm, float foot, out float cover){
   cover = 0.; if (J.w < .5) return vec4(0.); vec2 p = J.xy + dm * J.z; float e = max(abs(p.x), abs(p.y)); if (e > 1.45) return vec4(0.);
@@ -158,6 +158,7 @@ void main(){
   if (tm < 9000. && uJ1.w > .5) {
     vec3 cu = normalize(uCam - uCenter); float cl = max(.08, length(cu.xz)), tn = cu.y / cl, R = length(uCam - uCenter); vec3 E = vec3(-cu.z, 0., cu.x) / cl, N = vec3(-cu.y * cu.x / cl, cl, -cu.y * cu.z / cl);
     float el = dot(rel, E) / R, nl = dot(rel, N) / R, dl = nl - el * el * tn * .5, ft = tm * .0013 / (R * cl * 6.28318531), c0, c1; vec2 dm = vec2(el * (1. + nl * tn), -(dl + dl * dl * tn * .5)) / cl / 6.28318531;
+    if (uHoleP.z > 0. && tm < 900. && texture2D(uHoles, uHoleP.xy + dm * uHoleP.z).r > .5) discard; // a ramp down into a tunnel
     vec4 a = street(uT0, uJ0, uK.xy, dm, ft, c0), b = street(uT1, uJ1, uK.zw, dm, ft, c1); a += b * (1. - c0);
     road = a.a; if (road > .01) { roadC = lin(a.rgb / road); river = road * smoothstep(.12, .2, (a.b - a.r) / road); }
   }
@@ -248,13 +249,14 @@ void main(){
     vec2 a = smoothstep(lo - fw, lo + fw, f) * (1. - smoothstep(hi - fw, hi + fw, f)); float near = smoothstep(.8, .3, max(fw.x, fw.y)), full = (hi.x - lo.x) * (hi.y - lo.y);
     win = mix(full, a.x * a.y, near) * step(0., vU.y); float on = step(mix(.58, .5, glass), h13(vec3(id, floor(seed * 91.)))); lit = win * mix(.42, on * (.55 + .45 * h13(vec3(id.yx, 3.))), near);
     alb *= mix(.72, 1., smoothstep(0., 3., vU.y)) * (.94 + .12 * vn(vec3(vU * .7, seed * 40.)));
-  } else alb *= .8 + .3 * vn(vW * .0 + vec3(vC.a * 60.));
+  } else if (vU.x > -1.5) alb *= .8 + .3 * vn(vW * .0 + vec3(vC.a * 60.));
   vec3 T = sunT(h, mu) * smoothstep(-.02, .02, mu + .01), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045); float sh = tm < 130. ? shadow(n) : 1.;
   // Streets are lit by the sky and by light bouncing between the walls.
   vec3 bounce = T * max(0., mu) * .16, sky = amb * (1.05 + .25 * dot(n, up)) + bounce; vec3 col = alb * (T * max(0., dot(n, uSun)) * 1.6 * sh + sky);
   float fr = .06 + .94 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 r = reflect(rd, n); float gl = pow(max(0., dot(r, uSun)), 220.);
   vec3 pane = vec3(.03,.04,.05) * sky * 4. + (amb * (1.1 + .9 * max(0., dot(r, up))) + uRay * 5. * smoothstep(-.1, .3, mu)) * vec3(.95, .8, .58) * min(1., fr * .9 + .2 + glass * .14) + T * gl * 5. * sh;
   col = mix(col, pane, win); float night = smoothstep(.05, -.1, mu); col += vec3(1., .72, .38) * lit * night * .55;
+  if (vU.x < -1.5) col = mix(col, alb * vec3(1., .83, .56) * vC.a * .5, -vU.x - 2.); // inside a tunnel only its lamps give light
   if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
   vec3 Tv; if (uHas > .5) 
 #ifdef LITE
@@ -545,8 +547,8 @@ export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVec
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); return m; }
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK'], ['uT0', 'uT1', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
-  if (def.name === 'Earth') { m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
+  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP'], ['uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
+  if (def.name === 'Earth') { m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
   airConst(m, scene, def); const r = Color3.FromHexString(def.rock);
   m.setVector4('uLook', { x: def.map ? 1 : 0, y: def.sat, z: def.gain, w: 0 }); m.setVector3('uRock', new Vector3(r.r, r.g, r.b)); m.setVector3('uLiquidCol', v3(def.liquidColor ?? [0, 0.1, 0.2]));

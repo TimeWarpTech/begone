@@ -18,7 +18,7 @@ export class Rails {
     for (const e of edges) {
       const p = e.p, run = [0]; let len = 0; for (let i = 2; i < p.length; i += 2) run.push(len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const n = Math.max(1, Math.round(len * unit / STEP)), s = [V[e.a]], road = { rail: true, metro: e.metro, tram: e.tram, slow: e.slow, bridge: e.bridge }; let j = 1;
       for (let i = 1; i < n; i++) { const at = len * i / n; while (run[j] < at) j++; const f = (at - run[j - 1]) / (run[j] - run[j - 1] || 1); s.push(add(p[j * 2 - 2] + (p[j * 2] - p[j * 2 - 2]) * f, p[j * 2 - 1] + (p[j * 2 + 1] - p[j * 2 - 1]) * f)); } s.push(V[e.b]);
-      for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (!l) continue; if (e.bridge) { a.bridge = b.bridge = true; a.way ??= [(b.x - a.x) / l, (b.y - a.y) / l]; b.way ??= a.way; } const q = { a, b, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l, road, i, unit, out: true, T: T.key }; T.segs.push(q); const m = Math.ceil(l / CELL); let last = -1; for (let z = 0; z <= m; z++) { const c = cell(a.x + (b.x - a.x) * z / m, a.y + (b.y - a.y) * z / m); if (c === last) continue; last = c; const g = this.grid.get(c); if (g) g.push(q); else this.grid.set(c, [q]); } }
+      for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (!l) continue; b.dir = [(b.x - a.x) / l, (b.y - a.y) / l]; a.dir ??= b.dir; if (e.bridge) { a.bridge = b.bridge = true; a.way ??= [(b.x - a.x) / l, (b.y - a.y) / l]; b.way ??= a.way; } const q = { a, b, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l, road, i, unit, out: true, T: T.key }; T.segs.push(q); const m = Math.ceil(l / CELL); let last = -1; for (let z = 0; z <= m; z++) { const c = cell(a.x + (b.x - a.x) * z / m, a.y + (b.y - a.y) * z / m); if (c === last) continue; last = c; const g = this.grid.get(c); if (g) g.push(q); else this.grid.set(c, [q]); } }
     }
     for (const p of V) p.node = true;
     const out = []; for (const s of stops) {
@@ -34,7 +34,9 @@ export class Rails {
       if (h > g - 1) return h + 0.02; if (!this._near(d)) return g + 6; }
     // The last point of a track may lie right in the mouth of a tunnel.
     if (p.node) { let best = null, m = 7; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.tunnels.grid.get(cell(p.x + i * 7, p.y + j * 7)) ?? []) if (s.road.rail && !s.road.open) for (const o of [s.a, s.b]) { const e = Math.hypot(o.x - p.x, o.y - p.y); if (e < m && g - o.h < 14) { m = e; best = o; } } if (best) return best.h; }
-    const t = this.tunnels.at(d, g + 1); return t?.open && t.seg.road.rail ? t.r : g;
+    const t = this.tunnels.at(d, g + 1); if (t?.open && t.seg.road.rail) return t.r;
+    // Where a hill is steep, the deep end of a ramp has a roof. The track goes on under it.
+    for (const s of p.x == null ? [] : this.tunnels.grid.get(cell(p.x, p.y)) ?? []) { if (!s.road.rail || !s.road.open || s.open || p.dir && Math.abs(p.dir[0] * s.dx + p.dir[1] * s.dy) < 0.8) continue; const { t, e } = this.tunnels._near(s, p.x, p.y); if (e * s.unit < 0.8) return s.a.h + (s.b.h - s.a.h) * t; } return g;
   }
   _near(d) { const p = this.city._at(d); return !!p && this.city.tiles.get(p.x * N + p.y)?.level === 2; }
   /** Brings the height of a point up to date. The ground gets more exact as you come closer, so it is asked again now and then. */

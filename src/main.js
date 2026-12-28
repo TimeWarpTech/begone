@@ -26,6 +26,7 @@ import { clock, planetPos, moonOffset, fromStars, solarHour } from './clock.js';
 import { Elevation, Photos, Places } from './earth.js';
 import { Life, SPECIES } from './life.js';
 import { Craft } from './craft.js';
+import { Movers } from './movers.js';
 import { FlatMap } from './map.js';
 import { MiniMap } from './minimap.js';
 import { degC, fmt, fmtV, shipDial, speedUnit, tall, units, words } from './units.js';
@@ -565,7 +566,7 @@ function updateCamera(dt) {
 }
 
 // ---------- time and orbits ----------
-const craft = new Craft(scene, home); let started = false, skyWait = 0;
+const movers = new Movers(scene, home), craft = new Craft(scene, home); let started = false, skyWait = 0;
 craft.site('Apollo 11', 'lander', byName('Moon'), lonLat(23.473, 0.674), 'The first people on the Moon landed here on 20 July 1969.');
 craft.site('Perseverance', 'rover', byName('Mars'), lonLat(77.451, 18.445), 'This rover has been looking for signs of ancient life since 2021.');
 function moveSky(dt) {
@@ -699,6 +700,7 @@ function updateHud() {
     }
     L.el.style.display = ''; L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body ? 0 : b.R)))}`; if (L.el.textContent !== text) L.el.textContent = text; L.el.classList.toggle('goal', b === goal);
   }
+  movers.label((p) => { const d = p.subtract(camAbs), z = dot(d, Fw); if (z <= 0) return null; const o = home.pos.subtract(camAbs), n = d.length(), t = dot(o, d) / n; if (t > 0 && t < n && o.lengthSquared() - t * t < home.R * home.R) return null; const x = w / 2 + dot(d, R) / z * f, y = h / 2 - dot(d, U) / z * f; return x < 30 || x > w - 230 || y < 60 || y > h - 120 ? null : [x, y]; }, !sysId && !ship.dead && !(warp > 0) && !ride);
   const pos = inShip ? ship.pos : player.pos, hh = Vector3.Distance(pos, here.pos) - here.R, a = here.air(hh), far = hh > here.R * 1.2;
   drawnMark = mark.on ? mark.name : null;
   updatePlaces(here, pos, hh, { w, h, f, Fw, U, R });
@@ -826,7 +828,7 @@ function step(dt) {
   if (body.def.type === 'sun' && hk < 0) sky.update(camera.position, 0, ctx.spin);
   if (body.def.type === 'sun') sunLight.intensity *= hk < 0 ? 0.5 : 1;
   meteors.update(dt, { active: playing && !ship.dead && !warp && !ship.drive, body, focus, up, h: hk * 1000, vel: mode === 'ship' ? ship.vel : player.v, speed: ship.vel.length(), forward: ship.vel.length() > 5 ? ship.vel.normalizeToNew() : rot(FWD, ship.q), inShip: mode === 'ship', air: !!a, cam: camAbs, q: ctx.q });
-  craft.update(focus, !sysId, look); drawMark(focus);
+  craft.update(focus, !sysId, look); drawMark(focus); { const e = camAbs.subtract(home.pos), l = e.length(); movers.update(dt, e.scaleInPlace(1 / l), l - home.R, focus, camera.position, started && !sysId && !ship.dead && !warp && l < home.R * 1.2, look, home.sun); }
   const on = playing || !started || !!dive, walker = mode === 'foot';
   life.update(on ? dt : 0, { on, playing, body, focus, up, alt: walker ? 0 : ship.alt, frame, inShip: !walker, landed: ship.landed, nova: !!sysId, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
   floaters(focus, body, thick);
@@ -909,7 +911,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ['Parked cars', 1, 'Where parking is mapped'], ['Sea ice', 1, 'Measured daily, both poles'], ['Ocean currents', 1, 'Live, they carry boats'], ['Station buildings', 1, 'Halls, roofs and platforms'], ['Freight trains', 1, 'On the real tracks']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ['Parked cars', 1, 'Where parking is mapped'], ['Sea ice', 1, 'Measured daily, both poles'], ['Ocean currents', 1, 'Live, they carry boats'], ['Station buildings', 1, 'Halls, roofs and platforms'], ['Freight trains', 1, 'On the real tracks'], ['Planes', 1, 'Live, where receivers hear them'], ['Ships', 0.01, 'Live, only in the Baltic so far']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -964,7 +966,7 @@ function drawMini(here, pos, hh) {
   const at = (p) => { const q = p.subtract(home.pos).normalize(); return lonLatOf(q.x, q.y, q.z); }, inShip = mode === 'ship';
   if (here === home && hh < home.R * 1.2) {
     const me = whereAmI(); if (!me) return; const v = inShip ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0, marks = []; if (!inShip) marks.push([...at(ship.pos), '#4f9be0', 7, Vector3.Distance(ship.pos, pos) < 2e5, 'S']); if (car && !car.on && car.P === home) marks.push([...at(car.pos), '#8fd6a0', 7, carGap() < 2e4, 'V']); if (mark.on) marks.push([mark.lon, mark.lat, '#ffc21a', 6, true]);
-    mini.earth(me, Math.max(car?.on ? 260 : 170, inShip ? 320 + Math.max(0, hh - Math.max(0, home.ground(me.up).r - home.R)) * 1.6 : 0, v * 9), opts.map === 'photo' ? 'photo' : 'street', marks); return;
+    const reach = Math.max(car?.on ? 260 : 170, inShip ? 320 + Math.max(0, hh - Math.max(0, home.ground(me.up).r - home.R)) * 1.6 : 0, v * 9); marks.unshift(...movers.marks(reach)); mini.earth(me, reach, opts.map === 'photo' ? 'photo' : 'street', marks); return;
   }
   const f = inShip ? rot(FWD, ship.q) : player.heading, l = Math.hypot(f.x, f.z) || 1, c = f.x / l, s = f.z / l; mini.space(bodies.map((b) => { const x = b.pos.x - pos.x, z = b.pos.z - pos.z, d = Vector3.Distance(b.pos, pos); return { name: b.name, x: x * s - z * c, y: -(x * c + z * s), d, near: b === here, col: SPOT[b.name] ?? '#c9b8e8' }; }), target?.name);
 }
@@ -1059,4 +1061,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { ice: seaIce, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

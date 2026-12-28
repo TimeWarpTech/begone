@@ -52,7 +52,7 @@ button:disabled{opacity:.45;cursor:default}#status{min-height:24px;margin-top:12
 #live{position:static;flex:1;min-height:220px;width:100%;border-radius:8px;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='white' stroke-width='6'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3Cg stroke='%23d92f8a' stroke-width='3'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2' fill='%23d92f8a'/%3E%3C/svg%3E") 16 16,pointer;touch-action:none}#live.drag{cursor:grabbing}
 #start{user-select:none;-webkit-user-select:none}#find{user-select:text;-webkit-user-select:text}
 #tip{position:fixed;z-index:5;pointer-events:none;padding:2px 10px;font-weight:800;font-size:15px;color:var(--cream);background:#1a0a2eee;border:2px solid var(--ink);box-shadow:3px 3px 0 #0009;white-space:nowrap}#tip[hidden]{display:none}
-.lab.mark{color:#ffb454;opacity:1;font-weight:600}
+.lab.live{font-size:12px;opacity:.85}.lab.live::before{border-radius:50%}.lab.mark{color:#ffb454;opacity:1;font-weight:600}
 
 /* ---------- menu: stickers, paper and hard shadows ---------- */
 :root{--ink:#0a0a0a;--cream:#f0e8d8;--night:#1a0a2e;--purple:#8e3bc4;--pink:#d92f8a;--orange:#ff8a1e;--yellow:#ffc21a;--blue:#2980b9;--red:#c0392b;--display:Bangers,Impact,"Arial Black",sans-serif}

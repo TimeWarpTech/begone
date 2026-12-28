@@ -114,6 +114,10 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri) {
       quad(B, [[at(p, 1), p.h], [at(p, -1), p.h], [at(q, -1), q.h], [at(q, 1), q.h]], up, col(road)); const thick = 1.1; if (p.h - p.g > 1 || q.h - q.g > 1) quad(B, [[at(p, 1), p.h - thick], [at(p, -1), p.h - thick], [at(q, -1), q.h - thick], [at(q, 1), q.h - thick]], up.map((v) => -v), col(SOLID));
       for (const s of [1, -1]) { quad(B, [[at(p, s), p.h - thick], [at(p, s), p.h + 0.9], [at(q, s), q.h + 0.9], [at(q, s), q.h - thick]], side(s), col(SOLID)); quad(B, [[at(p, s, half - 0.25 / unit), p.h], [at(p, s, half - 0.25 / unit), p.h + 0.9], [at(q, s, half - 0.25 / unit), q.h + 0.9], [at(q, s, half - 0.25 / unit), q.h]], side(-s), col(SOLID)); }
       if (e.w >= 9 && road === ROAD) { const f = { x: p.x + (q.x - p.x) * 0.4, y: p.y + (q.y - p.y) * 0.4, dx: p.dx, dy: p.dy, h: p.h + (q.h - p.h) * 0.4 }, w = 0.11 / unit; quad(B, [[at(p, 1, w), p.h + 0.05], [at(p, -1, w), p.h + 0.05], [at(f, -1, w), f.h + 0.05], [at(f, 1, w), f.h + 0.05]], up, col(LINE)); }
+      if (e.c === 'rail' || e.c === 'transit') { // tracks: the shader draws the sleepers
+        const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) * unit / 0.65)), c = 1.25 / unit, v = [[at(p, 1, c), p.h, 0], [at(p, -1, c), p.h, 0], [at(q, -1, c), q.h, n], [at(q, 1, c), q.h, n]].map(([d, r, k]) => put(B, d, r + 0.04, up, [0.3, 0.28, 0.26, 0.2], -2, k)); tri(B, v[0], v[1], v[2]); tri(B, v[0], v[2], v[3]);
+        for (const z of [-0.75, 0.75]) quad(B, [[at(p, 1, (z + 0.05) / unit), p.h + 0.16], [at(p, 1, (z - 0.05) / unit), p.h + 0.16], [at(q, 1, (z - 0.05) / unit), q.h + 0.16], [at(q, 1, (z + 0.05) / unit), q.h + 0.16]], up, col([0.66, 0.64, 0.61]));
+      }
       if (i % 5 === 0 && p.h - p.g > 3.5 && e.w > 4) { const w = 0.8 / unit, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => tileDir(tx, ty, p.x + a * w, p.y + b * w)); for (let j = 0; j < 4; j++) { const a = c[j], b = c[(j + 1) % 4]; quad(B, [[a, p.g - 2], [b, p.g - 2], [b, p.h - 1], [a, p.h - 1]], [E.map((v) => v * -1), N2, E, N2.map((v) => -v)][(j + 1) % 4], col(SOLID)); } }
       out.push(p.x, p.y, q.x, q.y, p.h, q.h, half);
     }

@@ -11,8 +11,8 @@ function roads(url, x, y) {
   p = (async () => {
     const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return Object.assign([], { stops: [] }); if (!r.ok) throw new Error(r.status);
     const layers = new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers, L = layers.transportation, out = []; out.stops = [];
-    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
-    for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', p: [x * EXT + q.x, y * EXT + q.y] }); }
+    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
+    for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', light: P.subclass === 'light_rail', p: [x * EXT + q.x, y * EXT + q.y] }); }
     return out;
   })(); p.catch(() => cache.delete(k)); cache.set(k, p); if (cache.size > 120) cache.delete(cache.keys().next().value); return p;
 }
@@ -85,4 +85,9 @@ function pack(list, y, name, back, mine) {
   }
   return out;
 }
-onmessage = async ({ data: q }) => { try { postMessage({ id: q.id, ...await (q.rail ? rails : tunnels)(q) }); } catch (e) { postMessage({ id: q.id, error: String(e.message) }); } };
+/** The tracks of one square that are not in a tunnel. Trams are left out: they share the street with cars. */
+async function surface({ url, x, y }) {
+  const all = await roads(url, x, y), G = graph(all.filter((l) => l.rail && l.kind !== 'tunnel' && l.sub !== 'tram')), V = [...G.nodes.values()], at = new Map(V.map((n, i) => [n, i]));
+  return { nodes: V.map((n) => n.p), edges: G.edges.map((e) => ({ a: at.get(e.a), b: at.get(e.b), p: e.p.flat(), metro: e.metro, bridge: e.kind === 'bridge', slow: /narrow|funicular|preserved/.test(e.src.sub ?? '') })), stops: all.stops.map((s) => ({ ...s, metro: s.metro || s.light })) };
+}
+onmessage = async ({ data: q }) => { try { postMessage({ id: q.id, ...await (q.surface ? surface : q.rail ? rails : tunnels)(q) }); } catch (e) { postMessage({ id: q.id, error: String(e.message) }); } };

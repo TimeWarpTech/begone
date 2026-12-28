@@ -25,11 +25,18 @@ export class Lights {
 const GIBS = 'https://gibs.earthdata.nasa.gov/', ICE = `${GIBS}wms/epsg4326/best/wms.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=2048&HEIGHT=1024&FORMAT=image/png&TRANSPARENT=true&LAYERS=GHRSST_L4_MUR25_Sea_Ice_Concentration`, fr = (x) => x - Math.floor(x);
 /** Sea ice as it was measured yesterday: how much of the sea is covered, everywhere. The same broken plates are drawn by the shader and stand under your feet. */
 export class Ice {
-  constructor(scene, materials) { Object.assign(this, { scene, materials, wait: 0 }); this.ask = asker(new Worker(new URL('./iceWorker.js', import.meta.url), { type: 'module' })); }
+  constructor(scene, materials) { Object.assign(this, { scene, materials, wait: 0, off: { x: 0, z: 0 }, move: new Vector3() }); this.ask = asker(new Worker(new URL('./iceWorker.js', import.meta.url), { type: 'module' })); }
   update(dt, on) { if (!on || this.busy || (this.wait -= dt) > 0) return; this.busy = true; this.ask({ pic: ICE, key: `${GIBS}colormaps/v1.3/GHRSST_Sea_Ice_Concentration.xml` }).then((d) => this.take(d)).catch((e) => { this.wait = 300; if (import.meta.env.DEV) console.warn('Sea ice:', e.message); }).finally(() => { this.busy = false; }); }
   take({ v, W, H }) {
     this.wait = 6 * 3600; Object.assign(this, { v, W, H }); const old = this.t, t = this.t = new RawTexture(v, W, H, Constants.TEXTUREFORMAT_R, this.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = Constants.TEXTURE_WRAP_ADDRESSMODE; t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 4;
     for (const m of this.materials) { m.setTexture('uIce', t); m.setFloat('uIceOn', 1); } old?.dispose();
+  }
+  /** Loose ice goes with the current and with 2 % of the wind. Where it is packed tight it hardly moves. */
+  drift(dt, flow, air, c) { const m = this.move.copyFrom(flow); if (air) m.addInPlace(air.scale(0.02)); m.scaleInPlace(c < 0.02 ? 0 : 1 - 0.8 * Math.min(1, Math.max(0, (c - 0.8) / 0.2))); this.off.x = (this.off.x + m.x * dt) % 4096; this.off.z = (this.off.z + m.z * dt) % 4096; for (const q of this.materials) q.setVector2('uFloe', { x: this.off.x, y: this.off.z }); }
+  /** The ice as a white picture for the flat maps, in their projection. Null until the numbers are here. */
+  picture() {
+    if (!this.v || this.drawn === this.v) return this.pic ?? null; this.drawn = this.v; const S = 2048, c = this.pic = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), a = g.createImageData(S, S), { v, W, H } = this;
+    for (let y = 0; y < S; y++) { const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / S))) / RAD; if (Math.abs(lat) < 36) continue; const J = Math.max(0, Math.min(H - 1.001, (lat + 90) / 180 * H - 0.5)), j = Math.floor(J) * W, b = J - Math.floor(J); for (let x = 0; x < S; x++) { const X = (x + 0.5) / S * W - 0.5 + W, i0 = Math.floor(X) % W, i1 = (i0 + 1) % W, f = X - Math.floor(X), q = (v[j + i0] * (1 - f) + v[j + i1] * f) * (1 - b) + (v[j + W + i0] * (1 - f) + v[j + W + i1] * f) * b; if (q > 1) { const i = (y * S + x) * 4; a.data[i] = a.data[i + 1] = a.data[i + 2] = 255; a.data[i + 3] = q * 0.9; } } } g.putImageData(a, 0, 0); return c;
   }
   /** The part of the sea that is covered, 0 to 1. `d` points from the middle of the Earth. */
   cover(d) {
@@ -38,7 +45,7 @@ export class Ice {
   }
   /** Is there a plate of ice here? The same sums as `plates` in the shader. */
   solid(d, r) {
-    const c = this.cover(d); if (c < 0.02) return false; const px = d.x * r / FLOE, py = d.z * r / FLOE, ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy, N = 4096 / FLOE; let best = 9, id = 0;
+    const c = this.cover(d); if (c < 0.02) return false; const px = (d.x * r - this.off.x) / FLOE, py = (d.z * r - this.off.z) / FLOE, ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy, N = 4096 / FLOE; let best = 9, id = 0;
     for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const cx = (((ix + x) % N) + N) % N, cy = (((iy + y) % N) + N) % N, [h1, h2, h3] = hash(cx, cy), dx = x + 0.1 + 0.8 * h1 - fx, dy = y + 0.1 + 0.8 * h2 - fy, l = Math.hypot(dx, dy); if (l < best) { best = l; id = h3; } }
     return id < c * 1.04; // the cracks between two plates are narrow enough to step or drive over
   }
@@ -82,6 +89,7 @@ export class Sea {
     // The current: which way the water itself moves. It carries whatever swims.
     { const f = near && this.here?.flow, want = this._want ??= new Vector3(); if (f) { const n = new Vector3(0, 1, 0).subtractInPlace(d.scale(d.y)).normalize(), a = f.to * RAD; want.set(-d.z, 0, d.x).normalize().scaleInPlace(Math.sin(a) * f.v).addInPlace(n.scaleInPlace(Math.cos(a) * f.v)); } else want.setAll(0);
       this.flow.addInPlace(want.subtract(this.flow).scaleInPlace(1 - Math.exp(-dt / 2))); this.run.addInPlace(this.flow.scale(dt)); for (const a of ['x', 'y', 'z']) this.run[a] %= 1024; for (const m of this.materials) m.setVector3('uFlow', this.run); }
+    if (near && this.ice) this.ice.drift(dt, this.flow, this.air, this.icy);
     // New numbers come in gently: the old waves calm down and the new ones grow.
     if (this.next && this.next !== this.now) { this.k = this.now?.data ? this.k - dt / 2.5 : 0; if (this.k <= 0) { this.k = 0; this._take(this.next, d); } } else this.k = Math.min(1, this.k + dt / 2.5);
     this.calm = Math.max(0.03, 1 - this.icy * 1.3); // ice swallows the waves

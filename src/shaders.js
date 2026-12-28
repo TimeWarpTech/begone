@@ -142,7 +142,7 @@ void photo(sampler2D s, vec4 I, vec2 m, float foot, inout vec4 acc){
 #endif
 #ifdef EARTH
 uniform vec4 uW0, uW1, uW2, uW3, uWA; uniform float uFoam; uniform vec4 uTide; varying float vSea, vTop, vFlat;
-uniform sampler2D uIce; uniform float uIceOn; uniform vec3 uFlow;
+uniform sampler2D uIce; uniform float uIceOn; uniform vec3 uFlow; uniform vec2 uFloe;
 vec3 hash23(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 // Plates of ice, 32 m apart. x: is it ice, y: distance to the edge of the plate, z: a number of its own.
 vec3 plates(vec2 p, float c, float px){
@@ -240,7 +240,7 @@ void main(){
       n = normalize(up + bw); spec = 1.;
 #ifdef EARTH
       if (ice > .015) {
-        float near = smoothstep(9000., 2500., tm), px = max(.012, tm * .0016 / 32.), cov = ice; vec3 pl = vec3(ice, .2, .5); { float far = smoothstep(260000., 60000., tm), lim = .505 + (.5 - ice) * .46; if (far > 0.) pl.x = mix(ice, smoothstep(lim - .07, lim + .07, vn(up * 1900.) * .4 + vn(up * 7300.) * .35 + tri(vD / 1024., w).w * .25), far * (1. - step(.985, ice))); cov = pl.x; } if (near > 0.) { pl = plates(vD.xz / 32., ice, px); cov = mix(cov, pl.x, near); }
+        float near = smoothstep(9000., 2500., tm), px = max(.012, tm * .0016 / 32.), cov = ice; vec3 pl = vec3(ice, .2, .5); { float far = smoothstep(260000., 60000., tm), lim = .505 + (.5 - ice) * .46; if (far > 0.) pl.x = mix(ice, smoothstep(lim - .07, lim + .07, vn(up * 1900.) * .4 + vn(up * 7300.) * .35 + tri(vD / 1024., w).w * .25), far * (1. - step(.985, ice))); cov = pl.x; } if (near > 0.) { pl = plates((vD.xz - uFloe) / 32., ice, px); cov = mix(cov, pl.x, near); }
         float rough = s2 > 0. ? tri(vD / 64., w).w : .5; vec3 snow = vec3(.80,.85,.90) * mix(1., .80 + .3 * rough, s2) * mix(1., .90 + .16 * pl.z, near); snow = mix(snow, vec3(.42,.62,.70), near * smoothstep(.05, .0, pl.y) * .7); // blue, thinner edges
         alb = mix(mix(alb, vec3(.02,.09,.12), ice * .4), snow, cov); n = normalize(mix(n, up + (tri(vD / 64., w).xyz * .35 * s2 + tri(vD / 4., w).xyz * .25 * s1), cov)); spec = 1. - cov;
       }
@@ -719,8 +719,8 @@ export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVec
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap', 'uOval', 'uNoise'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); m.setTexture('uNoise', noiseTexture(scene)); return m; }
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', [...AIR, ...PUFF, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow'], ['uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
-  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setFloat('uIceOn', 0); m.setVector3('uFlow', Vector3.Zero()); m.setTexture('uIce', tex(scene)); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
+  const m = shader(scene, 'terrain', [...AIR, ...PUFF, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow', 'uFloe'], ['uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
+  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setFloat('uIceOn', 0); m.setVector3('uFlow', Vector3.Zero()); m.setVector2('uFloe', { x: 0, y: 0 }); m.setTexture('uIce', tex(scene)); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') puffs(m, scene);
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
   airConst(m, scene, def); const r = Color3.FromHexString(def.rock);

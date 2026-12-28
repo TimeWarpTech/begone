@@ -1,4 +1,5 @@
 // The round map in the corner. Forward is always up. It uses the pictures of the big map, so nothing is loaded twice.
+import { laid } from './map.js';
 import { mercator } from './terrain.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
@@ -22,6 +23,7 @@ export class MiniMap {
     this.z += Math.abs(want - this.z) > 5 ? want - this.z : (want - this.z) * 0.15; const s = 256 * 2 ** this.z, half = W / 2; g.fillStyle = street ? '#a9d9f5' : '#0b2036'; g.fillRect(0, 0, W, W); g.translate(half, half); g.rotate(-me.turn);
     const b = this._base(street); for (const k of [-1, 0, 1]) { const x = (k - u) * s; if (x < W && x + s > -W) g.drawImage(b, x, -v * s, s, s); }
     const z = clamp(Math.round(this.z), 0, street ? 17 : 14); for (const m of [Math.max(0, z - 2), z]) { const n = 2 ** m, d = s / n; for (let y = Math.max(0, Math.floor((v - half / s) * n)); y <= Math.min(n - 1, Math.floor((v + half / s) * n)); y++) for (let x = Math.floor((u - half / s) * n); x <= Math.floor((u + half / s) * n); x++) { const t = flat[street ? '_street' : '_tile'](m, ((x % n) + n) % n, y); if (t.ok) g.drawImage(t.image ?? t, (x / n - u) * s, (y / n - v) * s, d + 0.6, d + 0.6); } }
+    const ice = flat.ice?.(); if (ice) laid(g, ice, -u * s, -v * s, s, -W, -W, W, W);
     g.restore(); g.save(); const cs = Math.cos(-me.turn), sn = Math.sin(-me.turn); for (const [lon, la, ...q] of marks) { const [a, c] = mercator(lon, clamp(la, -84.9, 84.9)); let du = a - u; du -= Math.round(du); const x = du * s, y = (c - v) * s; this._dot(W, x * cs - y * sn, x * sn + y * cs, ...q); }
     this._dot(W, Math.sin(-me.turn) * W, -Math.cos(-me.turn) * W, '#f0e8d8', 8, true, 'N'); g.restore(); this._me(W);
   }

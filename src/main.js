@@ -309,6 +309,8 @@ function updateShip(dt, active) {
     ship.throttle = 0; let down = 2.5 + ship.alt * 0.8, side = null; const c = ship.homing && !ship.spot && crystals.find((q) => q.planet === body && !q.taken);
     // Once the ground around a marked place has loaded, choose a landing spot clear of buildings.
     if (ship.spot && body === home && ship.alt < 260 && !ship.spotOk) { ship.spotOk = true; ship.spot = openSpot(ship.spot, tangent(fwd, ship.spot))?.d ?? ship.spot; }
+    // Between broken ice it comes down on the closest plate that is big enough.
+    if (!ship.spot && !ship.homing && body === home && ship.alt < 150 && sea.icy > 0.02) ship.spot = plateNear(up);
     const spot = ship.spot && body === home ? ship.spot : c && c.dir.add(tangent(UP, c.dir).scale(45 / body.R)).normalize();
     if (spot) { const to = flat(body.pos.add(spot.scale(c ? c.r : r)).subtract(ship.pos), up), l = to.length(); if (l > (ship.spot ? 1.5 : 6) && l < body.R * 0.4) { side = to.scale(Math.min(limit * 0.7, l * 0.7, 40 + ship.alt * 1.5) / l); if (ship.alt < l * 0.6 + 60) down = Math.max(-20, (ship.alt - 80) * 0.5); } }
     aim = up.scale(-Math.min(limit, down)); if (side) aim.addInPlace(side);
@@ -630,6 +632,8 @@ function updateEarth(dt, focus, body) {
   { const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h);
     if (here && foot && !ride && sea.flow.lengthSquared() > 1e-4 && (car?.on ? car.T.water && car.grounded : player.swim)) { // the current carries boats and swimmers, but not onto land
       const v = sea.flow.scale(dt), to = player.pos.add(v).subtractInPlace(home.pos).normalize(); if (home.ground(to).liquid) { player.pos.addInPlace(v); if (car?.on && car.pos !== player.pos) car.pos.addInPlace(v); } }
+    if (here && sea.icy > 0.02 && !ride) for (const p of new Set([foot && (!car?.on || car.grounded) ? player.pos : null, car && (!car.on || car.grounded) ? car.pos : null, ship.landed ? ship.pos : null])) { if (!p) continue; const q = p.subtract(home.pos), l = q.length(), g = home.ground(q.scale(1 / l)); if (g.ice && l - g.r < 4) p.addInPlace(seaIce.move.scale(dt)); } // whatever stands on the ice goes with it
+    if (here && ship.landed && sea.flow.lengthSquared() > 1e-4) { const q = ship.pos.subtract(home.pos), l = q.length(), v = sea.flow.scale(dt), g = home.ground(q.scale(1 / l)); if (g.liquid && l - g.r < 4 && home.ground(q.addInPlace(v).normalize()).liquid) ship.pos.addInPlace(v); } // a ship on the water goes with the current
     if (here && foot) { const r = Vector3.Distance(player.pos, home.pos), v = weather.blow(r - home.ground(player.up).r).scale(dt); if (player.chute) player.pos.addInPlace(v); else if (car?.on && !car.grounded && ['balloon', 'plane'].includes(car.type)) { car.pos.addInPlace(v); if (car.pos !== player.pos) player.pos.addInPlace(v); } } }
   volcanoes.update(dt, camAbs, focus, on && playing); signs.update(u, focus, frame, on && h < 1200 && body === home); stopSigns.update(u, focus, frame, on && h < 1200 && body === home); shops.update(u, Vector3.Distance(camAbs, home.pos), focus, frame, on && h < 1200 && body === home);
   if (playing && mode === 'foot' && body === home && volcanoes.hot(player.pos.subtract(home.pos)) && (player.grounded || car?.on && car.alt < 2)) { if (car?.on) crash('Lava is about 1,100 °C. Nothing drives through that'); else { player.vr = 8; player.grounded = false; sound.thud(); say('Lava!', 'About 1,100 °C. Your boots say no', 2500); } }
@@ -954,7 +958,7 @@ function jump(b, sys) {
   target = b; camAbs = ship.pos.clone(); flashNow(0.9); sound.warpDown(); say(b.name, b.facts, 7000);
 }
 $('fastlive').onclick = () => { if (flatMap.space) { if (picked) jump(picked.b, picked.sys); } else if (mark.on) travel([mark.name, mark.lon, mark.lat]); };
-const mini = new MiniMap($('mini'), flatMap, places);
+const mini = new MiniMap($('mini'), flatMap, places); flatMap.ice = () => seaIce.picture(); sea.air = weather.wind;
 /** The round map in the corner: streets on the Earth, planets everywhere else. */
 function drawMini(here, pos, hh) {
   const at = (p) => { const q = p.subtract(home.pos).normalize(); return lonLatOf(q.x, q.y, q.z); }, inShip = mode === 'ship';
@@ -1006,6 +1010,11 @@ function clearSpot(alone) {
   const d0 = ship.pos.subtract(home.pos).normalize(), f = tangent(rot(FWD, ship.q), d0), best = openSpot(d0, f, 460); unsure = !streets.known(best?.d ?? d0);
   if (!best) return; ship.q = look(tangent(f, best.g.n), best.g.n); ship.pos = home.pos.add(best.d.scale(best.g.r + GEAR)); if (alone) return; const u = ship.pos.add(rot(new Vector3(5, 0, -11), ship.q)).subtract(home.pos).normalize();
   Object.assign(player, { up: u, pos: home.pos.add(u.scale(home.ground(u).r)), heading: rot(FWD, ship.q), face: rot(FWD, ship.q) }); camQ = ship.q.clone(); camAbs = ship.pos.clone();
+}
+/** The closest place on a plate of sea ice with room for the ship, or null. */
+function plateNear(u) {
+  const e = new Vector3(-u.z, 0, u.x).normalize(), n = Vector3.Cross(e, u), at = (d, x, z) => d.add(e.scale(x / home.R)).add(n.scale(z / home.R)).normalize();
+  for (let k = 0; k < 90; k++) { const a = k * 2.4, m = 7 * Math.sqrt(k), d = at(u, Math.cos(a) * m, Math.sin(a) * m); if ([[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([x, z]) => home.ground(at(d, x, z)).ice)) return d; } return null;
 }
 /** Is there a river or a lake here, or within a few metres? */
 const soaked = (d, m = 13) => { const e = new Vector3(-d.z, 0, d.x).normalize(), n = Vector3.Cross(e, d); return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => streets.kind(d.add(e.scale(a * m / home.R)).add(n.scale(b * m / home.R)).normalize()) === 2); };

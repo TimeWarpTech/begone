@@ -157,10 +157,12 @@ export function makeTerrain(def, data) {
         // How built-up this spot is, worked out once per few hundred metres.
         const cell = Math.round(x * 20000) * 7 + Math.round(y * 20000) * 131 + Math.round(z * 20000) * 4099;
         if (cell !== last) { last = cell; town = 0; for (const q of cities) { const d = Math.hypot(x - q[0], y - q[1], z - q[2]) * 6371, r = q[3]; if (d < r) town = Math.max(town, 1 - d / r); } }
-        if (town > 0.02 && h > 1) return [['tower', Math.max(0, town - 0.55) * 0.35], ['house', 0.10 + town * 0.35], ['round', 0.06]];
+        // The tree line as in the real world: about 4,000 m in the tropics, 2,400 m in the Alps, sea level at 72 degrees north, and lower in the south, where the last trees stand at Cape Horn.
+        const lat = Math.abs(Math.asin(y)) * 57.3, line = y < 0 ? (lat > 56 ? 0 : Math.min(4000, (62 - lat) * 75)) : Math.min(4000, (72.5 - lat) * 95);
+        if (town > 0.02 && h > 1) return [['tower', Math.max(0, town - 0.55) * 0.35], ['house', 0.10 + town * 0.35], ['round', h > line ? 0 : 0.06]];
         const i = Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * 1023), j = Math.floor((0.5 - Math.asin(y) / Math.PI) * 511), k = (j * 1024 + i) * 3;
-        const g = c[k + 1] / (c[k] + 1), bright = c[k] + c[k + 1] + c[k + 2], lat = Math.abs(Math.asin(y)) * 57.3;
-        if (h < 6 || bright > 520 || h > 3600 - lat * 28) return [['rock', 0.05]];
+        const g = c[k + 1] / (c[k] + 1), bright = c[k] + c[k + 1] + c[k + 2];
+        if (h < 6 || bright > 520 || h > line) return [['rock', 0.05]];
         const wood = smooth(-0.35, 0.35, n.n3(x * R / 700, y * R / 700, z * R / 700)) * smooth(0.98, 1.12, g);
         if (g < 0.94 && lat < 38) return [['cactus', 0.04], ['rock', 0.05]];
         return lat > 48 || h > 1300 ? [['pine', wood], ['rock', 0.03]] : [['round', wood * 0.65], ['pine', wood * 0.2], ['rock', 0.02]];

@@ -4,6 +4,10 @@ const TILE = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857
 const unproject = (u, v) => [u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (u) => u - Math.floor(u);
 
+/** Draws the part of a picture of the whole Earth that is in view. `x`, `y` and `s` say where the whole picture would lie. */
+export function laid(g, pic, x, y, s, l, t, r, b) {
+  const P = pic.width; for (const k of [-1, 0, 1]) { const X = x + k * s, a = Math.max(l, X), c = Math.min(r, X + s), d = Math.max(t, y), e = Math.min(b, y + s); if (c > a && e > d) g.drawImage(pic, (a - X) / s * P, (d - y) / s * P, (c - a) / s * P, (e - d) / s * P, a, d, c - a, e - d); }
+}
 /** The flat map of the Earth: drag to move, wheel to zoom, click to mark. */
 export class FlatMap {
   constructor(canvas, places, on) {
@@ -63,6 +67,7 @@ export class FlatMap {
       const n = 2 ** z, d = s / n, x0 = Math.floor((this.u - W / 2 / s) * n), x1 = Math.floor((this.u + W / 2 / s) * n), y0 = Math.max(0, Math.floor((this.v - H / 2 / s) * n)), y1 = Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = this[street ? '_street' : '_tile'](z, ((x % n) + n) % n, y); if (t.names && z >= lo) names.push(...t.names); if (t.ok) g.drawImage(t.image ?? t, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); }
     }
+    const ice = this.ice?.(); if (ice) laid(g, ice, W / 2 - this.u * s, H / 2 - this.v * s, s, 0, 0, W, H);
     if (this.z < 7 && !street) { outline(); g.strokeStyle = '#ffffff66'; g.lineWidth = 1; g.stroke(); }
     // Biggest cities first; a name is skipped when it would cover another.
     g.font = '600 13px "Avenir Next",system-ui,sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round'; this.shown = []; const min = this.z < 3 ? 9000 : this.z < 4.5 ? 3000 : this.z < 6 ? 800 : 0;

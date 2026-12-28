@@ -254,6 +254,7 @@ void main(){
     win = mix(full, a.x * a.y, near) * step(0., vU.y); float on = step(mix(.58, .5, glass), h13(vec3(id, floor(seed * 91.)))); lit = win * mix(.42, on * (.55 + .45 * h13(vec3(id.yx, 3.))), near);
     alb *= mix(.72, 1., smoothstep(0., 3., vU.y)) * (.94 + .12 * vn(vec3(vU * .7, seed * 40.)));
   } else if (vU.x > -1.5) alb *= .8 + .3 * vn(vW * .0 + vec3(vC.a * 60.));
+  if (vU.x < -1.5 && vU.y > -.9) { float s = fract(vU.y), f = fwidth(vU.y) + 1e-4; alb *= mix(.75, 1.75, mix(.4, smoothstep(.3 - f, .3 + f, s) * (1. - smoothstep(.7 - f, .7 + f, s)), smoothstep(.7, .25, f))); } // railway sleepers
   vec3 T = sunT(h, mu) * smoothstep(-.02, .02, mu + .01), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045); float sh = tm < 130. ? shadow(n) : 1.;
   // Streets are lit by the sky and by light bouncing between the walls.
   vec3 bounce = T * max(0., mu) * .16, sky = amb * (1.05 + .25 * dot(n, up)) + bounce; vec3 col = alb * (T * max(0., dot(n, uSun)) * 1.6 * sh + sky);

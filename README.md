@@ -42,6 +42,8 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Parked cars stand only where OpenStreetMap says that parking is allowed: along streets and in car parks. The cars themselves are made up, and streets without parking data stay empty (`src/parked.js`).
 - The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).
 - The sky is the real one: 8,920 stars at their true places, the Milky Way, the Sun, the Moon with its true shape, and low, middle and high clouds from the live numbers, at the height where the air turns to cloud. Moonlight, red evenings, a rainbow when sun and rain meet, a ring around the Sun in ice clouds. Climb and the blue thins out until you see space.
+- The sea ice is the real one, measured every day by satellites, at both poles. Where the sea is half covered, half of it is broken plates of ice, and you can walk, drive and land on them. The shape of each plate is invented, and the ice does not drift.
+- Real ocean currents carry boats and swimmers. In the Gulf Stream off Florida that is more than 1 m/s.
 - Live desert dust and smog colour the air and shorten the view. Thunderstorms have lightning and hail, rain leaves puddles. Where lightning strikes is chance; that there is a storm is real.
 - Trains run on the real tracks, above ground and below, over the real bridges, through tunnels, and stop at the real stations. E gets you on and off while the doors are open. At a raised station, E at the sign takes you up. Lines, colours, times and speeds are not the real ones, and there are no freight trains or platform buildings yet (`src/rails.js`, `src/trains.js`).
 - Trams run on the real street tracks and stop at the real, named stops. They brake for cars, and cars wait for them or move aside. They all look the same, and they do not follow the traffic lights.
@@ -79,6 +81,8 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Aurora: OVATION forecast, NOAA Space Weather Prediction Center
 - Clouds from space: [Live Cloud Maps](https://github.com/matteason/live-cloud-maps) by Matt Eason, made from EUMETSAT data, new every three hours. It does not see the poles; there the game uses cloud numbers from Open-Meteo.
 - Weather, waves and water temperature: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Its free service is for non-commercial use, up to 10,000 calls a day; a game that makes money needs their paid plan. Dust and smog: the same service, with data from the Copernicus Atmosphere Monitoring Service.
+- Sea ice: NASA GIBS, GHRSST MUR25 sea ice concentration, new every day, https://earthdata.nasa.gov/gibs
+- Ocean currents: Open-Meteo, as above
 - Stars: [HYG database](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0. `public/tex/stars.bin` is made from it and has the same licence.
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL

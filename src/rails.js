@@ -12,8 +12,8 @@ export class Rails {
     try { const q = await this.ask({ url: await this.city._source(), x, y, surface: true }); if (this.asked.has(k)) this._build(q, k); }
     catch (e) { this.asked.delete(k); this.retry = performance.now() + 9000; if (import.meta.env.DEV) console.warn('Tracks:', e.message); } finally { this.busy--; }
   }
-  _build({ nodes, edges, stops }, k) {
-    const T = { key: 's' + k, k, out: true, segs: [], meshes: [] }, add = (x, y) => ({ x, y, d: dirAt(x, y), h: 0, due: 0, v: null }), V = nodes.map((p) => add(p[0], p[1])); this.list.set(T.key, T); if (!nodes.length) return;
+  _build({ nodes, edges, stops, spurs }, k) {
+    const T = { key: 's' + k, k, out: true, spurs, segs: [], meshes: [] }, add = (x, y) => ({ x, y, d: dirAt(x, y), h: 0, due: 0, v: null }), V = nodes.map((p) => add(p[0], p[1])); this.list.set(T.key, T); if (!nodes.length) return;
     const unit = T.unit = 40075017 * Math.sqrt(1 - V[0].d[1] ** 2) / WORLD;
     for (const e of edges) {
       const p = e.p, run = [0]; let len = 0; for (let i = 2; i < p.length; i += 2) run.push(len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); const n = Math.max(1, Math.round(len * unit / STEP)), s = [V[e.a]], road = { rail: true, metro: e.metro, tram: e.tram, slow: e.slow, bridge: e.bridge }; let j = 1;

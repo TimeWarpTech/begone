@@ -1,4 +1,4 @@
-import { MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
+import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
 
@@ -46,20 +46,21 @@ export class Star extends Body {
   layer(h) { const f = 1 + h / this.R; return f > 1 ? 'corona' : f > 0.99 ? 'surface' : f > 0.71 ? 'convection zone' : f > 0.25 ? 'radiation zone' : 'core'; }
   constructor(scene, def) {
     super(scene, def); this.depth = def.R * 0.2;
-    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist'], [], { blend: 'add' }); this.mesh.alphaIndex = 0; this.inner(this.mesh);
-    this.glare = MeshBuilder.CreatePlane('glare', { size: 1 }, scene); this.glare.material = shader(scene, 'glare', ['uAmt'], [], { blend: 'add' }); this.glare.alphaIndex = 0; this.glare.alwaysSelectAsActiveMesh = true; this.meshes.push(this.glare);
+    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist', 'uTint'], [], { blend: 'add' }); this.mesh.alphaIndex = 0; this.inner(this.mesh);
+    this.glare = MeshBuilder.CreatePlane('glare', { size: 1 }, scene); this.glare.material = shader(scene, 'glare', ['uAmt', 'uTint'], [], { blend: 'add' }); this.glare.alphaIndex = 0; this.glare.alwaysSelectAsActiveMesh = true; this.meshes.push(this.glare);
   }
   update(ctx) {
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
     this.mesh.position = at; this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000);
-    this.glare.position = at; this.glare.scaling.setAll(r * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(r > this.R); this.glare.material.setFloat('uAmt', Math.min(1.6, 0.35 + 0.65 * (1.5e11 / r) ** 0.35));
+    const tint = ctx.tint ?? Vector3.OneReadOnly; this.mesh.material.setVector3('uTint', tint); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(r > this.R); this.glare.material.setFloat('uAmt', Math.min(1.6, 0.35 + 0.65 * (1.5e11 / r) ** 0.35));
   }
 }
 
 const EDGE = 45;
 export class Hole extends Body {
   constructor(scene, def, sky) { super(scene, def); this.depth = def.R; this.mesh = this.proxy(def.R * EDGE * 1.02); this.mesh.alphaIndex = 0; const m = this.mesh.material = shader(scene, 'hole', ['uRel', 'uDist', 'uEdge', 'uSpin'], ['uSky']); m.setFloat('uEdge', EDGE); m.setTexture('uSky', sky.cube); this.inner(this.mesh); }
-  update(ctx) { const cam = ctx.cam.subtract(this.pos), r = cam.length(); this.mesh.setEnabled(this.R / r > 0.0004); this.mesh.position = this.pos.subtract(ctx.focus); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000); this.mesh.material.setFloat('uSpin', ctx.spin); }
+  update(ctx) { const cam = ctx.cam.subtract(this.pos), r = cam.length(); this.mesh.setEnabled(this.R / r > 0.0004 && !(ctx.veil > 0.5)); // the invented black hole does not show in the real sky of the Earth
+    this.mesh.position = this.pos.subtract(ctx.focus); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000); this.mesh.material.setFloat('uSpin', ctx.spin); }
 }
 
 /** The star field and galaxies, painted once into a cube map that the black hole can bend. */
@@ -67,11 +68,22 @@ export class DeepSky {
   constructor(scene) {
     const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uNova']); src.alwaysSelectAsActiveMesh = true; this.src = src;
     this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
-    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uSpin'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
+    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uSpin', 'uAir'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
+    fetch('/tex/stars.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this._stars(scene, b)).catch((e) => console.warn('Stars', e));
   }
-  set(nova) { this.bake.setFloat('uNova', nova); this.wait = 6; this.src.setEnabled(true); }
-  update(camPos, dim, spin) {
+  /** The 8,920 stars the eye can see, each at its real place, brightness and colour. 8 bytes per star: direction, magnitude, colour index. */
+  _stars(scene, b) {
+    const v = new DataView(b), n = b.byteLength / 8, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 16), idx = new Uint16Array(n * 6), px = Math.PI / 2 / Q.sky;
+    for (let i = 0; i < n; i++) {
+      const o = i * 8, m = v.getUint8(o + 6) / 28 - 2, ci = v.getUint8(o + 7) / 90 - 0.5, k = 3 * 10 ** (-0.2 * (m - 1)), w = Math.min(1, Math.max(0, (ci + 0.3) / 1.9)), c = w < 0.4 ? [0.68 + w * 0.8, 0.8 + w * 0.45, 1] : [1, 0.98 - (w - 0.4) * 0.55, 1 - (w - 0.4) * 1.05], size = px * (0.75 + 0.22 * Math.max(0, 3 - m));
+      for (let q = 0; q < 4; q++) { const p = i * 4 + q; for (let a = 0; a < 3; a++) { pos[p * 3 + a] = v.getInt16(o + a * 2, true) / 32767; col[p * 4 + a] = c[a] * k; } col[p * 4 + 3] = size; uv[p * 2] = q & 1 ? 1 : -1; uv[p * 2 + 1] = q & 2 ? 1 : -1; } idx.set([0, 1, 2, 2, 1, 3].map((a) => a + i * 4), i * 6);
+    }
+    const s = this.stars = new Mesh('stars', scene), d = new VertexData(); d.positions = pos; d.uvs = uv; d.colors = col; d.indices = idx; d.applyToMesh(s); s.alwaysSelectAsActiveMesh = true; s.isPickable = false; s.hasVertexAlpha = false;
+    s.material = shader(scene, 'stars', [], [], { blend: 'pre', attributes: ['position', 'uv', 'color'] }); s.material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF; this.probe.renderList.push(s); this.set(this.nova);
+  }
+  set(nova) { this.nova = nova; this.stars?.setEnabled(!nova); this.bake.setFloat('uNova', nova); this.wait = 6; this.src.setEnabled(true); }
+  update(camPos, dim, spin, air = 0) {
     this.mesh.material.setFloat('uSpin', spin);
     // Paint once, but only after the shader has finished compiling.
-    if (this.wait > 0 && this.bake.isReady(this.src)) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) this.src.setEnabled(false); } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); }
+    if (this.wait > 0 && this.bake.isReady(this.src) && (!this.stars?.isEnabled() || this.stars.material.isReady(this.stars))) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) { this.src.setEnabled(false); this.stars?.setEnabled(false); } } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); this.mesh.material.setFloat('uAir', air); }
 }

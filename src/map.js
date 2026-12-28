@@ -10,10 +10,10 @@ export class FlatMap {
     Object.assign(this, { c: canvas, g: canvas.getContext('2d'), places, on, kind: 'street', space: null, art: new Map(), u: 0.5, v: 0.5, z: 4, tiles: new Map(), me: null, ship: null, mark: null });
     let from = null, moved = false; this.worker = new Worker(new URL('./mapWorker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data: d }) => { const t = this.art.get(d.k); if (!t) return; if (d.error) { setTimeout(() => this.art.delete(d.k), 4000); return; } t.image = d.image; t.names = d.names; t.ok = true; this.later(); };
-    canvas.onpointerdown = (e) => { from = [e.clientX, e.clientY, this.u, this.v]; moved = false; canvas.setPointerCapture(e.pointerId); };
-    canvas.onpointermove = (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 5) moved = true; if (moved && this.space) { this.space.pan(e.clientX - (from[4] ?? from[0]), e.clientY - (from[5] ?? from[1])); from[4] = e.clientX; from[5] = e.clientY; } else if (moved) { const s = this.span(); this.u = wrap(from[2] - dx / s); this.v = clamp(from[3] - dy / s, 0.02, 0.98); this.draw(); } };
-    canvas.onpointerup = (e) => { if (from && !moved) this.click(e); from = null; }; canvas.onpointercancel = () => { from = null; };
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(-clamp(e.deltaY, -120, 120) / 240, e.offsetX, e.offsetY); }, { passive: false });
+    canvas.onpointerdown = (e) => { from = [e.clientX, e.clientY, this.u, this.v]; moved = false; canvas.setPointerCapture(e.pointerId); this.over?.(null); };
+    canvas.onpointermove = (e) => { this.last = [e.offsetX, e.offsetY]; if (!from) { this.over?.(this.space ? null : this.pick(e.offsetX, e.offsetY), e); return; } const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 5) moved = true; canvas.classList.toggle('drag', moved); if (moved && this.space) { this.space.pan(e.clientX - (from[4] ?? from[0]), e.clientY - (from[5] ?? from[1])); from[4] = e.clientX; from[5] = e.clientY; } else if (moved) { const s = this.span(); this.u = wrap(from[2] - dx / s); this.v = clamp(from[3] - dy / s, 0.02, 0.98); this.draw(); } };
+    canvas.onpointerup = (e) => { if (from && !moved) this.click(e); from = null; canvas.classList.remove('drag'); }; canvas.onpointercancel = () => { from = null; canvas.classList.remove('drag'); }; canvas.onpointerleave = () => this.over?.(null);
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(-clamp(e.deltaY, -120, 120) / 240, e.offsetX, e.offsetY); if (!this.space) this.over?.(this.pick(e.offsetX, e.offsetY), e); }, { passive: false });
   }
   span() { return 256 * 2 ** this.z; }
   zoom(dz, x = this.c.clientWidth / 2, y = this.c.clientHeight / 2) {
@@ -28,11 +28,16 @@ export class FlatMap {
     this.u = wrap(p[0] + du / 2); this.v = (p[1] + q[1]) / 2; this.z = clamp(Math.log2(Math.min(this.c.clientWidth * 0.6 / Math.max(1e-6, Math.abs(du)), this.c.clientHeight * 0.6 / Math.max(1e-6, Math.abs(q[1] - p[1]))) / 256), 1.5, 12); this.draw();
   }
   xy(lon, lat) { const [u, v] = mercator(lon, clamp(lat, -84.9, 84.9)), s = this.span(); let du = u - this.u; du -= Math.round(du); return [this.c.clientWidth / 2 + du * s, this.c.clientHeight / 2 + (v - this.v) * s]; }
+  /** The place under the mouse. From far away a city's name or dot stands for the city; closer by it is exactly the spot itself. */
+  pick(x, y) {
+    const s = this.span(), [lon, lat] = unproject(wrap(this.u + (x - this.c.clientWidth / 2) / s), clamp(this.v + (y - this.c.clientHeight / 2) / s, 0.001, 0.999)), hit = this.z < 9 && (this.shown ?? []).find((q) => x > q.x - 9 && x < q.x + q.w + 14 && Math.abs(y - q.y) < 11);
+    return hit ? { name: hit.c[0], lon: hit.c[1], lat: hit.c[2] } : { name: null, lon, lat };
+  }
+  /** The buttons zoom at the mark if you can see it, otherwise at the middle. */
+  step(dz) { if (this.mark && !this.space) { const [x, y] = this.xy(this.mark.lon, this.mark.lat); if (x > 0 && y > 0 && x < this.c.clientWidth && y < this.c.clientHeight) { this.zoom(dz, x, y); return; } } this.zoom(dz); }
   click(e) {
     if (this.space) { this.space.click(e.offsetX, e.offsetY); return; }
-    const s = this.span(), [lon, lat] = unproject(wrap(this.u + (e.offsetX - this.c.clientWidth / 2) / s), clamp(this.v + (e.offsetY - this.c.clientHeight / 2) / s, 0.001, 0.999));
-    // Clicking a city's name or dot picks that city.
-    const hit = (this.shown ?? []).find((q) => e.offsetX > q.x - 9 && e.offsetX < q.x + q.w + 14 && Math.abs(e.offsetY - q.y) < 11); this.on(hit ? { name: hit.c[0], lon: hit.c[1], lat: hit.c[2] } : { name: null, lon, lat });
+    this.on(this.pick(e.offsetX, e.offsetY));
   }
   _tile(z, x, y) {
     const k = `${z}/${x}/${y}`; let t = this.tiles.get(k); if (t) { this.tiles.delete(k); this.tiles.set(k, t); return t; }
@@ -52,7 +57,9 @@ export class FlatMap {
     // Country shapes first, so the map still works without a connection.
     const outline = () => { g.beginPath(); for (const q of this.places.countries) for (const p of q.p) { let last = null; for (let i = 0; i < p.length; i += 2) { const [x, y] = this.xy(p[i], p[i + 1]); if (last === null || Math.abs(x - last) > s / 2) g.moveTo(x, y); else g.lineTo(x, y); last = x; } } };
     outline(); g.fillStyle = street ? '#f4f1ea' : '#2f4a35'; g.fill();
-    for (const z of [Math.max(0, lo - 2), clamp(street ? Math.round(this.z) : lo, 0, street ? 17 : 14)]) {
+    // While the sharp pictures load, the coarser ones that are already here fill the space.
+    const top = clamp(street ? Math.round(this.z) : lo, 0, street ? 17 : 14), have = street ? this.art : this.tiles; for (let z = 0; z < top; z++) { const n = 2 ** z, d = s / n; if (z === Math.max(0, lo - 2)) continue; for (let y = Math.max(0, Math.floor((this.v - H / 2 / s) * n)); y <= Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n)); y++) for (let x = Math.floor((this.u - W / 2 / s) * n); x <= Math.floor((this.u + W / 2 / s) * n); x++) { const t = have.get(`${z}/${((x % n) + n) % n}/${y}`); if (t?.ok) g.drawImage(t.image ?? t, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); } }
+    for (const z of [Math.max(0, lo - 2), top]) {
       const n = 2 ** z, d = s / n, x0 = Math.floor((this.u - W / 2 / s) * n), x1 = Math.floor((this.u + W / 2 / s) * n), y0 = Math.max(0, Math.floor((this.v - H / 2 / s) * n)), y1 = Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = this[street ? '_street' : '_tile'](z, ((x % n) + n) % n, y); if (t.names && z >= lo) names.push(...t.names); if (t.ok) g.drawImage(t.image ?? t, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); }
     }

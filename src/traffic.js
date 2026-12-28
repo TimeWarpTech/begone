@@ -7,17 +7,18 @@ import { Q } from './quality.js';
 import { EXT, Z, tileDir } from './tile.js';
 import { Lights } from './lights.js';
 
-const N = 2 ** Z, WORLD = N * EXT, CELL = 128, STEP = 14, KEY = 2e6, dot = Vector3.Dot, cell = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const N = 2 ** Z, WORLD = N * EXT, CELL = 128, STEP = 14, KEY = 2e6, dot = Vector3.Dot, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const cell = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL);
 // For motorway, trunk, primary, secondary, tertiary and small streets: speed in town and outside (m/s), and cars per kilometre at rush hour.
 const TOWN = [25, 19, 13.9, 13.9, 11, 8.3], LAND = [31, 25, 22, 20, 17, 11], DENS = [26, 22, 20, 14, 7, 2];
 // How busy the roads are in each hour of the day.
 const WORK = [0.15, 0.08, 0.05, 0.05, 0.1, 0.3, 0.65, 1, 0.95, 0.75, 0.7, 0.75, 0.8, 0.8, 0.85, 0.95, 1, 1, 0.85, 0.65, 0.5, 0.4, 0.3, 0.2], WEEKEND = [0.3, 0.2, 0.15, 0.1, 0.08, 0.1, 0.2, 0.3, 0.45, 0.65, 0.8, 0.9, 0.9, 0.85, 0.85, 0.85, 0.85, 0.8, 0.75, 0.6, 0.5, 0.45, 0.4, 0.35];
 export const busy = (hour, weekend) => { const l = weekend ? WEEKEND : WORK, i = Math.floor(hour) % 24, f = hour - Math.floor(hour); return l[i] + (l[(i + 1) % 24] - l[i]) * f; };
 // The paint of real cars: mostly white, black, grey and silver.
-const PAINT = [['#f2f2ef', 35], ['#26282c', 21], ['#74787d', 18], ['#c3c7ca', 10], ['#2c5a9c', 8], ['#b3261e', 5], ['#8a6a48', 2], ['#2f6b46', 1]].flatMap(([c, n]) => Array(n).fill([1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)));
+export const PAINT = [['#f2f2ef', 35], ['#26282c', 21], ['#74787d', 18], ['#c3c7ca', 10], ['#2c5a9c', 8], ['#b3261e', 5], ['#8a6a48', 2], ['#2f6b46', 1]].flatMap(([c, n]) => Array(n).fill([1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)));
 const GLASS = '#1b2a33', DARK = '#1d1f23', WHITE = '#ffffff';
 /** Each kind: length, half width, how it is built. White parts take the colour of the car. */
-const KINDS = [
+export const KINDS = [
   { len: 4.3, half: 0.9, body: (box, cab) => { box(1.8, 0.5, 4.3, 0, 0.62, 0); box(1.74, 0.16, 3.9, 0, 0.93, 0); cab(1.62, 1.26, 2.5, 1.7, 0.5, 1.26, -0.25, GLASS); box(1.27, 0.05, 1.72, 0, 1.53, -0.25); }, axle: 1.35, r: 0.33 },
   { len: 3.9, half: 0.87, body: (box, cab) => { box(1.74, 0.55, 3.9, 0, 0.66, 0); box(1.7, 0.18, 3.7, 0, 1, -0.05); cab(1.6, 1.3, 2.7, 2.1, 0.5, 1.33, -0.5, GLASS); box(1.31, 0.05, 2.12, 0, 1.6, -0.5); }, axle: 1.25, r: 0.32 },
   { len: 4.7, half: 0.95, body: (box, cab) => { box(1.9, 0.7, 4.7, 0, 0.8, 0); box(1.86, 0.16, 4.4, 0, 1.2, 0); cab(1.74, 1.5, 3.3, 2.7, 0.52, 1.52, -0.45, GLASS); box(1.52, 0.06, 2.75, 0, 1.8, -0.45); }, axle: 1.45, r: 0.38 },
@@ -25,7 +26,7 @@ const KINDS = [
   { len: 9.6, half: 1.22, fixed: '#dfe2e4', body: (box) => { box(2.4, 2.7, 6.9, 0, 2.35, -1.3, '#e6e4dc'); box(2.2, 0.3, 9.2, 0, 0.8, 0, DARK); box(2.3, 1.9, 1.9, 0, 1.75, 3.75); box(2.2, 0.8, 0.06, 0, 2.2, 4.72, GLASS); box(2.34, 0.7, 0.9, 0, 2.2, 4, GLASS); }, axle: 3.2, r: 0.48 },
   { len: 11.6, half: 1.27, body: (box) => { box(2.54, 0.95, 11.6, 0, 0.9, 0); box(2.48, 1.05, 11.5, 0, 1.9, 0, GLASS); box(2.54, 0.5, 11.6, 0, 2.65, 0); for (const z of [-4.2, -2.1, 0, 2.1, 4.2]) box(2.52, 1.06, 0.16, 0, 1.9, z); }, axle: 3.4, r: 0.48 },
 ];
-function model(scene, k, paint, glow) {
+export function model(scene, k, paint, glow) {
   const parts = [], add = (m, x, y, z, c) => { m.position.set(x, y, z); parts.push(tint(m, c)); }, box = (w, h, d, x, y, z, c = WHITE) => add(MeshBuilder.CreateBox('car', { width: w, height: h, depth: d }, scene), x, y, z, c);
   // A cabin that gets smaller towards the roof.
   const cab = (w0, w1, d0, d1, h, y, z, c) => { const m = MeshBuilder.CreateBox('car', { width: 1, height: h, depth: 1 }, scene), p = m.getVerticesData('position'); for (let i = 0; i < p.length; i += 3) { const up = p[i + 1] > 0; p[i] *= up ? w1 : w0; p[i + 2] *= up ? d1 : d0; } const n = []; VertexData.ComputeNormals(p, m.getIndices(), n); m.setVerticesData('position', p); m.setVerticesData('normal', n); add(m, 0, y, z, c); };

@@ -7,7 +7,7 @@ import '@fontsource/bangers/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-800.css';
 import {
-  Engine, Scene, FreeCamera, Vector3, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
+  Engine, Scene, FreeCamera, Vector3, Vector4, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
   ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, TransformNode, Effect,
 } from './babylon.js';
 import { SOL, NOVA, AU, C, GALAXY_DIR } from './bodies.js';
@@ -15,7 +15,7 @@ import { Planet, TilePool } from './planet.js';
 import { Giant, Star, Hole, DeepSky } from './space.js';
 import { Lights, Sea } from './live.js';
 import { Rails } from './rails.js';
-import { FAR, live, ringTexture, shader, auroraMaterial, setAir, setLite, wantMap } from './shaders.js';
+import { FAR, live, ringTexture, shader, auroraMaterial, earthAir, setAir, setLite, wantMap } from './shaders.js';
 import { Q, use, guess, Governor } from './quality.js';
 import { asker } from './ask.js';
 import { buildShip, buildAstronaut, mat } from './models.js';
@@ -27,10 +27,13 @@ import { Elevation, Photos, Places } from './earth.js';
 import { Life, SPECIES } from './life.js';
 import { Craft } from './craft.js';
 import { FlatMap } from './map.js';
+import { MiniMap } from './minimap.js';
+import { degC, fmt, fmtV, shipDial, speedUnit, tall, units, words } from './units.js';
 import { City } from './city.js';
 import { Tunnels } from './tunnels.js';
 import { RIDE, Trains } from './trains.js';
 import { Traffic } from './traffic.js';
+import { Parked } from './parked.js';
 import { Weather } from './weather.js';
 import { lonLatOf, tidal } from './terrain.js';
 
@@ -141,7 +144,7 @@ let target = byName('Moon');
 
 // Speed streaks and, near Saturn's rings, drifting ice.
 const motesMesh = (name, n, color, alpha, size) => { const m = MeshBuilder.CreateIcoSphere(name, { radius: 0.5, subdivisions: 1 }, scene), buf = new Float32Array(n * 16); m.material = mat(scene, name, alpha < 1 ? '#000000' : color, alpha < 1 ? { emit: color, alpha } : { spec: 0.3 }); m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', buf, 16, false); const r = rng(n); return { m, buf, size, pts: Array.from({ length: n }, () => [r(), r(), r(), r()]) }; };
-const weather = new Weather(scene, home, { thunder: (m) => sound.thunder(m), noise: (r, w) => sound.weather(r, w) });
+const weather = new Weather(scene, home, { thunder: (m) => sound.thunder(m), noise: (r, w) => sound.weather(r, w), floor: (p) => { if (mode !== 'foot') return null; const v = p.subtract(home.pos), l = v.length(), u = v.scale(1 / l), g = home.ground(u); return Math.abs(g.r - l) < 5 && !city.inside(u, g.r + 0.3) ? home.pos.add(u.scale(g.r + 0.03)) : null; } });
 const dust = motesMesh('dust', 240, '#c6dcff', 0.5, 260), ice = motesMesh('ice', 900, '#d9d2c4', 1, 900);
 
 Effect.ShadersStore.tunnelVertexShader = `precision highp float; attribute vec3 position; uniform mat4 world, viewProjection; varying vec3 vP; void main(){ vP = position; gl_Position = viewProjection * world * vec4(position,1.); gl_Position.z = 0.; }`;
@@ -158,7 +161,7 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', fps: false, map: 'street', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved };
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', fps: false, map: 'street', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved }; Object.assign(units, opts.units);
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
 addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => keys.clear());
@@ -168,12 +171,9 @@ const key = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0), sound = new Sound();
 // With the mouse captured, a click gets you in or out of a parked ship.
 canvas.addEventListener('click', () => { if (!playing) return; const held = document.pointerLockElement === canvas; if (!held) lock(); if (mode === 'ship' ? ship.landed : held) pressed.add('KeyE'); });
 $('prompt').addEventListener('click', () => { if (playing && (mode === 'foot' || ship.landed || $('prompt').textContent.includes('E to'))) pressed.add('KeyE'); });
-let msgT; function say(t, sub = '', ms = 5000) { $('msg').innerHTML = ''; $('msg').append(t); if (sub) { const p = document.createElement('p'); p.textContent = sub; $('msg').append(p); } $('msg').style.opacity = 1; $('msg').classList.remove('stamp'); void $('msg').offsetWidth; $('msg').classList.add('stamp'); clearTimeout(msgT); msgT = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
+let msgT; function say(t, sub = '', ms = 5000) { sub = words(sub); $('msg').innerHTML = ''; $('msg').append(t); if (sub) { const p = document.createElement('p'); p.textContent = sub; $('msg').append(p); } $('msg').style.opacity = 1; $('msg').classList.remove('stamp'); void $('msg').offsetWidth; $('msg').classList.add('stamp'); clearTimeout(msgT); msgT = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
-const fmt = (m) => (m < 1000 ? `${Math.round(m)} m` : m < 1e5 ? `${(m / 1000).toFixed(1)} km` : m < 1e9 ? `${Math.round(m / 1000).toLocaleString('en')} km` : m < 0.1 * AU ? `${(m / 1e9).toFixed(1)} million km` : `${(m / AU).toFixed(2)} AU`);
-const fmtV = (v) => (v < 1000 ? `${Math.round(v)} m/s` : v < 0.01 * C ? `${(v / 1000).toLocaleString('en', { maximumFractionDigits: v < 1e5 ? 1 : 0 })} km/s` : `${(v / C).toFixed(v < 10 * C ? 2 : 0)} × light speed`);
 const fmtP = (p) => (p > 1e11 ? `${(p / 1e5).toExponential(1).replace(/e\+(\d+)/, (_, n) => ' × 10^' + n)} bar` : p > 5e4 ? `${(p / 1e5).toFixed(p > 1e6 ? 0 : 2)} bar` : p > 1 ? `${p >= 100 ? (p / 100).toFixed(1) + ' mbar' : p.toFixed(1) + ' Pa'}` : 'Vacuum');
-const degC = (k) => `${Math.round(k - 273.15).toLocaleString('en')} °C`;
 const nearest = (pos) => { let best = null, bd = Infinity; for (const b of bodies) { const d = Vector3.Distance(b.pos, pos) - b.R; if (d < bd) { bd = d; best = b; } } return best; };
 const the = (b) => (["Moon", "Sun", "Black hole", "Space Station", "Webb telescope"].includes(b.name) ? `the ${b.name === "Black hole" ? "black hole" : b.name}` : b.name);
 const star = () => bodies.find((b) => b.def.type === 'sun');
@@ -194,7 +194,7 @@ const HULL_MAX = 2600; // kelvin, about what the best heat-shield ceramics survi
 function destroy(kind, body, v) {
   if (ship.dead) return; const [t, why] = DEATHS[kind](body, v);
   ship.dead = { body, kind, t: 0 }; endDrive(); ship.nav = null; ship.auto = false; ship.vel.setAll(0); ship.throttle = 0; sound.boom(); shakeAmt = 1; shipModel.root.setEnabled(false);
-  $('deathTitle').textContent = t; $('deathWhy').textContent = why; $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.opacity = 0; $('death').hidden = false; }, 260);
+  $('deathTitle').textContent = t; $('deathWhy').textContent = words(why); $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.opacity = 0; $('death').hidden = false; }, 260);
 }
 function placeNear(b, mult = 3) {
   const side = tangent(new Vector3(0.3, 1, 0.2), b.sun), c = crystals.find((q) => q.planet === b && !q.taken), dir = c ? c.dir.add(tangent(UP, c.dir).scale(45 / b.R)).normalize() : b.sun.scale(0.8).add(side.scale(0.6)).normalize();
@@ -406,7 +406,7 @@ function updatePlayer(dt) {
     for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + 0.35; if (dx * dx + dy * dy + dz * dz < min * min + 6) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 3.5) local.addInPlace(t.scale((min - l) / l)); } } }
   const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 6) { const t = flat(sd, up), l = t.length(); if (l < 3.2 && l > 1e-4) local.addInPlace(t.scale((3.2 - l) / l)); }
   if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
-  if (P === home) { const q = trains.push(local, 0.4) ?? traffic.push(local, 0.35); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
+  if (P === home) { const q = trains.push(local, 0.4) ?? traffic.push(local, 0.35) ?? parked.push(local, 0.35); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
   up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7, true), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt; if (g.tunnel && r > g.tunnel.top - 1.95) { r = g.tunnel.top - 1.95; player.vr = Math.min(0, player.vr); }
   if (r <= floor || (player.grounded && r - floor < 0.8)) { if (player.vr < -9) sound.thud(); r = floor; player.vr = 0; player.grounded = true; player.chute = false; } else player.grounded = false;
   player.swim = g.liquid && r - floor < 0.3; player.pos = P.pos.add(up.scale(r)); player.up = up;
@@ -456,11 +456,12 @@ const LEFT_ROAD = new Set(['United Kingdom', 'Ireland', 'Malta', 'Cyprus', 'Nort
 const traffic = new Traffic(scene, home, city, tunnels, rails, trains, {
   left: (n) => { const [lon, lat] = lonLatOf(...n.d()); return LEFT_ROAD.has(places.at(lon, lat).name) || lon > 113.8 && lon < 114.45 && lat > 22.13 && lat < 22.51 || lon > 113.52 && lon < 113.6 && lat > 22.1 && lat < 22.22; }, // Hong Kong and Macau belong to China but drive on the left
   honk: (c) => { sound.tone(c.big ? 270 : 390, 0, 0.35, 0.12, 'sawtooth'); sound.tone(c.big ? 340 : 490, 0, 0.35, 0.1, 'sawtooth'); },
-}); trains.traffic = traffic;
+}); trains.traffic = traffic; const parked = new Parked(scene, home, city, traffic, rails, streets);
 function moveTraffic(dt) {
-  const foot = mode === 'foot'; if ((foot ? player.planet : ship.body) !== home || sysId || warp || !foot && ship.vel.length() > 300) { traffic.clear(); return; } const v = (foot ? player.pos : ship.pos).subtract(home.pos), l = v.length(), d = v.scale(1 / l), g = home.ground(d), alt = l - Math.max(g.r, home.R); if (alt > 900) { traffic.clear(); return; }
+  const foot = mode === 'foot'; if ((foot ? player.planet : ship.body) !== home || sysId || warp || !foot && ship.vel.length() > 300) { traffic.clear(); parked.clear(); return; } const v = (foot ? player.pos : ship.pos).subtract(home.pos), l = v.length(), d = v.scale(1 / l), g = home.ground(d), alt = l - Math.max(g.r, home.R); if (alt > 900) { traffic.clear(); parked.clear(); return; }
   const [lon] = lonLatOf(d.x, d.y, d.z), day = new Date(clock.t + lon * 240000).getUTCDay(), t = alt < -3 ? tunnels.at(d, l + 0.6) : null, things = ride ? [] : [v]; if (car && car.P === home) things.push(car.pos.subtract(home.pos)); if (ship.body === home && ship.landed && foot) things.push(ship.pos.subtract(home.pos));
   traffic.update(dt, v, alt, !!ride && !ride.t.cars[ride.i].out || !!t?.seg.road.rail, hourAt(lon), day === 0 || day === 6, things, { p: camAbs.subtract(home.pos), f: rot(FWD, camera.rotationQuaternion) }, frame);
+  parked.update(dt, v, alt, alt < -3, [ship.body === home ? [ship.pos.subtract(home.pos), 9] : null, car && car.P === home ? [car.pos.subtract(home.pos), 3] : null].filter(Boolean), frame);
 }
 function boardTrain({ t, i, z }) { const c = t.cars[i], f = tangent(player.heading, c.u); ride = { t, i, x: 0, z, yaw: Math.atan2(dot(f, c.r), dot(f, c.f)), at: player.pos.subtract(home.pos) }; player.v.setAll(0); player.vr = 0; player.grounded = true; astro.jets.forEach((j) => j.setEnabled(false)); startBlend(); sound.click(); const n = trains.coming(t); say(n ? `Next: ${n}` : t.stop.h.name, 'Walk around, or wait for a station and press E', 4500); }
 function leaveTrain() {
@@ -494,7 +495,7 @@ function crash(why = 'Try again: press G for another one') { const name = car.T.
 function bump(P, local, r, w) {
   const up = local.normalizeToNew(), start = local.clone(), half = Math.min(w, 2.2); for (const n of P === home ? [...P.propTiles, ...city.groves] : P.propTiles) for (const s of city.failed && n.invented ? [n.solids, n.invented] : [n.solids]) { const lx = local.x - n.C.x, ly = local.y - n.C.y, lz = local.z - n.C.z; for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + half * 0.8; if (dx * dx + dy * dy + dz * dz < min * min + 9) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 4) local.addInPlace(t.scale((min - l) / l)); } } }
   if (ship.body === P) { const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 9) { const t = flat(sd, up), l = t.length(), min = 3 + half; if (l < min && l > 1e-4) local.addInPlace(t.scale((min - l) / l)); } }
-  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const q = trains.push(local, half) ?? traffic.push(local, half); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
+  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const q = trains.push(local, half) ?? traffic.push(local, half) ?? parked.push(local, half); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
   const d = local.subtract(start); return d.lengthSquared() > 1e-8 ? d.normalize() : null;
 }
 function updateCar(dt) {
@@ -594,7 +595,7 @@ const life = new Life(scene, {
 });
 const volcanoes = new Volcanoes(scene, home, await fetch('/data/volcanoes.json').then((r) => r.json()).catch(() => []), {
   load: (d) => within(elevation.region(d), 9000), rumble: (k) => { sound.tone(48, 0, 2.6, 0.5 * k, 'sawtooth', 22); shakeAmt = Math.max(shakeAmt, 0.3 * k * k); },
-  near: (v) => say(v.name, `${v.active ? 'Active volcano' : 'Volcano'}, ${Math.round(v.h).toLocaleString('en')} m high. ${v.last === null ? 'Nobody knows when it last erupted' : `Last known eruption: ${v.last < 0 ? `${-v.last} BC` : v.last}`}`, 6000),
+  near: (v) => say(v.name, `${v.active ? 'Active volcano' : 'Volcano'}, ${tall(v.h)} high. ${v.last === null ? 'Nobody knows when it last erupted' : `Last known eruption: ${v.last < 0 ? `${-v.last} BC` : v.last}`}`, 6000),
 });
 const aurora = MeshBuilder.CreateSphere('aurora', { diameter: 2, segments: 32 }, scene), MAG = lonLat(-72.7, 80.7); aurora.scaling.setAll((home.R + 400e3) * 1.02); aurora.material = auroraMaterial(scene, home.def); aurora.material.backFaceCulling = true; aurora.material.cullBackFaces = false; aurora.material.setVector3('uMag', MAG); aurora.alphaIndex = 3; aurora.alwaysSelectAsActiveMesh = true; aurora.isPickable = false; aurora.setEnabled(false); const lights = new Lights(scene, aurora.material);
 const signs = new Signs(scene, home, streets, city), shops = new ShopSigns(scene, home, city);
@@ -605,10 +606,23 @@ const nearStop = () => { if (mode !== 'foot' || car?.on || ride || player.planet
   if (!below) for (const s of rails.stations()) { if (!s.at?.up || Vector3.DistanceSquared(s.d, d) > (190 / home.R) ** 2) continue; const high = l > home.ground(d).r + 2.5, e = high ? Vector3.Distance(v, s.at.d.scale(s.at.r)) : stopSpot(s) ? Vector3.Distance(d, s.dir) * home.R : 1e9; if (e < (high ? 45 : 11) && (!best || e < best.e)) best = { s, e, below: high }; } return best; };
 function useStop({ s, below }) { const at = below ? { d: s.dir ?? stopSpot(s) ?? s.d, along: s.at.along } : (s.at ??= tunnels.platform(s)), r = below ? home.ground(at.d).r : at.r, f = tangent(at.along, at.d); Object.assign(player, { up: at.d.clone(), pos: home.pos.add(at.d.scale(r + 0.1)).add(f.scale(below ? 1.8 : 0)), v: Vector3.Zero(), vr: 0, heading: f, face: f, grounded: true, chute: false }); say(s.name, below ? 'Back in the street' : s.out ? 'Wait for a train, or press E to go down' : 'Walk along the tracks, or press E to go up', 3000); }
 let roofed = false; // under a bridge it stays dry
+// The eye gets used to the dark, and the Moon lights the night as much as its shape and height allow.
+const moonDir = new Vector3(), moonU = new Vector4(); let dusk = 0, moonGain = 0, moonK = 0, eveningSet = 0; const AMB = home.def.atmo.amb, ambNow = new Vector3(...AMB);
+function evening(u, h) {
+  const s = dot(u, home.sun), air = Math.exp(-Math.max(0, h) / 25000), moon = systems[0].find((b) => b.name === 'Moon'); dusk = smooth(0.12, -0.1, s) * air; moonDir.copyFrom(moon.pos).subtractInPlace(camAbs).normalize();
+  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air; moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
+  ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
+  const g = 0.85 * (1 + 3 * smooth(0.02, -0.12, s) * air); if (Math.abs(g - moonGain) > 0.01) { moonGain = g; for (const m of moon.materials) m.setVector4('uLook', { x: 1, y: moon.def.sat, z: g, w: 0 }); } // a dark-adapted eye sees the Moon dazzling white
+}
+let walled = 0; // seconds inside a building that arrived late, on top of you
 function updateEarth(dt, focus, body) {
+  if (playing && mode === 'foot' && body === home && !sysId && !car?.on && !ride) {
+    const v = player.pos.subtract(home.pos), r = v.length(), d = v.scale(1 / r); walled = city.inside(d, r + 1) ? walled + dt : 0;
+    if (walled > 0.12) { walled = 0; const s = openSpot(d, player.heading); if (s) { player.up = s.d; player.pos = home.pos.add(s.d.scale(s.g.r)); player.heading = tangent(player.heading, s.d); player.vr = 0; } }
+  }
   const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp;
   const show = on && l < home.R * 14 && lights.on && (h > 340e3 || dot(u, home.sun) < 0.12 && lights.near(u)); if (on) lights.update(dt); sea.update(playing ? dt : 0, camAbs, focus, on && body === home, clock.t); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
-  { const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5));
+  { const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h);
     if (here && foot) { const r = Vector3.Distance(player.pos, home.pos), v = weather.blow(r - home.ground(player.up).r).scale(dt); if (player.chute) player.pos.addInPlace(v); else if (car?.on && !car.grounded && ['balloon', 'plane'].includes(car.type)) { car.pos.addInPlace(v); player.pos.addInPlace(v); } } }
   volcanoes.update(dt, camAbs, focus, on && playing); signs.update(u, focus, frame, on && h < 1200 && body === home); stopSigns.update(u, focus, frame, on && h < 1200 && body === home); shops.update(u, Vector3.Distance(camAbs, home.pos), focus, frame, on && h < 1200 && body === home);
   if (playing && mode === 'foot' && body === home && volcanoes.hot(player.pos.subtract(home.pos)) && (player.grounded || car?.on && car.alt < 2)) { if (car?.on) crash('Lava is about 1,100 °C. Nothing drives through that'); else { player.vr = 8; player.grounded = false; sound.thud(); say('Lava!', 'About 1,100 °C. Your boots say no', 2500); } }
@@ -649,8 +663,8 @@ function updateNav() {
 let spots = [];
 function pickSpot(i) { const q = spots[i]; if (!q) return; if (q.go) target = q.go; else setMark(q); sound.click(); updateNav(); }
 function fastTravel() { if (warp || !target) return; if (target === mark) { if (mark.on) { pause(); travel([mark.name, mark.lon, mark.lat]); } } else jump(target, sysId); }
-// The speedometer. Cars and planes have an even scale; the ship's grows by a factor of ten per step, from walking pace to light speed.
-let dialKey = ''; const DIAL = 270, STEPS = ['0', '10', '100', '1k', '10k', '100k', 'c'];
+// The speedometer. Cars and planes have an even scale; the ship's grows by a factor of a hundred per step, from walking pace to light speed.
+let dialKey = ''; const DIAL = 270;
 function drawDial(marks) {
   const k = marks.join(); if (k === dialKey) return; dialKey = k; const n = marks.length - 1; let h = '';
   for (let i = 0; i <= n * 4; i++) { const a = (-225 + DIAL * i / n / 4) * Math.PI / 180, big = i % 4 === 0, c = Math.cos(a), s = Math.sin(a); h += `<line x1="${100 + c * (big ? 60 : 66)}" y1="${100 + s * (big ? 60 : 66)}" x2="${100 + c * 71}" y2="${100 + s * 71}" class="${big ? 'big' : ''}"/>`; if (big) h += `<text x="${100 + c * 48}" y="${104 + s * 48}">${marks[i / 4]}</text>`; }
@@ -677,14 +691,15 @@ function updateHud() {
   const pos = inShip ? ship.pos : player.pos, hh = Vector3.Distance(pos, here.pos) - here.R, a = here.air(hh), far = hh > here.R * 1.2;
   drawnMark = mark.on ? mark.name : null;
   updatePlaces(here, pos, hh, { w, h, f, Fw, U, R });
+  if (frame % (Q.lite ? 12 : 6) === 0) drawMini(here, pos, hh);
   $('life').textContent = `${life.seen.size}/${SPECIES.length - 1}`;
   $('place').textContent = far ? (sysId ? 'Second galaxy' : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : '');
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
   const wx = here === home && !far ? weather.air(hh) : null; $('env').textContent = far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${pullOf(here, pos.subtract(here.pos).normalize(), here.R + hh).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) $('env').textContent += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) $('env').textContent += ` · ${sea.text}`; }
   $('crystals').textContent = `${crystals.filter((c) => c.taken).length}/${crystals.length}`;
-  const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const top = car.T.boost * 3.6, step = [5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * 3.6; dial(Math.round(v), 'km/h', v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); $('alt').textContent = car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : ''); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
+  const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); $('alt').textContent = car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : ''); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
-    const sp = ship.vel.length(), [num, ...unit] = fmtV(sp).split(' '), lg = sp < 1 ? sp * 0.05 : 0.05 + Math.log10(sp) / Math.log10(C) * 0.95; if (ship.drive) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); $('alt').textContent = warp ? 'Inside the event horizon' : here.landable ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : `${fmt(ship.h)} away`;
+    const sp = ship.vel.length(), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); $('alt').textContent = warp ? 'Inside the event horizon' : here.landable ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : `${fmt(ship.h)} away`;
     $('thr').style.width = Math.abs(ship.throttle) * 100 + '%'; $('reticle').firstElementChild.style.transform = `translate(${ship.sx * 55}px,${ship.sy * 55}px)`;
     $('hull').style.width = ship.hull * 100 + '%'; $('hull').style.background = ship.hull < 0.5 ? '#ff5a3c' : '#8fd6a0';
     let info = `${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.coast) { const R = here.R + Math.max(0, ship.h), G = pullOf(here, ship.pos.subtract(here.pos).normalize(), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
@@ -754,17 +769,18 @@ function step(dt) {
   camera.position = camAbs.subtract(focus);
   shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
   if (car) { car.m.root.position = car.pos.subtract(focus); car.m.root.rotationQuaternion = car.q; car.m.root.setEnabled(car.P === body || Vector3.Distance(car.pos, focus) < 5000); if (car.on && mode === 'foot') { const s = car.seat(astro, time); astro.root.setEnabled(!!s); if (s) { astro.root.position = car.m.root.position.add(rot(s, car.q)); astro.root.rotationQuaternion = car.type === 'skate' ? car.q.multiply(Quaternion.RotationAxis(UP, 1.2)) : car.q; } } }
-  trains.draw(focus); traffic.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
+  trains.draw(focus); traffic.draw(focus); parked.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
-  sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; const dull = body === home && hk < 14 ? weather.now.dim : 0; sunLight.intensity = 1.1 * (1 - over) * (1 - dull) * (1 - deep * 0.95);
+  sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; const dull = body === home && hk < 14 ? weather.dim ?? 0 : 0; sunLight.intensity = 1.1 * (1 - over) * (1 - dull) * (1 - deep * 0.95);
+  if (body === home && !sysId && moonK > 0.01 && mu < -0.03) { sunLight.direction = moonDir.scale(-1); sunLight.position = moonDir.scale(250); sunLight.diffuse.set(0.55, 0.68, 1); sunLight.intensity = 0.09 * moonK * (1 - dull * 0.9); } // moonlight, with its own shadows
   const inside = mode === 'foot' && body === home ? tunnels.at(up, r + 0.5) : null, dark = inside ? !inside.open && r < inside.g - 2 : mode === 'foot' && body === home && r < home.ground(up).r - 3; shade += ((dark ? 1 : 0) - shade) * ease(5, dt); sunLight.intensity *= 1 - shade;
-  ambient.direction = up; ambient.intensity = 1 - shade * 0.45 + (body === home ? weather.flash * (1 - shade) * 0.5 : 0); const k = thick * day * (1 + over * 1.4 + dull * 0.5); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
+  ambient.direction = up; ambient.intensity = 1 - shade * 0.45 + (body === home ? weather.flash * (1 - shade) * 0.5 : 0); const k = thick * day * (1 + over * 1.4 + dull * 0.5) * (body === home ? 1 + dusk * 1.3 : 1); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
   const nearGround = body.landable && (mode === 'foot' || ship.alt < 200), lamp = nearGround ? Math.max(shade * 0.5, 1 - smooth(-0.1, 0.12, mu)) : 0, nose = mode === 'ship' ? rot(FWD, ship.q) : player.heading;
   torch.intensity = lamp; torch.position = up.scale(mode === 'ship' ? 1 : 2.2); torch.direction = nose.subtract(up.scale(0.18)).normalize();
 
-  const camF = rot(FWD, camera.rotationQuaternion), ctx = { cam: camAbs, focus, q: camera.rotationQuaternion.clone(), spin: sysId ? 0 : clock.spin };
+  const camF = rot(FWD, camera.rotationQuaternion), ctx = { cam: camAbs, focus, q: camera.rotationQuaternion.clone(), spin: sysId ? 0 : clock.spin }; if (a && !sysId) { const m = Math.max(...sc, 1e-4); ctx.tint = Vector3.Lerp(Vector3.OneReadOnly, new Vector3(sc[0] / m, sc[1] / m, sc[2] / m), thick); }
   for (const m of live) { m.setVector3('uCam', camera.position); m.setVector3('uFwd', camF); m.setFloat('uTime', time % 3600); }
   if (!sysId) {
     const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), photoMats); streets.update(d, eh, mode === 'ship' ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0);
@@ -774,12 +790,13 @@ function step(dt) {
   { const a = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, engine.getAspectRatio(camera))); ctx.view = { f: camF, c: Math.cos(a), s: Math.sin(a) }; }
   if (!sysId && body === home && eh0(focus) < 20000) city.update(up, mode === 'ship' ? ship.alt : car?.on ? car.alt : 0, mode === 'ship' ? ship.vel.length() : 0, focus, camera.position, frame); else city.hide();
   if (!sysId && body === home) tunnels.update(up, eh0(focus), mode === 'ship' ? ship.vel.length() : 0, focus, frame, camAbs.subtract(home.pos).normalize()); else tunnels.hide();
+  const onEarth = body === home && !sysId, veil = ctx.veil = onEarth && thick > 0.001 ? 1 - smooth(22, 110, hk) : 0; // 1 on the ground, 0 in space
   for (const b of bodies) b.update(ctx);
   if (frame % 30 === 1) nearMaps();
   updateEarth(dt, focus, body);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', nearGround || ship.alt < 300 ? 1 : 0); }
-  sky.update(camera.position, 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0), ctx.spin);
-  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? traffic.meshes : []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
+  sky.update(camera.position, onEarth ? (1 - veil * smooth(-0.3, -0.09, mu)) * (1 - 0.4 * moonK) : 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0), ctx.spin, veil);
+  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? [...traffic.meshes, ...parked.meshes] : []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
 
   for (const c of crystals) {
     const on = !c.taken && c.sys === sysId && c.planet === body && hk < body.R / 1000 * 4; c.node.setEnabled(on); if (!on) continue; c.node.position = c.pos.subtract(focus); c.gem.rotation.y = time * 1.4; c.gem.position.y = 2 + Math.sin(time * 2) * 0.25;
@@ -848,11 +865,11 @@ function menuCamera(dt, pos, q) {
   return { pos: at, q: Quaternion.Slerp(Quaternion.Slerp(aside, down, smooth(0, 0.35, dive.t)), q, smooth(0.62, 1, dive.t)) };
 }
 function endDive() { dive = null; home.hold = false; playing = true; $('hud').hidden = false; sound.thud(); shakeAmt = 0.25; const c = crystals.find((q) => q.planet === home); say(origin[0], c.taken ? 'Board your ship and go' : 'Find the crystal, or board your ship', 6000); }
-const root = () => (started ? 'pause' : 'home'), screens = ['home', 'pause', 'map', 'live', 'garage', 'hangar', 'earth', 'extras', 'controls', 'settings', 'credits'], opener = {};
+const root = () => (started ? 'pause' : 'home'), screens = ['home', 'pause', 'live', 'garage', 'hangar', 'earth', 'extras', 'controls', 'settings', 'credits'], opener = {};
 const buttons = () => [...document.querySelectorAll('#start section:not([hidden]) :is(button, input, select)')].filter((b) => !b.disabled && !b.hidden && b.offsetWidth);
 const show = (n) => {
   if (n !== root()) opener.last = document.activeElement; $('start').classList.toggle('paused', n === 'pause'); screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' ? 'hangar' : 'space';
-  if (n === 'map') drawMap(); if (n === 'extras') drawExtras(); if (n === 'earth') drawEarth(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === root() && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : n === 'pause' ? $('resume') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
+  if (n === 'extras') drawExtras(); if (n === 'earth') drawEarth(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === root() && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : n === 'pause' ? $('resume') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
 };
 $('start').addEventListener('focusin', (e) => { if (e.target.tagName === 'BUTTON') sound.tick(); });
 $('start').addEventListener('mouseover', (e) => { const b = e.target.closest('button'); if (b && !b.disabled && b !== document.activeElement && document.activeElement !== $('find')) b.focus({ preventScroll: true, focusVisible: true }); });
@@ -881,7 +898,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ...['Freight trains', 'Parked cars', 'Station buildings', 'Sea ice', 'Ocean currents'].map((q) => [q, 0, 'Not yet'])], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ['Parked cars', 1, 'Where parking is mapped'], ...['Freight trains', 'Station buildings', 'Sea ice', 'Ocean currents'].map((q) => [q, 0, 'Not yet'])], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -891,7 +908,7 @@ function drawExtras() {
 }
 for (const c of crystals) if (opts.taken.includes(crystalId(c))) c.taken = true;
 dress();
-$('rides').replaceChildren(...Object.entries(TYPES).map(([id, T], i) => { const b = document.createElement('button'), s = document.createElement('small'); b.className = 'ridecard'; b.style.setProperty('--c', ['#d92f8a', '#ff8a1e', '#2980b9', '#8e3bc4'][i % 4]); s.textContent = `${Math.round(T.boost * 3.6)} km/h`; b.append(T.name, s); b.onclick = () => getIn(id); return b; })); $('callship').onclick = callShip;
+const drawRides = () => $('rides').replaceChildren(...Object.entries(TYPES).map(([id, T], i) => { const b = document.createElement('button'), s = document.createElement('small'); b.className = 'ridecard'; b.style.setProperty('--c', ['#d92f8a', '#ff8a1e', '#2980b9', '#8e3bc4'][i % 4]); s.textContent = `${Math.round(T.boost * speedUnit('kmh')[0])} ${speedUnit('kmh')[1]}`; b.append(T.name, s); b.onclick = () => getIn(id); return b; })); drawRides(); $('callship').onclick = callShip;
 // Places worth seeing. The northern lights button goes where they really are right now, if there are any.
 const SIGHTS = [['Northern lights', null], ['Kīlauea volcano', -155.283, 19.408], ['Etna volcano', 15.012, 37.738], ['Stromboli volcano', 15.222, 38.797], ['Golden Gate Bridge', -122.4752, 37.8085], ['Tower Bridge', -0.0742, 51.5072], ['Brooklyn Bridge', -73.9935, 40.7025], ['Pyramids', 31.133, 29.976]], POLAR = [['Tromsø', 18.95, 69.65], ['Fairbanks', -147.7, 64.85], ['Yellowknife', -114.37, 62.46], ['Murmansk', 33.08, 68.96], ['Davis, Antarctica', 77.97, -68.58], ['Reykjavík', -21.94, 64.15], ['Kiruna', 20.23, 67.86], ['Nuuk', -51.72, 64.18], ['Utqiaġvik', -156.79, 71.29], ['Churchill', -94.17, 58.77], ['Longyearbyen', 15.63, 78.22], ['Tiksi', 128.87, 71.64], ['Dikson', 80.52, 73.51], ['Iqaluit', -68.52, 63.75], ['McMurdo, Antarctica', 166.67, -77.85]];
 function lightsNow() {
@@ -905,34 +922,50 @@ let pausedAt = 0;
 const flatMap = new FlatMap($('live'), places, (p) => setMark(p)); $('cities').append(...places.cities.map((c) => { const o = document.createElement('option'); o.value = c[0]; return o; }));
 const whereAmI = () => { const p = (mode === 'ship' ? ship.pos : player.pos).subtract(home.pos), l = p.length(); if (sysId || l > home.R * 6) return null; const up = p.scale(1 / l), [lon, lat] = lonLatOf(up.x, up.y, up.z), f = mode === 'ship' ? rot(FWD, ship.q) : player.heading, north = tangent(UP, up), east = Vector3.Cross(north, up).scale(-1); return { lon, lat, up, turn: Math.atan2(dot(f, east), dot(f, north)) }; };
 function mapInfo(note) {
-  if (flatMap.space) { const b = picked?.b, here = picked && picked.sys === sysId; $('fastlive').hidden = $('unmark').hidden = !b; $('golive').hidden = !here; $('liveinfo').textContent = b ? `${b.name}${here ? ` · ${fmt(Math.max(0, Vector3.Distance(b.pos, mode === 'ship' ? ship.pos : player.pos) - b.R))} away` : ' · in the second star system'}${b.gravity && b.def.type !== 'hole' ? ` · gravity ${b.gravity.toFixed(2)} m/s²` : ''}` : 'Click a planet, a star or a station'; if (picked && !here && sysId) $('liveinfo').textContent = `${b.name} · in the solar system`; if (b) $('golive').textContent = 'Fly there'; flatMap.draw(); return; }
+  if (flatMap.space) { const b = picked?.b, here = picked && picked.sys === sysId; $('fastlive').hidden = $('unmark').hidden = !b; $('golive').hidden = !here || !started; $('liveinfo').textContent = b ? `${b.name}${here ? ` · ${fmt(Math.max(0, Vector3.Distance(b.pos, mode === 'ship' ? ship.pos : player.pos) - b.R))} away` : ' · in the second star system'}${b.gravity && b.def.type !== 'hole' ? ` · gravity ${b.gravity.toFixed(2)} m/s²` : ''}` : 'Click a planet, a star or a station'; if (picked && !here && sysId) $('liveinfo').textContent = `${b.name} · in the solar system`; if (b) $('golive').textContent = 'Fly there'; flatMap.draw(); return; }
   $('fastlive').hidden = !mark.on;
-  const me = flatMap.me; flatMap.mark = mark.on ? mark : null; $('golive').hidden = $('unmark').hidden = !mark.on; const far = mark.on && me ? ` · ${fmt(Math.acos(clamp(dot(me.up, mark.dir), -1, 1)) * home.R)} away` : '';
-  $('liveinfo').textContent = note ?? (mark.on ? `${mark.name}${far}` : 'Click the map or a city to mark where you want to go'); if (mark.on) $('golive').textContent = `Fly to ${mark.name.length > 22 ? 'the mark' : mark.name}`; flatMap.draw();
+  const me = flatMap.me; flatMap.mark = mark.on ? mark : null; $('unmark').hidden = !mark.on; $('golive').hidden = !mark.on || !started; const far = mark.on && me ? ` · ${fmt(Math.acos(clamp(dot(me.up, mark.dir), -1, 1)) * home.R)} away` : '';
+  $('liveinfo').textContent = note ?? (mark.on ? `${mark.name}${far} · ${clockAt(mark.lon)} sun time` : started ? 'Click the map or a city to mark where you want to go' : 'Click the map or a city to choose where to start'); if (mark.on) $('golive').textContent = `Fly to ${mark.name.length > 22 ? 'the mark' : mark.name}`; flatMap.draw();
 }
+const spotName = (p) => { if (p.name) return p.name; const near = places.near(p.lon, p.lat, 60, 1)[0]; return near ? (near.d < 6 ? near.name : `Near ${near.name}`) : places.at(p.lon, p.lat).name; };
+flatMap.over = (p, e) => { const t = $('tip'); t.hidden = !p; if (!p) return; t.textContent = spotName(p); const right = e.clientX > innerWidth - 260; t.style.left = e.clientX + (right ? -18 : 18) + 'px'; t.style.top = e.clientY + 16 + 'px'; t.style.transform = right ? 'translateX(-100%)' : ''; };
 function setMark(p) {
-  const near = p.name ? null : places.near(p.lon, p.lat, 60, 1)[0], at = places.at(p.lon, p.lat); Object.assign(mark, { on: true, lon: p.lon, lat: p.lat, dir: lonLat(p.lon, p.lat), name: p.name ?? (near ? (near.d < 6 ? near.name : `Near ${near.name}`) : at.name) }); target = mark; if (ship.nav?.mark) ship.nav = null; mapInfo();
+  Object.assign(mark, { on: true, lon: p.lon, lat: p.lat, dir: lonLat(p.lon, p.lat), name: spotName(p) }); target = mark; if (ship.nav?.mark) ship.nav = null; mapInfo();
 }
 // The map of space, and jumping straight to anything on either map.
 let picked = null; const spaceMap = new SpaceMap($('live'), (b, sys) => { picked = { b, sys }; mapInfo(); });
 function mapKind(kind) {
+  $('tip').hidden = true;
   if (kind !== 'space') { opts.map = kind; keep(); flatMap.kind = kind; flatMap.space = null; } else { picked = null; spaceMap.sel = null; spaceMap.set({ systems, craft: craft.list.filter((c) => !c.minor), me: { sys: sysId, pos: mode === 'ship' ? ship.pos : player.pos }, spin: clock.spin }); flatMap.space = spaceMap; spaceMap.fit(sysId); }
   if (flatMap.kind === 'photo') flatMap.z = Math.min(flatMap.z, 14.5); document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('find').hidden = kind === 'space'; mapInfo();
 }
-document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if (b.dataset.map !== 'space') { flatMap.me = sysId ? null : whereAmI(); if (flatMap.space && flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 7); } mapKind(b.dataset.map); }; });
+document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if (b.dataset.map !== 'space') { flatMap.me = sysId || !started ? null : whereAmI(); if (flatMap.space && flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 7); } mapKind(b.dataset.map); }; });
 function jump(b, sys) {
-  begin(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sys !== sysId) { mode = 'ship'; enterSystem(sys); }
+  const first = !started; begin(); if (first) endDive(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sys !== sysId) { mode = 'ship'; enterSystem(sys); }
   mode = 'ship'; cockpit = false; astro.root.setEnabled(false); endDrive(); Object.assign(ship, { coast: false, landed: false, auto: false, nav: null, face: null, spot: null, turbo: false, turboK: 0 });
   if (b.craft) { const o = b.pos.subtract(home.pos).normalize().add(tangent(UP, b.pos.subtract(home.pos).normalize())).normalize(); ship.pos = b.pos.add(o.scale(b.R * 1.8 + 40)); ship.vel.setAll(0); ship.q = look(o.scale(-1), UP); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, body: home }); } else placeNear(b, b.def.type === 'sun' || b.def.type === 'hole' ? 14 : b.def.ring ? 4.4 : 3);
   target = b; camAbs = ship.pos.clone(); flashNow(0.9); sound.warpDown(); say(b.name, b.facts, 7000);
 }
 $('fastlive').onclick = () => { if (flatMap.space) { if (picked) jump(picked.b, picked.sys); } else if (mark.on) travel([mark.name, mark.lon, mark.lat]); };
+const mini = new MiniMap($('mini'), flatMap, places);
+/** The round map in the corner: streets on the Earth, planets everywhere else. */
+function drawMini(here, pos, hh) {
+  const at = (p) => { const q = p.subtract(home.pos).normalize(); return lonLatOf(q.x, q.y, q.z); }, inShip = mode === 'ship';
+  if (here === home && hh < home.R * 1.2) {
+    const me = whereAmI(); if (!me) return; const v = inShip ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0, marks = []; if (!inShip) marks.push([...at(ship.pos), '#4f9be0', 7, Vector3.Distance(ship.pos, pos) < 2e5, 'S']); if (car && !car.on && car.P === home) marks.push([...at(car.pos), '#8fd6a0', 7, carGap() < 2e4, 'V']); if (mark.on) marks.push([mark.lon, mark.lat, '#ffc21a', 6, true]);
+    mini.earth(me, Math.max(car?.on ? 260 : 170, inShip ? 320 + Math.max(0, hh - Math.max(0, home.ground(me.up).r - home.R)) * 1.6 : 0, v * 9), opts.map === 'photo' ? 'photo' : 'street', marks); return;
+  }
+  const f = inShip ? rot(FWD, ship.q) : player.heading, l = Math.hypot(f.x, f.z) || 1, c = f.x / l, s = f.z / l; mini.space(bodies.map((b) => { const x = b.pos.x - pos.x, z = b.pos.z - pos.z, d = Vector3.Distance(b.pos, pos); return { name: b.name, x: x * s - z * c, y: -(x * c + z * s), d, near: b === here, col: SPOT[b.name] ?? '#c9b8e8' }; }), target?.name);
+}
+const SPOT = { Sun: '#ffd34d', Earth: '#4f9be0', Moon: '#cfcfcf', Mars: '#d0653a', Venus: '#e9cf97', Jupiter: '#d9b48c', Saturn: '#e6cf9a', Neptune: '#4a6fe0', Nova: '#ffb27a' };
 function openMap() {
+  $('closelive').textContent = started ? 'Close map' : 'Back'; $('fastlive').textContent = started ? 'Fast travel' : 'Start here'; $('mecentre').hidden = !started;
+  if (!started) { show('live'); flatMap.me = null; mapKind(opts.map); if (mark.on) flatMap.centre(mark.lon, mark.lat, 4); else flatMap.centre(10, 25, Math.max(1.5, Math.log2($('live').clientWidth / 256) - 0.1)); mapInfo(); return; }
   pause(); show('live'); if (sysId || Vector3.Distance(mode === 'ship' ? ship.pos : player.pos, home.pos) > home.R * 8) { mapKind('space'); return; } mapKind(opts.map); flatMap.me = whereAmI(); if (flatMap.me && mark.on) flatMap.fit(flatMap.me, mark); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, clamp(7.5 - Math.log2(1 + Math.max(0, ship.h) / 2e5), 2, 7.5)); mapInfo();
 }
-$('find').onchange = () => { const t = $('find').value.trim().toLowerCase(); if (!t) return; const c = places.cities.find((q) => q[0].toLowerCase() === t) ?? places.cities.find((q) => q[0].toLowerCase().startsWith(t)) ?? places.cities.find((q) => q[0].toLowerCase().includes(t)); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); };
-$('zin').onclick = () => flatMap.zoom(1); $('zout').onclick = () => flatMap.zoom(-1); $('mecentre').onclick = () => { if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 9); };
-$('unmark').onclick = () => { if (flatMap.space) { picked = null; spaceMap.sel = null; mapInfo(); return; } mark.on = false; if (ship.nav?.mark) ship.nav = null; if (target === mark) target = byName('Moon'); mapInfo(); }; $('closelive').onclick = () => begin();
+$('find').onchange = () => { const t = $('find').value.trim().toLowerCase(); if (!t) return; const c = places.cities.find((q) => q[0].toLowerCase() === t) ?? places.cities.find((q) => q[0].toLowerCase().startsWith(t)) ?? places.cities.find((q) => q[0].toLowerCase().includes(t)); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); }; $('choose').onclick = openMap;
+$('zin').onclick = () => flatMap.step(1); $('zout').onclick = () => flatMap.step(-1); $('mecentre').onclick = () => { if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 9); };
+$('unmark').onclick = () => { if (flatMap.space) { picked = null; spaceMap.sel = null; mapInfo(); return; } mark.on = false; if (ship.nav?.mark) ship.nav = null; if (target === mark) target = byName('Moon'); mapInfo(); }; $('closelive').onclick = () => { if (started) begin(); else show('home'); };
 $('golive').onclick = () => {
   const goal = flatMap.space ? picked?.b : mark; if (!goal) return; begin(); if (ship.dead) return; if (mode === 'foot') { if (car?.on || Vector3.Distance(player.pos, ship.pos) > 10) { target = goal; say(`${goal.name} marked`, 'Go to your ship, get in and press F', 5000); return; } interact(); }
   target = goal; endDrive(); Object.assign(ship, { nav: goal, face: null, auto: false, spot: null, safety: true }); say(`Flying to ${the(goal)}`, '', 2500);
@@ -954,23 +987,12 @@ let held = false; document.addEventListener('pointerlockchange', () => { const o
 addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && started && (!$('s-live').hidden || !$('s-garage').hidden) && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyG' && !typing || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
+for (const k of ['speed', 'dist', 'space', 'temp']) { const e = $('u-' + k); e.value = units[k]; e.onchange = () => { units[k] = e.value; opts.units = { ...units }; keep(); drawRides(); updateNav(); }; }
 $('quality').value = opts.quality; $('quality').onchange = (e) => { opts.quality = e.target.value; delete opts.auto; keep(); setQuality(); }; $('fpson').checked = opts.fps; $('fpson').onchange = (e) => { opts.fps = e.target.checked; keep(); };
 $('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 
-// The world map: click anywhere to go there. The dark part is where it is night.
-const mapImg = new Image(); mapImg.src = '/tex/s/earth.jpg'; mapImg.onload = () => { if (!$('s-map').hidden) drawMap(); };
-function drawMap() {
-  const c = $('map'), g = c.getContext('2d'), W = 256, H = 128, sun = sunFrom(), o = document.createElement('canvas'); o.width = W; o.height = H; const og = o.getContext('2d'), im = og.createImageData(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = lonLat((x + 0.5) / W * 360 - 180, 90 - (y + 0.5) / H * 180), k = (y * W + x) * 4; im.data[k + 2] = 24; im.data[k + 3] = 175 * smooth(0.08, -0.16, v.x * sun.x + v.y * sun.y + v.z * sun.z); }
-  og.putImageData(im, 0, 0); if (mapImg.complete) g.drawImage(mapImg, 0, 0, c.width, c.height); g.drawImage(o, 0, 0, c.width, c.height);
-  const pin = (lon, lat, cl) => { const i = document.createElement('i'); i.className = cl; i.style.left = (lon + 180) / 3.6 + '%'; i.style.top = (90 - lat) / 1.8 + '%'; return i; }, p = (mode === 'ship' ? ship.pos : player.pos).subtract(home.pos), l = p.length(), at = sysId || l > home.R * 3 ? null : lonLatOf(p.x / l, p.y / l, p.z / l);
-  $('pins').replaceChildren(...STARTS.map((s) => pin(s[1], s[2], '')), ...(at ? [pin(at[0], at[1], 'here')] : []));
-}
-const mapAt = (e) => { const r = $('map').getBoundingClientRect(), x = clamp((e.clientX - r.left) / r.width, 0, 1), y = clamp((e.clientY - r.top) / r.height, 0, 1), lon = x * 360 - 180, lat = clamp(90 - y * 180, -89, 89), s = STARTS.find((q) => Math.hypot(q[1] - lon, q[2] - lat) < 3.2); if (s) return s; const p = places.at(lon, lat), c = places.near(lon, lat, 150, 1)[0]; return [p.land && c ? `${c.name}, ${p.name}` : p.name, lon, lat]; };
 const clockAt = (lon) => { const t = hourAt(lon), m = Math.floor(t * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-$('map').onmousemove = (e) => { const s = mapAt(e); $('mapinfo').textContent = `${s[0]} · ${clockAt(s[1])} sun time`; };
-$('map').onclick = (e) => { travel(mapAt(e)); };
 
 /** Moves the parked ship and the player off any building or tree they were put inside. */
 function clearSpot() {
@@ -1018,4 +1040,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

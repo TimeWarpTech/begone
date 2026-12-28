@@ -1,4 +1,5 @@
 // The sky and the sea as they are right now: the aurora forecast of NOAA and the wave forecast of Open-Meteo.
+import { degC, tall } from './units.js';
 import { Constants, RawTexture, Texture, Vector3 } from './babylon.js';
 import { lonLatOf, unpack } from './terrain.js';
 const LIGHTS = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json', WAVES = 'https://marine-api.open-meteo.com/v1/marine', RAD = Math.PI / 180, dot = Vector3.Dot;
@@ -66,5 +67,5 @@ export class Sea {
     let h = 0; const n = d.clone(); for (const w of this.w) { if (!w.a) continue; const q = (w.k * dot(w.D, p) - w.o * this.t) % (2 * Math.PI); h += w.a * f * Math.sin(q); n.subtractInPlace(w.D.scale(w.a * w.k * f * Math.cos(q))); } g.r += h; g.n = n.normalize(); return g;
   }
   /** What to tell the player about the water. */
-  get text() { const s = this.now?.data, q = this.tide, up = q ? `Tide ${q.now < 0 ? '−' : '+'}${Math.abs(q.now).toFixed(1)} m, ${q.up ? 'rising' : 'falling'}` : ''; return up + (up && s ? ' · ' : '') + (s ? `Waves ${Math.hypot(s.wind[0], s.swell[0]).toFixed(1)} m${s.temp == null ? '' : ` · water ${Math.round(s.temp)} °C`}` : ''); }
+  get text() { const s = this.now?.data, q = this.tide, up = q ? `Tide ${q.now < 0 ? '−' : '+'}${tall(Math.abs(q.now), 1)}, ${q.up ? 'rising' : 'falling'}` : ''; return up + (up && s ? ' · ' : '') + (s ? `Waves ${tall(Math.hypot(s.wind[0], s.swell[0]), 1)}${s.temp == null ? '' : ` · water ${degC(s.temp + 273.15)}`}` : ''); }
 }

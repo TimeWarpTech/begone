@@ -51,6 +51,10 @@ export class Planet {
     this.roots = []; this.live = new Set(); this.active = false; this.propTiles = [];
   }
 
+  /** A field of trees or other scenery: one mesh repeated at every matrix in `buf`. */
+  plant(kind, buf) { const p = new Mesh(kind, this.scene); templates[kind].data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 }); p.isPickable = false; p.receiveShadows = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p; }
+  /** Real gravity here: weaker with height, and on Earth a little stronger toward the poles. */
+  pull(d, r) { const s = d.y * d.y; return (this.def.name === 'Earth' ? 9.780327 * (1 + 0.0053024 * s - 0.0000058 * 4 * s * (1 - s)) : this.gravity) * (this.R / Math.max(r, 1)) ** 2; }
   ground(dir) { const g = this.terrain.ground(dir.x, dir.y, dir.z); return { r: g.r, n: new Vector3(...g.n), liquid: g.liquid }; }
   air(h) { return this.def.air ? this.def.air(h) : { T: 0, P: 0, rho: 0 }; }
 

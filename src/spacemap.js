@@ -1,0 +1,34 @@
+// The map of space: both star systems seen from above. Directions are real; distances are squeezed so that everything fits.
+const AU = 1.495978707e11, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), LOOK = { Sun: ['#ffd34d', 26], Nova: ['#ffb27a', 26], Mercury: ['#b3a79a', 5], Venus: ['#e9cf97', 8], Earth: ['#4f9be0', 9], Moon: ['#cfcfcf', 4], Mars: ['#d0653a', 7], Jupiter: ['#d9b48c', 17], Saturn: ['#e6cf9a', 15], Uranus: ['#9fe0e6', 12], Neptune: ['#4a6fe0', 12], 'Black hole': ['#000000', 13], Verdia: ['#5fb35a', 9], Selene: ['#c9ccd6', 5], Rustara: ['#c26a3a', 8], Glacius: ['#a9dcf2', 8], Infernis: ['#e0482a', 7], Xenia: ['#b36ae0', 8], Colossus: ['#e0a07a', 19] };
+export class SpaceMap {
+  constructor(canvas, on) { Object.assign(this, { c: canvas, g: canvas.getContext('2d'), on, x: 0, y: 0, s: 1, sel: null, bodies: [], stars: Array.from({ length: 420 }, () => [Math.random(), Math.random(), Math.random()]) }); }
+  /** `systems`: two lists of bodies, `craft`: stations near Earth, `me`: {sys, pos}, `spin`: how far the Earth's axes have turned. */
+  set({ systems, craft, me, spin }) {
+    this.bodies = []; const star = systems.map((l) => l.find((b) => b.def.type === 'sun'));
+    const place = (p, i) => { const S = star[i].pos, dx = p.x - S.x, dy = p.y - S.y, dz = p.z - S.z, d = Math.hypot(dx, dy, dz) / AU, a = Math.atan2(dz, dx) + (i ? 0 : spin), r = d < 0.05 ? 0 : 74 * Math.log(1 + d / 0.22) + 22; return [(i ? 900 : 0) + Math.cos(a) * r, -Math.sin(a) * r, r]; };
+    systems.forEach((l, i) => l.forEach((b) => { if (b.name === 'Moon') return; const [x, y, r] = place(b.pos, i), [col, size] = LOOK[b.name] ?? ['#cccccc', 7]; this.bodies.push({ b, sys: i, x, y, r, col, size, ring: !!b.def.ring }); }));
+    const E = this.bodies.find((q) => q.b.name === 'Earth'), M = systems[0].find((b) => b.name === 'Moon'), a = Math.atan2(M.pos.z - E.b.pos.z, M.pos.x - E.b.pos.x) + spin; this.bodies.push({ b: M, sys: 0, x: E.x + Math.cos(a) * 19, y: E.y - Math.sin(a) * 19, col: LOOK.Moon[0], size: 4, moon: E, small: 1.5 }); craft.forEach((b, i) => this.bodies.push({ b, sys: 0, x: E.x + Math.cos(i * 1.4 + 2.4) * (b.name.startsWith('Webb') ? 27 : 13), y: E.y + Math.sin(i * 1.4 + 2.4) * (b.name.startsWith('Webb') ? 27 : 13), col: '#ffffff', size: 1.6, small: 2.6 }));
+    this.me = null; if (me) { const near = this.bodies.filter((q) => q.sys === me.sys && !q.small).map((q) => [q, Math.hypot(q.b.pos.x - me.pos.x, q.b.pos.y - me.pos.y, q.b.pos.z - me.pos.z)]).sort((p, q) => p[1] - q[1])[0], [x, y] = near[1] < 0.03 * AU ? [near[0].x + near[0].size * 0.75, near[0].y - near[0].size * 0.75] : place(me.pos, me.sys); this.me = { x, y, sys: me.sys }; }
+  }
+  fit(i) { const W = this.c.clientWidth, H = this.c.clientHeight; this.s = Math.min(W / 960, H / 1010); this.x = i ? 900 : 0; this.y = 0; this.y = -22; if (W / this.s > 1750) this.x = 420; this.draw(); }
+  zoom(d, px = this.c.clientWidth / 2, py = this.c.clientHeight / 2) { const ox = px - this.c.clientWidth / 2, oy = py - this.c.clientHeight / 2, a = this.s; this.s = clamp(this.s * 2 ** d, 0.25, 14); this.x += ox / a - ox / this.s; this.y += oy / a - oy / this.s; this.draw(); }
+  pan(dx, dy) { this.x = clamp(this.x - dx / this.s, -600, 1500); this.y = clamp(this.y - dy / this.s, -600, 600); this.draw(); }
+  at(q) { return [this.c.clientWidth / 2 + (q.x - this.x) * this.s, this.c.clientHeight / 2 + (q.y - this.y) * this.s]; }
+  shows(q) { return !q.small || this.s > q.small || q.b === this.sel; }
+  click(px, py) { let best = null, bd = 26; for (const q of this.bodies) { if (!this.shows(q)) continue; const [x, y] = this.at(q), d = Math.hypot(px - x, py - y) - q.size * Math.sqrt(this.s) * 0.6; if (d < bd) { bd = d; best = q; } } if (best) { this.sel = best.b; this.on(best.b, best.sys); } }
+  draw() {
+    const { c, g } = this, W = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
+    g.setTransform(r, 0, 0, r, 0, 0); g.fillStyle = '#080312'; g.fillRect(0, 0, W, H); for (const [x, y, k] of this.stars) { g.fillStyle = `rgba(230,225,255,${0.15 + k * 0.6})`; g.fillRect(x * W, y * H, k > 0.93 ? 2 : 1, k > 0.93 ? 2 : 1); }
+    const k = Math.sqrt(this.s); g.lineWidth = 1; for (const q of this.bodies) { if (!q.r || q.small) continue; const [x, y] = this.at({ x: q.sys ? 900 : 0, y: 0 }); g.strokeStyle = q.b.def.type === 'hole' ? '#8e3bc466' : '#ffffff26'; g.setLineDash(q.b.def.type === 'hole' ? [4, 7] : []); g.beginPath(); g.arc(x, y, q.r * this.s, 0, 7); g.stroke(); } g.setLineDash([]);
+    for (const [t, x] of [['Solar system', 0], ['Second galaxy', 900]]) { const [a, b] = this.at({ x, y: -425 }); g.font = `400 ${Math.max(17, 26 * k)}px Bangers, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ff8a1e'; g.fillText(t, a, b); }
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const q of this.bodies) {
+      if (!this.shows(q)) continue; const [x, y] = this.at(q), R = Math.max(1.5, q.size * k), hole = q.b.def?.type === 'hole', sun = q.b.def?.type === 'sun';
+      if (sun || hole) { const h = g.createRadialGradient(x, y, R * 0.7, x, y, R * 2.6); h.addColorStop(0, hole ? '#ff9a3ccc' : q.col + 'aa'); h.addColorStop(1, '#00000000'); g.fillStyle = h; g.beginPath(); g.arc(x, y, R * 2.6, 0, 7); g.fill(); }
+      g.fillStyle = q.col; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); if (!sun && !hole && R > 3) { const [sx, sy] = this.at({ x: q.sys ? 900 : 0, y: 0 }), l = Math.hypot(sx - x, sy - y) || 1, h = g.createRadialGradient(x + (sx - x) / l * R * 0.6, y + (sy - y) / l * R * 0.6, R * 0.2, x, y, R * 1.05); h.addColorStop(0, '#ffffff44'); h.addColorStop(0.5, '#00000000'); h.addColorStop(1, '#000000aa'); g.fillStyle = h; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
+      if (q.ring) { g.strokeStyle = '#e6d3a8cc'; g.lineWidth = R * 0.22; g.beginPath(); g.ellipse(x, y, R * 1.75, R * 0.55, -0.35, 0, 7); g.stroke(); } if (q.b === this.sel) { g.strokeStyle = '#ffc21a'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, R + 7, 0, 7); g.stroke(); }
+      g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; const name = hole && q.sys ? 'Black hole (way back)' : q.b.name; g.strokeText(name, x + R + 7, y); g.fillStyle = q.b === this.sel ? '#ffc21a' : '#f0e8d8'; g.fillText(name, x + R + 7, y);
+    }
+    if (this.me) { const [x, y] = this.at(this.me); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 24); g.lineTo(x + 7, y - 10); g.lineTo(x, y - 2); g.lineTo(x - 7, y - 10); g.closePath(); g.fill(); g.stroke(); g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; g.strokeText('You', x - 12, y - 33); g.fillStyle = '#7dffe0'; g.fillText('You', x - 12, y - 33); }
+  }
+}

@@ -10,7 +10,8 @@ A 3D space game in the browser, built with Babylon.js. Start anywhere on the rea
 | On foot | |
 |---|---|
 | WASD, mouse, Shift, Space | walk, look, run, jump (hold for jetpack) |
-| E or click | board the ship |
+| E or click | board the ship, or get in and out of a vehicle |
+| **G** | choose a vehicle: car, motorcycle, bicycle, skateboard, boat, plane, helicopter, balloon |
 
 | In the ship | |
 |---|---|
@@ -20,16 +21,21 @@ A 3D space game in the browser, built with Babylon.js. Start anywhere on the rea
 | R | warp drive |
 | Tab, F | choose a destination, fly there by itself |
 | E | land, then get out |
-| V, X | cockpit view, safety on/off |
+| V, X, Z | cockpit view, safety on/off, engines off (free fall and orbits) |
 
-Anywhere: **M** opens the map to find a city and mark it, **T** speeds up time, **Esc** or **P** opens the menu.
+Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (streets, satellite or all of space) to mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
 
 ## What is real
 
-- Planet sizes, distances, gravity and air. Planet positions and the day/night line come from the date and time.
+- Planet sizes, distances and air.
+- Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up. The second galaxy's worlds have invented values.
+- Planet positions and the day/night line come from the date and time.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap. Colours and windows are mostly invented, and unknown heights are guessed.
-- Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridges lie flat.
+- Roads, railways, rivers, lakes, parks and runways from OpenStreetMap are painted on the ground, everywhere on Earth. Road widths are typical ones, and bridge heights are guessed.
+- Street names on signs and on the map. Forests and parks are where the map says, but each single tree is invented.
+- 1,206 volcanoes from the Smithsonian list, with their height and last eruption. The ones that erupted since 2020 smoke and have lava. The lava's path follows the real slope, but it is not a live eruption.
+- Northern and southern lights, in a ring around the magnetic poles, on the night side only. Their strength is not live data.
 - The Earth screen in the menu shows how much is there. Its numbers come from `node tools/coverage.mjs`, which checks the biggest city of each country.
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
 
@@ -43,4 +49,5 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth
+- Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL

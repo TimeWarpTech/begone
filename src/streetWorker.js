@@ -10,7 +10,7 @@ function tile(x, y) {
   const t = (async () => { const r = await fetch((await url()).replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return { layers: {}, town: false }; if (!r.ok) throw new Error(r.status); const b = new Uint8Array(await r.arrayBuffer()); return { layers: decode(new VectorTile(new Reader(b)).layers), town: b.length > 130000 }; })().catch((e) => { tiles.delete(k); throw e; });
   tiles.set(k, t); if (tiles.size > 28) tiles.delete(tiles.keys().next().value); return t;
 }
-const KEEP = ['landcover', 'landuse', 'park', 'water', 'waterway', 'aeroway', 'transportation'];
+const KEEP = ['landcover', 'landuse', 'park', 'water', 'waterway', 'aeroway', 'transportation', 'transportation_name'];
 function decode(layers) {
   const out = {}; for (const n of KEEP) { const l = layers[n]; if (!l) continue; out[n] = [];
     for (let i = 0; i < l.length; i++) { const f = l.feature(i); if (f.type === 1) continue; const lines = f.loadGeometry(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of lines) for (const p of r) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } out[n].push({ p: f.properties, area: f.type === 3, lines, box: [a, b, c, d] }); } }
@@ -36,7 +36,8 @@ function paint({ layers, town }, x, y, zoom) {
   for (const f of seen('waterway')) if (!f.area && f.p.brunnel !== 'tunnel') line(f, '#1f4a5c', m(RIVER[f.p.class] ?? 2));
   const air = seen('aeroway'); for (const f of air) if (f.area && f.p.class !== 'aerodrome') fill(f, f.p.class === 'runway' ? '#45464a' : '#77777a');
   for (const f of air) if (!f.area) { const run = f.p.class === 'runway'; line(f, run ? '#45464a' : '#5d5e62', m(run ? 45 : 18), null, 'butt'); line(f, run ? '#eeeeea' : '#d9b53a', m(run ? 0.9 : 0.35), run ? [m(30), m(20)] : null, 'butt'); }
-  const all = seen('transportation').filter((f) => f.p.brunnel !== 'tunnel'), kind = (f) => f.p.class.replace('_construction', ''), roads = all.filter((f) => !f.area && WIDE[kind(f)]).sort((a, b) => (a.p.layer ?? 0) - (b.p.layer ?? 0) || ORDER.indexOf(kind(a)) - ORDER.indexOf(kind(b))), width = (f) => m(WIDE[kind(f)] * (f.p.ramp ? 0.6 : 1));
+  // Close up, bridges are real decks above the ground (see cityBuild.js), so they are only painted for the view from afar.
+  const all = seen('transportation').filter((f) => f.p.brunnel !== 'tunnel' && !(close && f.p.brunnel === 'bridge')), kind = (f) => f.p.class.replace('_construction', ''), roads = all.filter((f) => !f.area && WIDE[kind(f)]).sort((a, b) => (a.p.layer ?? 0) - (b.p.layer ?? 0) || ORDER.indexOf(kind(a)) - ORDER.indexOf(kind(b))), width = (f) => m(WIDE[kind(f)] * (f.p.ramp ? 0.6 : 1));
   for (const f of all) if (f.area) fill(f, f.p.class === 'pier' ? '#8a7a62' : '#a39d92');
   const rank = (f) => ORDER.indexOf(kind(f)); if (town) for (const f of roads) if (rank(f) >= 3 && kind(f) !== 'motorway') line(f, '#969189', width(f) + m(5));
   // A slightly see-through road means countryside: the ground shader only puts street lamps in towns.
@@ -44,9 +45,11 @@ function paint({ layers, town }, x, y, zoom) {
   if (close) for (const f of roads) if (rank(f) >= 6 && !f.p.ramp && f.p.surface !== 'unpaved') { line(f, '#e8e6dc', m(0.22), [m(3), m(5)], 'butt'); }
   for (const f of all) if (!f.area && RAIL.includes(f.p.class)) { line(f, '#6f675d', m(3.6), null, 'butt'); if (close) { line(f, '#4a4038', m(2.5), [m(0.4), m(0.8)], 'butt'); line(f, '#b9bcc0', m(1.75), null, 'butt'); line(f, '#5e554b', m(1.35), null, 'butt'); } }
   const d = g.getImageData(0, 0, PX, PX).data, out = new Uint8Array(d.buffer); let mask = null;
-  if (close) { mask = new Uint8Array(MASK * MASK); const s = PX / MASK; for (let j = 0; j < MASK; j++) for (let i = 0; i < MASK; i++) mask[j * MASK + i] = d[((j * s + s / 2) * PX + i * s + s / 2) * 4 + 3] > 200 ? 1 : 0; }
+  if (close) { mask = new Uint8Array(MASK * MASK); const s = PX / MASK; for (let j = 0; j < MASK; j++) for (let i = 0; i < MASK; i++) { const o = ((j * s + s / 2) * PX + i * s + s / 2) * 4; mask[j * MASK + i] = d[o + 3] > 200 ? (d[o + 2] - d[o] > 40 ? 2 : 1) : 0; } }
+  // Street names, as lines in whole-map units.
+  const names = []; if (close) for (const f of seen('transportation_name')) if (f.p.name && !f.area) for (const r of f.lines) names.push([f.p.name, r.flatMap((p) => [Math.floor(x / k) + p.x / EXT, Math.floor(y / k) + p.y / EXT])]);
   for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a && a < 255) { d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; } }
-  return { data: out, mask };
+  return { data: out, mask, names };
 }
 onmessage = async ({ data: q }) => {
   const k = 2 ** (q.z - Z); try { const r = paint(await tile(Math.floor(q.x / k), Math.floor(q.y / k)), q.x, q.y, q.z); postMessage({ id: q.id, ...r }, [r.data.buffer, ...(r.mask ? [r.mask.buffer] : [])]); } catch (e) { postMessage({ id: q.id, error: e.message }); }

@@ -251,6 +251,35 @@ void main(){
   gl_FragColor = vec4(L + dith() * min(1., L.g * 20.), 1. - dot(T, vec3(.3333)) * (1. - day * .9));
 }`;
 
+// ---------- lava ----------
+Effect.ShadersStore.lavaVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 world, viewProjection; varying vec3 vW; varying vec2 vU; varying float vFD;
+void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; vU = uv; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)}; }`;
+Effect.ShadersStore.lavaFragmentShader = HEAD + `
+varying vec2 vU;
+void main(){
+  vec2 p = vec2(vU.x * 1.3, vU.y - uTime * .16); float n = fbm(vec3(p * 1.4, uTime * .03)) * .65 + fbm(vec3(p * 5., 4. + uTime * .05)) * .35, crust = smoothstep(.40, .58, n + abs(vU.x) * .09);
+  vec3 c = mix(vec3(3.4, .95, .12) * (1.25 - n), vec3(.16, .035, .02), crust); gl_FragColor = vec4(c, 1.); ${DEPTH}
+}`;
+
+// ---------- northern and southern lights ----------
+// Curtains between 95 and 300 km up, in a ring around each magnetic pole. Each step looks at one height and asks how close the ray passes to a curtain.
+Effect.ShadersStore.auroraVertexShader = `precision highp float; attribute vec3 position; uniform mat4 world, viewProjection; uniform float uR, uCamH; varying vec3 vW; varying float vFD;
+void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; float z = uCamH > 340. ? uCamH - 320. : uR + uCamH; gl_Position.z = (log2(1. + z * 1000.) * ${F(LOGC)} - 1.) * gl_Position.w; }`;
+Effect.ShadersStore.auroraFragmentShader = HEAD + ATMO + `
+uniform vec3 uMag; uniform float uK;
+void main(){
+  vec3 rd = normalize(vW - uCam), col = vec3(0.), bx = normalize(cross(uMag, vec3(1.,0.,0.))), by = cross(uMag, bx); float mu = dot(uUp, rd), wall = uCamH > -.5 ? enterT(0., mu) : -1., j = h13(vec3(gl_FragCoord.xy, 1.));
+  for (int i = 0; i < 26; i++) {
+    float s = (float(i) + j) / 26., h = 95. + 210. * pow(s, 1.5), t = uCamH < h ? exitT(h, mu) : enterT(h, mu); if (t < 0. || wall > 0. && t > wall) continue;
+    vec3 p = normalize(uUp * (uR + uCamH) + rd * t); float m = dot(p, uMag), lam = asin(min(1., abs(m))) * 57.2958; if (lam < 58. || lam > 80.) continue; float night = smoothstep(.0, -.17, dot(p, uSun)); if (night <= 0.) continue;
+    vec3 q = vec3(normalize(vec2(dot(p, bx), dot(p, by))), sign(m) * 2.); float wig = (vn(q * vec3(5., 5., 1.) + vec3(0., 0., uTime * .012)) - .5) * 6. + (vn(q * vec3(26., 26., 1.) + vec3(0., 0., uTime * .035)) - .5) * 1.5 + (vn(q * vec3(110., 110., 1.) + vec3(0., 0., uTime * .09)) - .5) * .35, sum = 0.;
+    for (int a = 0; a < 3; a++) { float A = float(a), d = lam - (65.6 + A * 1.7) - wig * (1. - A * .16) + A * .4; sum += (exp(-d * d * 130.) + .16 * exp(-d * d * 3.)) * (.35 + .9 * vn(q * vec3(9., 9., 1.) + vec3(A * 7., 0., uTime * .03))); }
+    float ray = .3 + .7 * vn(q * vec3(700., 700., 1.) + vec3(0., 0., uTime * .35)); vec3 c = mix(vec3(.12, 1., .38), vec3(.95, .12, .3), smoothstep(150., 240., h)); c = mix(vec3(.62, .25, .95), c, smoothstep(95., 108., h));
+    col += c * sum * ray * night * exp(-(h - 95.) / 62.) * min(2.2, 1. / max(.2, abs(mu)));
+  }
+  gl_FragColor = vec4(col * uK * .17, 1.);
+}`;
+
 // ---------- gas giants ----------
 Effect.ShadersStore.giantVertexShader = VERT;
 Effect.ShadersStore.giantFragmentShader = HEAD + ATMO + `
@@ -468,6 +497,7 @@ function airConst(m, scene, def) {
 }
 export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVector3('uUp', up); m.setVector3('uSun', body.sun); }
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
+export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); return m; }
 export function terrainMaterial(scene, def, far) {
   const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK'], ['uT0', 'uT1', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
   if (def.name === 'Earth') { m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }

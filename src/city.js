@@ -24,8 +24,19 @@ export class City {
       const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level >= level) return;
       if (d.error) throw new Error(d.error); t.meshes.forEach((m) => m.dispose()); t.C = new Vector3(...d.C); t.level = level;
       t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
-      if (d.foot) { t.foot = d.foot; this._index(t); this.version++; }
+      if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); this.version++; }
     })().catch((e) => { if (![...this.tiles.values()].some((q) => q.level)) this.failed = true; t.want = t.level; t.retry = performance.now() + 8000; if (d3) console.warn('Buildings:', e.message); }).finally(() => { this.busy--; });
+  }
+  /** Bridges to stand on, and the forests and parks of this tile. */
+  _grow(t, d) {
+    t.decks = d.decks; t.deckGrid = new Map(); for (let i = 0; i < d.decks.length; i += 7) { const [ax, ay, bx, by, , , w] = d.decks.subarray(i, i + 7); for (let a = Math.floor((Math.min(ax, bx) - w) / CELL); a <= Math.floor((Math.max(ax, bx) + w) / CELL); a++) for (let c = Math.floor((Math.min(ay, by) - w) / CELL); c <= Math.floor((Math.max(ay, by) + w) / CELL); c++) { const k = a * CELLS + c; if (t.deckGrid.has(k)) t.deckGrid.get(k).push(i); else t.deckGrid.set(k, [i]); } }
+    t.wooded = d.woods.any; t.groves = d.woods.groves.map((g) => { const C = new Vector3(...g.C); return { C, solids: g.solids, props: Object.entries(g.kinds).map(([k, b]) => this.earth.plant(k, b)) }; });
+  }
+  _drop(t) { t.meshes.forEach((m) => m.dispose()); t.groves?.forEach((g) => g.props.forEach((p) => p.dispose())); }
+  /** Radius of the highest bridge deck at or below `r` here, or 0. */
+  deck(d, r) {
+    const p = this._at(d); if (!p) return 0; const t = this.tiles.get(p.x * N + p.y); let best = 0;
+    for (const i of t?.deckGrid?.get(Math.floor(p.px / CELL) * CELLS + Math.floor(p.py / CELL)) ?? []) { const D = t.decks, ax = D[i], ay = D[i + 1], dx = D[i + 2] - ax, dy = D[i + 3] - ay, k = Math.min(1, Math.max(0, ((p.px - ax) * dx + (p.py - ay) * dy) / (dx * dx + dy * dy || 1))), h = D[i + 4] + (D[i + 5] - D[i + 4]) * k; if (h <= r && h > best && Math.hypot(ax + dx * k - p.px, ay + dy * k - p.py) <= D[i + 6]) best = h; } return best;
   }
   _index(t) {
     const { items, rings, pts } = t.foot; t.grid = new Map(); t.box = new Float32Array(items.length / 5 * 4);
@@ -54,7 +65,7 @@ export class City {
     }
   }
   /** Radius of the highest roof at or below `r` under this spot, or 0. */
-  roof(d, r) { let best = 0; this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
+  roof(d, r) { let best = this.deck(d, r); this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
   /** Is this point (radius r) inside a building? Without r: is the ground here built over? */
   inside(d, r) { let hit = false; this._each(d, 0, (q, bot, top) => { if (r === undefined || r > bot && r < top) hit = true; }); return hit; }
   /** Metres to the nearest building, at most `max`. */
@@ -70,21 +81,23 @@ export class City {
       const want = []; for (let a = -WIDE; a <= WIDE; a++) for (let c = -WIDE; c <= WIDE; c++) want.push([(p.x + a + N) % N, p.y + c, Math.max(Math.abs(a), Math.abs(c)), Math.hypot(a + 0.5 - p.px / EXT, c + 0.5 - p.py / EXT)]);
       want.sort((a, b) => a[3] - b[3]); for (const [x, y, ring] of want) { if (this.busy >= 3) break; if (y >= 0 && y < N) this._load(x, y, ring <= NEAR && alt < 3500); }
     }
-    this.casters = [];
+    this.casters = []; this.groves = [];
     for (const t of this.tiles.values()) {
       const dx = p ? Math.abs(((t.x - p.x + N * 1.5) % N) - N / 2) : 99, away = p ? Math.max(dx, Math.abs(t.y - p.y)) : 99;
-      if (away > WIDE + 1 || alt > 14000) { t.meshes.forEach((m) => m.dispose()); this.tiles.delete(t.k); if (t.foot) this.version++; continue; }
+      if (away > WIDE + 1 || alt > 14000) { this._drop(t); this.tiles.delete(t.k); if (t.foot) this.version++; continue; }
       if (!t.level) continue; const at = t.C.add(this.earth.pos).subtractInPlace(focus);
       for (const m of t.meshes) { m.setEnabled(true); m.position = at; const s = m.getBoundingInfo().boundingSphere, e = Vector3.Distance(s.center.add(at), cam) - s.radius; m.near = Math.max(0, e); m.material = e < 90 ? this.near : this.far; if (e < 60) this.casters.push(m); }
+      for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), e = Vector3.Distance(c, cam), on = e < 1500; for (const m of g.props) { m.setEnabled(on); if (on) m.position = c; } if (e < 900) { this.groves.push(g); if (e < 450) this.casters.push(...g.props); } }
     }
     // Take away trees that grew where a building, a road or a river really is.
     let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }
   }
-  hide() { for (const t of this.tiles.values()) t.meshes.forEach((m) => m.setEnabled(false)); this.casters = []; }
+  hide() { this.groves = []; for (const t of this.tiles.values()) { t.meshes.forEach((m) => m.setEnabled(false)); t.groves?.forEach((g) => g.props.forEach((m) => m.setEnabled(false))); } this.casters = []; }
   _prune(n) {
     const d = new Vector3(), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return this.streets.paved(d) || this.room(d, 1.6) < 1.5; };
-    for (const p of n.props) { if (p.built) continue; const m = p.mats; let any = false; for (let i = 0; i < m.length; i += 16) if ((m[i] || m[i + 1] || m[i + 2]) && test(m[i + 12], m[i + 13], m[i + 14])) { m.fill(0, i, i + 12); any = true; } if (any) p.thinInstanceSetBuffer('matrix', m, 16, true); }
-    const s = n.solids; for (let i = 0; i < s.length; i += 4) if (s[i + 3] > 0 && test(s[i], s[i + 1], s[i + 2])) s[i + 3] = -50;
+    const mapped = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); const p = this._at(d); return p && this.tiles.get(p.x * N + p.y)?.wooded; };
+    for (const p of n.props) { if (p.built) continue; const tree = p.name !== 'rock'; const m = p.mats; let any = false; for (let i = 0; i < m.length; i += 16) if ((m[i] || m[i + 1] || m[i + 2]) && (tree && mapped(m[i + 12], m[i + 13], m[i + 14]) || test(m[i + 12], m[i + 13], m[i + 14]))) { m.fill(0, i, i + 12); any = true; } if (any) p.thinInstanceSetBuffer('matrix', m, 16, true); }
+    const s = n.solids; for (let i = 0; i < s.length; i += 4) if (s[i + 3] > 0 && (mapped(s[i], s[i + 1], s[i + 2]) || test(s[i], s[i + 1], s[i + 2]))) s[i + 3] = -50;
   }
 }
 const d3 = import.meta.env.DEV;

@@ -1,5 +1,5 @@
 // Real roads, rivers, parks, railways and runways: pictures laid on the ground in two sizes around the viewer.
-import { Constants, RawTexture, Texture } from '@babylonjs/core';
+import { Constants, RawTexture, Texture, Vector3 } from '@babylonjs/core';
 import { lonLatOf, mercator } from './terrain.js';
 
 const LEVELS = [16, 14], TOP = [2600, 13000], SIDE = 4, PX = 1024, MASK = 256;
@@ -27,11 +27,26 @@ export class Streets {
       const near = Math.abs(U - l.cx) < SIDE / 2 && Math.abs(V - l.cy) < SIDE / 2, mod = (q) => ((q % SIDE) + SIDE) % SIDE; for (const m of this.materials) m.setVector4('uJ' + i, { x: U - l.cx, y: V - l.cy, z: n, w: l.on && near ? 1 : 0 }); K.push(mod(l.cx), mod(l.cy));
     });
     for (const m of this.materials) m.setVector4('uK', { x: K[0], y: K[1], z: K[2], w: K[3] });
-    const up = this.uploads.shift(); if (up) { const [q, r] = up; if (q.l.slot[q.s] === q) { this._put(q.l, q.x, q.y, r.data); q.ready = true; q.mask = r.mask; if (r.mask) this.version++; } }
+    const up = this.uploads.shift(); if (up) { const [q, r] = up; if (q.l.slot[q.s] === q) { this._put(q.l, q.x, q.y, r.data); q.ready = true; q.mask = r.mask; q.names = r.names; q.signs = null; if (r.mask) this.version++; } }
   }
   /** Is there a road, a railway or water at this spot? */
-  paved(d) {
-    const l = this.layers[0], [lon, lat] = lonLatOf(d.x, d.y, d.z); if (!l.on || Math.abs(lat) > 84) return false; const [u, v] = mercator(lon, lat), n = 2 ** l.z, U = u * n, V = v * n, x = Math.floor(U) % n, y = Math.floor(V), q = l.slot[(y % SIDE) * SIDE + (x % SIDE)];
-    return !!(q?.mask && q.x === x && q.y === y && q.mask[Math.floor((V - y) * MASK) * MASK + Math.floor((U - Math.floor(U)) * MASK)]);
+  paved(d) { return this.kind(d) > 0; }
+  /** 1 on a road or railway, 2 on a river or lake, otherwise 0. */
+  kind(d) {
+    const l = this.layers[0], [lon, lat] = lonLatOf(d.x, d.y, d.z); if (!l.on || Math.abs(lat) > 84) return 0; const [u, v] = mercator(lon, lat), n = 2 ** l.z, U = u * n, V = v * n, x = Math.floor(U) % n, y = Math.floor(V), q = l.slot[(y % SIDE) * SIDE + (x % SIDE)];
+    return q?.mask && q.x === x && q.y === y ? q.mask[Math.floor((V - y) * MASK) * MASK + Math.floor((U - Math.floor(U)) * MASK)] : 0;
+  }
+  /** The name of the street under or beside this spot. */
+  street(d, max = 14) {
+    const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84) return ''; const [u, v] = mercator(lon, lat), U = u * 16384, V = v * 16384, m = 40075017 * Math.cos(lat * Math.PI / 180) / 16384; let best = max / m, name = '';
+    for (const q of this.layers[0].slot) for (const [n, p] of q?.names ?? []) for (let i = 2; i < p.length; i += 2) { const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, t = Math.min(1, Math.max(0, ((U - ax) * dx + (V - ay) * dy) / (dx * dx + dy * dy || 1))), e = Math.hypot(ax + dx * t - U, ay + dy * t - V); if (e < best) { best = e; name = n; } } return name;
+  }
+  /** Places for street signs within `far` metres, nearest first. */
+  signs(d, far) {
+    const list = [], at = (U, V) => { const a = (U / 16384 * 2 - 1) * Math.PI, b = Math.atan(Math.sinh(Math.PI * (1 - V / 8192))), c = Math.cos(b); return new Vector3(c * Math.cos(a), Math.sin(b), c * Math.sin(a)); };
+    for (const q of this.layers[0].slot) { if (!q?.names) continue;
+      if (!q.signs) { q.signs = []; const seen = new Set(), n = 2 ** this.layers[0].z / 16384; for (const [name, p] of q.names) { let run = 60; for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dy = p[i + 1] - p[i - 1], l = Math.hypot(dx, dy); if (l < 1e-9) continue; const m = 40075017 / Math.cosh(Math.PI * (1 - p[i + 1] / 8192)) / 16384; run += l * m; if (run < 70) continue; run = 0; const s = 6.5 / m, U = p[i - 2] + dx * 0.5 - dy / l * s, V = p[i - 1] + dy * 0.5 + dx / l * s; if (Math.floor(U * n) !== q.x || Math.floor(V * n) !== q.y) continue; const k = `${name}${Math.round(U * 3e4)}/${Math.round(V * 3e4)}`; if (seen.has(k)) continue; seen.add(k); const dir = at(U, V); q.signs.push({ name, dir, along: at(U + dx / l * 1e-3, V + dy / l * 1e-3).subtract(dir).normalize() }); } } }
+      for (const s of q.signs) { const e = Vector3.Distance(s.dir, d) * 6371000; if (e < far) { s.e = e; list.push(s); } } }
+    return list.sort((a, b) => a.e - b.e);
   }
 }

@@ -43,6 +43,11 @@ export class City {
     if (!best) return; best.asking = true; this.detail.ask(best.x, best.y).then((text) => { best.asking = false; if (text === null || this.tiles.get(best.k) !== best) return; best.extra = text; if (text.length > 20) { best.again = true; best.want = 1; this._load(best.x, best.y, true); } });
   }
   _drop(t) { t.meshes.forEach((m) => m.dispose()); t.groves?.forEach((g) => g.props.forEach((p) => this.earth.discard(p))); }
+  /** Radius of the deck of one bridge: the one whose middle runs through this spot in this direction. 0 if there is none. */
+  deckOf(d, dx, dy) {
+    const p = this._at(d), t = p && this.tiles.get(p.x * N + p.y); let best = 0, m = 3;
+    for (const i of t?.deckGrid?.get(Math.floor(p.px / CELL) * CELLS + Math.floor(p.py / CELL)) ?? []) { const D = t.decks, ax = D[i], ay = D[i + 1], ex = D[i + 2] - ax, ey = D[i + 3] - ay, l = Math.hypot(ex, ey) || 1, k = Math.min(1, Math.max(0, ((p.px - ax) * ex + (p.py - ay) * ey) / (l * l))), e = Math.hypot(ax + ex * k - p.px, ay + ey * k - p.py); if (e < m && Math.abs(ex * dx + ey * dy) / l > 0.8) { m = e; best = D[i + 4] + (D[i + 5] - D[i + 4]) * k; } } return best;
+  }
   /** Radius of the highest bridge deck at or below `r` here, or 0. */
   deck(d, r) {
     const p = this._at(d); if (!p) return 0; const t = this.tiles.get(p.x * N + p.y); let best = 0;

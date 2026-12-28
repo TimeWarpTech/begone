@@ -30,6 +30,7 @@ import { FlatMap } from './map.js';
 import { City } from './city.js';
 import { Tunnels } from './tunnels.js';
 import { RIDE, Trains } from './trains.js';
+import { Traffic } from './traffic.js';
 import { lonLatOf } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -403,7 +404,7 @@ function updatePlayer(dt) {
     for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + 0.35; if (dx * dx + dy * dy + dz * dz < min * min + 6) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 3.5) local.addInPlace(t.scale((min - l) / l)); } } }
   const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 6) { const t = flat(sd, up), l = t.length(); if (l < 3.2 && l > 1e-4) local.addInPlace(t.scale((3.2 - l) / l)); }
   if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
-  if (P === home) { const q = trains.push(local, 0.4); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
+  if (P === home) { const q = trains.push(local, 0.4) ?? traffic.push(local, 0.35); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
   up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7, true), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt; if (g.tunnel && r > g.tunnel.top - 1.95) { r = g.tunnel.top - 1.95; player.vr = Math.min(0, player.vr); }
   if (r <= floor || (player.grounded && r - floor < 0.8)) { if (player.vr < -9) sound.thud(); r = floor; player.vr = 0; player.grounded = true; player.chute = false; } else player.grounded = false;
   player.swim = g.liquid && r - floor < 0.3; player.pos = P.pos.add(up.scale(r)); player.up = up;
@@ -448,6 +449,17 @@ let ride = null; const rails = new Rails(home, city, tunnels, streets), trains =
 // Trains keep left in these countries, and in some of them only the metro keeps right.
 const LEFT = new Set(['United Kingdom', 'Ireland', 'France', 'Belgium', 'Italy', 'Switzerland', 'Sweden', 'Portugal', 'Japan', 'India', 'China', 'Taiwan', 'Australia', 'New Zealand', 'South Africa', 'Thailand', 'Indonesia', 'Malaysia', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Egypt', 'Israel', 'Argentina']), LEFT_METRO = new Set(['United Kingdom', 'Japan', 'India', 'Australia', 'Thailand', 'Malaysia', 'Argentina']);
 trains.left = (q) => { const [lon, lat] = lonLatOf(...q.a.d); return (q.road.metro ? LEFT_METRO : LEFT).has(places.at(lon, lat).name); };
+// ---------- road traffic ----------
+const LEFT_ROAD = new Set(['United Kingdom', 'Ireland', 'Malta', 'Cyprus', 'Northern Cyprus', 'N. Cyprus', 'Isle of Man', 'Jersey', 'Guernsey', 'Japan', 'Hong Kong', 'Hong Kong S.A.R.', 'Macao', 'Macau', 'Macao S.A.R', 'India', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Nepal', 'Bhutan', 'Maldives', 'Thailand', 'Malaysia', 'Singapore', 'Brunei', 'Indonesia', 'Timor-Leste', 'East Timor', 'Australia', 'New Zealand', 'Fiji', 'Papua New Guinea', 'Solomon Islands', 'Samoa', 'Tonga', 'Tuvalu', 'Kiribati', 'Nauru', 'Cook Islands', 'Niue', 'Norfolk Island', 'Kenya', 'Uganda', 'Tanzania', 'United Republic of Tanzania', 'Zambia', 'Zimbabwe', 'Malawi', 'Mozambique', 'Botswana', 'Namibia', 'South Africa', 'Lesotho', 'Eswatini', 'eSwatini', 'Kingdom of eSwatini', 'Swaziland', 'Mauritius', 'Seychelles', 'Saint Helena', 'Jamaica', 'Bahamas', 'The Bahamas', 'Barbados', 'Trinidad and Tobago', 'Guyana', 'Suriname', 'Grenada', 'Dominica', 'Saint Lucia', 'Saint Vincent and the Grenadines', 'Saint Kitts and Nevis', 'Antigua and Barbuda', 'Bermuda', 'Cayman Islands', 'British Virgin Islands', 'United States Virgin Islands', 'Anguilla', 'Montserrat', 'Turks and Caicos Islands', 'Falkland Islands', 'Falkland Islands / Malvinas', 'Brunei Darussalam']);
+const traffic = new Traffic(scene, home, city, tunnels, rails, trains, {
+  left: (n) => { const [lon, lat] = lonLatOf(...n.d()); return LEFT_ROAD.has(places.at(lon, lat).name) || lon > 113.8 && lon < 114.45 && lat > 22.13 && lat < 22.51 || lon > 113.52 && lon < 113.6 && lat > 22.1 && lat < 22.22; }, // Hong Kong and Macau belong to China but drive on the left
+  honk: (c) => { sound.tone(c.big ? 270 : 390, 0, 0.35, 0.12, 'sawtooth'); sound.tone(c.big ? 340 : 490, 0, 0.35, 0.1, 'sawtooth'); },
+});
+function moveTraffic(dt) {
+  const foot = mode === 'foot'; if ((foot ? player.planet : ship.body) !== home || sysId || warp || !foot && ship.vel.length() > 300) { traffic.clear(); return; } const v = (foot ? player.pos : ship.pos).subtract(home.pos), l = v.length(), d = v.scale(1 / l), g = home.ground(d), alt = l - Math.max(g.r, home.R); if (alt > 900) { traffic.clear(); return; }
+  const [lon] = lonLatOf(d.x, d.y, d.z), day = new Date(clock.t + lon * 240000).getUTCDay(), t = alt < -3 ? tunnels.at(d, l + 0.6) : null, things = ride ? [] : [v]; if (car && car.P === home) things.push(car.pos.subtract(home.pos)); if (ship.body === home && ship.landed && foot) things.push(ship.pos.subtract(home.pos));
+  traffic.update(dt, v, alt, !!ride && !ride.t.cars[ride.i].out || !!t?.seg.road.rail, hourAt(lon), day === 0 || day === 6, things, { p: camAbs.subtract(home.pos), f: rot(FWD, camera.rotationQuaternion) }, frame);
+}
 function boardTrain({ t, i, z }) { const c = t.cars[i], f = tangent(player.heading, c.u); ride = { t, i, x: 0, z, yaw: Math.atan2(dot(f, c.r), dot(f, c.f)), at: player.pos.subtract(home.pos) }; player.v.setAll(0); player.vr = 0; player.grounded = true; astro.jets.forEach((j) => j.setEnabled(false)); startBlend(); sound.click(); const n = trains.coming(t); say(n ? `Next: ${n}` : t.stop.h.name, 'Walk around, or wait for a station and press E', 4500); }
 function leaveTrain() {
   const { t, i, z } = ride; if (!t.stop || t.stop.shut) { say('Wait for the next station', '', 1800); return; }
@@ -480,7 +492,7 @@ function crash(why = 'Try again: press G for another one') { const name = car.T.
 function bump(P, local, r, w) {
   const up = local.normalizeToNew(), start = local.clone(), half = Math.min(w, 2.2); for (const n of P === home ? [...P.propTiles, ...city.groves] : P.propTiles) for (const s of city.failed && n.invented ? [n.solids, n.invented] : [n.solids]) { const lx = local.x - n.C.x, ly = local.y - n.C.y, lz = local.z - n.C.z; for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + half * 0.8; if (dx * dx + dy * dy + dz * dz < min * min + 9) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 4) local.addInPlace(t.scale((min - l) / l)); } } }
   if (ship.body === P) { const sd = local.subtract(ship.pos.subtract(P.pos)); if (sd.length() < 9) { const t = flat(sd, up), l = t.length(), min = 3 + half; if (l < min && l > 1e-4) local.addInPlace(t.scale((min - l) / l)); } }
-  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const q = trains.push(local, half); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
+  if (P === home) for (let i = 0; i < 2; i++) { const p = walls(local, r, r + 0.9, r + 1.7, half); if (p) local.addInPlace(p); } if (P === home) { const q = trains.push(local, half) ?? traffic.push(local, half); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, half); if (p) local.addInPlace(p); }
   const d = local.subtract(start); return d.lengthSquared() > 1e-8 ? d.normalize() : null;
 }
 function updateCar(dt) {
@@ -728,7 +740,7 @@ function step(dt) {
       if (pressed.has('KeyF')) { endDrive(); ship.auto = false; ship.nav = ship.nav ? null : target; ship.safety = true; sound.click(); }
       if (pressed.has('KeyX')) { ship.safety = !ship.safety; say(ship.safety ? 'Safety on' : 'Safety off', ship.safety ? 'The ship slows for air and ground' : 'You can now burn up and crash', 3000); }
     }
-    if (!warp) updateShip(dt, mode === 'ship'); moveTrains(dt); if (mode === 'foot') { if (ride && updateRide(dt)); else if (car?.on) updateCar(dt); else { updatePlayer(dt); car?.idle(dt); } }
+    if (!warp) updateShip(dt, mode === 'ship'); moveTrains(dt); moveTraffic(dt); if (mode === 'foot') { if (ride && updateRide(dt)); else if (car?.on) updateCar(dt); else { updatePlayer(dt); car?.idle(dt); } }
   } else { if (!started) player.heading = rot(tangent(player.heading, player.up), Quaternion.RotationAxis(player.up, dt * 0.06)); astro.root.rotationQuaternion = look(player.face, player.up); astro.jets.forEach((j) => j.setEnabled(false)); }
   mx = my = 0; pressed.clear(); updateCamera(dt);
 
@@ -737,7 +749,7 @@ function step(dt) {
   camera.position = camAbs.subtract(focus);
   shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
   if (car) { car.m.root.position = car.pos.subtract(focus); car.m.root.rotationQuaternion = car.q; car.m.root.setEnabled(car.P === body || Vector3.Distance(car.pos, focus) < 5000); if (car.on && mode === 'foot') { const s = car.seat(astro, time); astro.root.setEnabled(!!s); if (s) { astro.root.position = car.m.root.position.add(rot(s, car.q)); astro.root.rotationQuaternion = car.type === 'skate' ? car.q.multiply(Quaternion.RotationAxis(UP, 1.2)) : car.q; } } }
-  trains.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
+  trains.draw(focus); traffic.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
@@ -762,7 +774,7 @@ function step(dt) {
   updateEarth(dt, focus, body);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', nearGround || ship.alt < 300 ? 1 : 0); }
   sky.update(camera.position, 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0), ctx.spin);
-  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
+  if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? traffic.meshes : []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
 
   for (const c of crystals) {
     const on = !c.taken && c.sys === sysId && c.planet === body && hk < body.R / 1000 * 4; c.node.setEnabled(on); if (!on) continue; c.node.position = c.pos.subtract(focus); c.gem.rotation.y = time * 1.4; c.gem.position.y = 2 + Math.sin(time * 2) * 0.25;
@@ -864,7 +876,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 0, 'Not yet'], ['Traffic', 0, 'Not yet'], ['Live weather', 0, 'Not yet'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 0, 'Not yet'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 0, 'Not yet'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -1001,4 +1013,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

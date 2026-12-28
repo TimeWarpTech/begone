@@ -10,8 +10,8 @@ function roads(url, x, y) {
   const k = x * N + y; let p = cache.get(k); if (p) return p;
   p = (async () => {
     const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (r.status === 404 || r.status === 204) return Object.assign([], { stops: [] }); if (!r.ok) throw new Error(r.status);
-    const layers = new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers, L = layers.transportation, out = []; out.stops = [];
-    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
+    const b = new Uint8Array(await r.arrayBuffer()), layers = new VectorTile(new Reader(b)).layers, L = layers.transportation, out = []; out.stops = []; out.town = b.length > 130000;
+    for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, rail = !!RAILS[P.class], w = WIDE[P.class] ?? RAILS[P.class]; if (!w || f.type !== 2 || rail && (P.service === 'yard' || P.service === 'spur')) continue; for (const l of f.loadGeometry()) for (const q of cutLine(l)) out.push({ cls: P.class, one: P.oneway ?? 0, ramp: !!P.ramp, no: P.access === 'no' || P.access === 'private', w: rail ? w : w * (P.ramp ? 0.65 : 1) + (P.brunnel === 'tunnel' ? 1 : 0), rail, metro: P.class === 'transit', sub: P.subclass, kind: P.brunnel ?? '', layer: P.layer ?? 0, x, y, cut0: q.cut0, cut1: q.cut1, p: q.p.map((a) => [x * EXT + a.x, y * EXT + a.y]) }); }
     for (let i = 0, S = layers.poi; S && i < S.length; i++) { const f = S.feature(i), P = f.properties; if (P.class !== 'railway' || !STOPS.test(P.subclass) || !(P['name:latin'] ?? P.name)) continue; const q = f.loadGeometry()[0][0]; if (q.x >= 0 && q.y >= 0 && q.x < EXT && q.y < EXT) out.stops.push({ name: P['name:latin'] ?? P.name, metro: P.subclass === 'subway', light: P.subclass === 'light_rail', p: [x * EXT + q.x, y * EXT + q.y] }); }
     return out;
   })(); p.catch(() => cache.delete(k)); cache.set(k, p); if (cache.size > 120) cache.delete(cache.keys().next().value); return p;
@@ -90,4 +90,20 @@ async function surface({ url, x, y }) {
   const all = await roads(url, x, y), G = graph(all.filter((l) => l.rail && l.kind !== 'tunnel' && l.sub !== 'tram')), V = [...G.nodes.values()], at = new Map(V.map((n, i) => [n, i]));
   return { nodes: V.map((n) => n.p), edges: G.edges.map((e) => ({ a: at.get(e.a), b: at.get(e.b), p: e.p.flat(), metro: e.metro, bridge: e.kind === 'bridge', slow: /narrow|funicular|preserved/.test(e.src.sub ?? '') })), stops: all.stops.map((s) => ({ ...s, metro: s.metro || s.light })) };
 }
-onmessage = async ({ data: q }) => { try { postMessage({ id: q.id, ...await (q.surface ? surface : q.rail ? rails : tunnels)(q) }); } catch (e) { postMessage({ id: q.id, error: String(e.message) }); } };
+const CARS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'];
+/** The streets of one square for the traffic: junctions, and the pieces between them with their direction. */
+async function cars({ url, x, y }) {
+  const all = await roads(url, x, y), L = all.filter((l) => CARS.includes(l.cls) && !l.no).map((l) => ({ ...l, p: l.p.map((q) => q) })), G = 64, grid = new Map(), ends = new Map(), mids = new Map(), at = (a, b) => Math.floor(a / G) * 2e6 + Math.floor(b / G);
+  for (const l of L) for (let i = 1; i < l.p.length; i++) { const a = l.p[i - 1], b = l.p[i], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / G * 2) || 1; let last; for (let z = 0; z <= m; z++) { const c = at(a[0] + (b[0] - a[0]) * z / m, a[1] + (b[1] - a[1]) * z / m); if (c === last) continue; last = c; const g = grid.get(c); if (g) g.push([l, a, b]); else grid.set(c, [[l, a, b]]); } }
+  // Many side streets end on a bigger one without sharing a point with it; that point is added here.
+  const know = new Set(); for (const l of L) l.p.forEach((q, i) => { if (i && i < l.p.length - 1) mids.set(id(q), (mids.get(id(q)) ?? 0) + 1); else ends.set(id(q), (ends.get(id(q)) ?? 0) + 1); });
+  for (const l of L) for (const q of [l.p[0], l.p[l.p.length - 1]]) {
+    const k = id(q); if (know.has(k) || (ends.get(k) ?? 0) + (mids.get(k) ?? 0) > 1) continue; know.add(k); let best = null;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [o, a, b] of grid.get(at(q[0] + i * 3, q[1] + j * 3)) ?? []) { if (o === l) continue; const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(1, Math.max(0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), e = Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]); if (e < 2.5 && (!best || e < best.e)) best = { e, o, a, b, t }; }
+    if (best) { const { o, b } = best; let i = o.p.indexOf(b); if (i > 0 && id(b) !== k) { if (best.t > 0.999 && i === o.p.length - 1) o.p.push(q); else { const a = o.p[i - 1]; let n = i; const r = (v) => (v[0] - a[0]) * (b[0] - a[0]) + (v[1] - a[1]) * (b[1] - a[1]); while (n > 1 && r(o.p[n - 1]) > r(q)) n--; o.p.splice(n, 0, q); } mids.set(k, 1); } }
+  }
+  const nodes = new Map(), edges = [], node = (q, cut) => { const k = id(q); let n = nodes.get(k); if (!n) nodes.set(k, n = { i: nodes.size, p: q, cut: false }); if (cut) n.cut = true; return n; }, rim = (q) => [q[0] / EXT, q[1] / EXT].some((v) => Math.abs(v - Math.round(v)) < 1e-4);
+  for (const l of L) { let from = 0; for (let i = 1; i < l.p.length; i++) { const last = i === l.p.length - 1, k = id(l.p[i]); if (!last && !ends.has(k) && !(mids.get(k) > 1)) continue; const p = l.p.slice(from, i + 1), a = node(p[0], rim(p[0])), b = node(p[p.length - 1], rim(p[p.length - 1])); from = i; if (a !== b || p.length > 3) edges.push({ a: a.i, b: b.i, p: p.flat(), w: l.w, c: CARS.indexOf(l.cls), one: l.one, ramp: l.ramp, kind: l.kind, layer: l.layer }); } }
+  return { nodes: [...nodes.values()].map((n) => [n.p[0], n.p[1], n.cut]), edges, town: all.town };
+}
+onmessage = async ({ data: q }) => { try { postMessage({ id: q.id, ...await (q.cars ? cars : q.surface ? surface : q.rail ? rails : tunnels)(q) }); } catch (e) { postMessage({ id: q.id, error: String(e.message) }); } };

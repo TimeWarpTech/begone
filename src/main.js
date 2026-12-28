@@ -614,11 +614,16 @@ function evening(u, h) {
   ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
   const g = 0.85 * (1 + 3 * smooth(0.02, -0.12, s) * air); if (Math.abs(g - moonGain) > 0.01) { moonGain = g; for (const m of moon.materials) m.setVector4('uLook', { x: 1, y: moon.def.sat, z: g, w: 0 }); } // a dark-adapted eye sees the Moon dazzling white
 }
+let unsure = false; // the ship was parked before the map of rivers had arrived
 let walled = 0; // seconds inside a building that arrived late, on top of you
 function updateEarth(dt, focus, body) {
   if (playing && mode === 'foot' && body === home && !sysId && !car?.on && !ride) {
     const v = player.pos.subtract(home.pos), r = v.length(), d = v.scale(1 / r); walled = city.inside(d, r + 1) ? walled + dt : 0;
     if (walled > 0.12) { walled = 0; const s = openSpot(d, player.heading); if (s) { player.up = s.d; player.pos = home.pos.add(s.d.scale(s.g.r)); player.heading = tangent(player.heading, s.d); player.vr = 0; } }
+  }
+  if (unsure && playing && !dive) {
+    const d = ship.pos.subtract(home.pos).normalize(); if (!ship.landed || ship.body !== home) unsure = false;
+    else if (streets.known(d)) { unsure = false; if (soaked(d)) { clearSpot(mode === 'foot' && (car?.on || !!ride || Vector3.Distance(player.pos, ship.pos) > 60)); say('Moved to dry land', 'The map of the river arrived late', 3500); } }
   }
   const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp;
   const show = on && l < home.R * 14 && lights.on && (h > 340e3 || dot(u, home.sun) < 0.12 && lights.near(u)); if (on) lights.update(dt); seaIce.update(dt, on); sea.update(playing ? dt : 0, camAbs, focus, on && body === home, clock.t); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
@@ -900,7 +905,7 @@ function drawHangar() {
 const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
 function drawEarth() {
   const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
-  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ['Parked cars', 1, 'Where parking is mapped'], ['Sea ice', 1, 'Measured daily, both poles'], ['Ocean currents', 1, 'Live, they carry boats'], ...['Freight trains', 'Station buildings'].map((q) => [q, 0, 'Not yet'])], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), part('Raised bridges', 'bridges'), ['Road tunnels', 1, 'All that are mapped'], ['Train and metro tunnels', 1, 'All that are mapped'], part('Street names', 'names'), part('Shops and places', 'shops'), ['Trees, lamps, benches', 1, 'All that are mapped'], ['Volcanoes', 1, `${volcanoes.list.length.toLocaleString('en')} real ones`], ['Northern lights', 1, 'Live, both poles'], ['Sea waves', 1, 'Live, whole Earth'], ['Tides', 1, 'Live, with mapped mud flats'], ['Road traffic', 1, 'Real streets and rush hours'], ['Live weather', 1, 'Clouds, rain, snow, wind, fog'], ['Metro trains', 1, 'Underground lines with stations'], ['Trains above ground', 1, 'All tracks that are mapped'], ['Trams', 1, 'Street tracks and named stops'], ['Traffic lights', 1, 'Real places, made-up timing'], ['Parked cars', 1, 'Where parking is mapped'], ['Sea ice', 1, 'Measured daily, both poles'], ['Ocean currents', 1, 'Live, they carry boats'], ['Station buildings', 1, 'Halls, roofs and platforms'], ...['Freight trains'].map((q) => [q, 0, 'Not yet'])], total = all.reduce((a, q) => a + q[1], 0) / all.length;
   $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
@@ -997,17 +1002,19 @@ $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textCo
 const clockAt = (lon) => { const t = hourAt(lon), m = Math.floor(t * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
 /** Moves the parked ship and the player off any building or tree they were put inside. */
-function clearSpot() {
-  const d0 = ship.pos.subtract(home.pos).normalize(), f = tangent(rot(FWD, ship.q), d0), best = openSpot(d0, f);
-  if (!best) return; ship.q = look(tangent(f, best.g.n), best.g.n); ship.pos = home.pos.add(best.d.scale(best.g.r + GEAR)); const u = ship.pos.add(rot(new Vector3(5, 0, -11), ship.q)).subtract(home.pos).normalize();
+function clearSpot(alone) {
+  const d0 = ship.pos.subtract(home.pos).normalize(), f = tangent(rot(FWD, ship.q), d0), best = openSpot(d0, f, 460); unsure = !streets.known(best?.d ?? d0);
+  if (!best) return; ship.q = look(tangent(f, best.g.n), best.g.n); ship.pos = home.pos.add(best.d.scale(best.g.r + GEAR)); if (alone) return; const u = ship.pos.add(rot(new Vector3(5, 0, -11), ship.q)).subtract(home.pos).normalize();
   Object.assign(player, { up: u, pos: home.pos.add(u.scale(home.ground(u).r)), heading: rot(FWD, ship.q), face: rot(FWD, ship.q) }); camQ = ship.q.clone(); camAbs = ship.pos.clone();
 }
-/** The nearest level place on Earth with room for the ship. */
-function openSpot(d0, f) {
+/** Is there a river or a lake here, or within a few metres? */
+const soaked = (d, m = 13) => { const e = new Vector3(-d.z, 0, d.x).normalize(), n = Vector3.Cross(e, d); return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => streets.kind(d.add(e.scale(a * m / home.R)).add(n.scale(b * m / home.R)).normalize()) === 2); };
+/** The nearest level and dry place on Earth with room for the ship. More than 160 tries also look up to 1.5 km away, for the middle of a wide river. */
+function openSpot(d0, f, tries = 160) {
   const at = d0.scale(home.R), solid = [...home.live].filter((n) => n.solids && Vector3.Distance(n.C, at) < n.rad + 9500 && Math.acos(clamp(dot(n.dir, d0), -1, 1)) * home.R < n.rad + 400).flatMap((n) => { const o = [], S = city.failed ? [...n.solids, ...n.invented] : n.solids; for (let i = 0; i < S.length; i += 4) o.push([n.C.x + S[i], n.C.y + S[i + 1], n.C.z + S[i + 2], S[i + 3]]); return o; });
   const r = Vector3.Cross(d0, f); let best = null, score = -1e9;
-  for (let k = 0; k < 160; k++) {
-    const R = 5 * Math.sqrt(k) * 2.2, a = k * 2.4, d = d0.add(f.scale(Math.cos(a) * R / home.R)).add(r.scale(Math.sin(a) * R / home.R)).normalize(), g = home.ground(d); if (g.liquid || dot(g.n, d) < 0.9) continue;
+  for (let k = 0; k < tries; k++) {
+    if (k >= 160 && best) break; const R = k < 160 ? 11 * Math.sqrt(k) : 139 * 1.008 ** (k - 160), a = k * 2.4, d = d0.add(f.scale(Math.cos(a) * R / home.R)).add(r.scale(Math.sin(a) * R / home.R)).normalize(), g = home.ground(d); if (g.liquid || dot(g.n, d) < 0.9 || k >= 160 && !streets.known(d) || soaked(d)) continue;
     const p = d.scale(g.r), room = solid.reduce((m, s) => Math.min(m, Math.hypot(p.x - s[0], p.y - s[1], p.z - s[2]) - s[3]), city.room(d, 40)) - R * 0.02; if (room > score) { score = room; best = { d, g }; } if (room > 22) break;
   }
   return best;
@@ -1028,6 +1035,7 @@ async function travel(s) {
   else { mode = 'foot'; astro.root.setEnabled(true); const f = ship.pos.add(rot(new Vector3(5, 0, -11), ship.q)).subtract(home.pos).normalize(); Object.assign(player, { planet: home, up: f, pos: home.pos.add(f.scale(home.ground(f).r)), v: Vector3.Zero(), vr: 0, heading: rot(FWD, ship.q), face: rot(FWD, ship.q), pitch: 0.06, grounded: true }); }
   cockpit = false; warp = 0; camQ = ship.q.clone(); blend = 1; camAbs = ship.pos.clone(); home.finest = 0;
   const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); while (home.finest < home.terrain.maxLevel - 1 && performance.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 100));
+  while (mode === 'foot' && !streets.known(ship.pos.subtract(home.pos).normalize()) && performance.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 100));
   if (mode === 'foot') clearSpot();
   $('splash').classList.add('off'); $('play').disabled = false; started = false; begin();
 }

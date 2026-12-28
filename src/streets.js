@@ -33,6 +33,10 @@ export class Streets {
   }
   /** Is there a road, a railway or water at this spot? */
   paved(d) { return this.kind(d) > 0; }
+  /** Has the map of this spot arrived? Near the poles there is none to wait for. */
+  known(d) {
+    const l = this.layers[0], [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84) return true; const [u, v] = mercator(lon, lat), n = 2 ** l.z, x = Math.floor(u * n) % n, y = Math.floor(v * n), q = l.slot[(y % SIDE) * SIDE + (x % SIDE)]; return !!q?.mask && q.x === x && q.y === y;
+  }
   /** 1 on a road or railway, 2 on a river or lake, otherwise 0. */
   kind(d) {
     const l = this.layers[0], [lon, lat] = lonLatOf(d.x, d.y, d.z); if (!l.on || Math.abs(lat) > 84) return 0; const [u, v] = mercator(lon, lat), n = 2 ** l.z, U = u * n, V = v * n, x = Math.floor(U) % n, y = Math.floor(V), q = l.slot[(y % SIDE) * SIDE + (x % SIDE)];

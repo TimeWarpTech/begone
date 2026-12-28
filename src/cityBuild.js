@@ -5,6 +5,7 @@ import earcut from 'earcut';
 import { EXT, Z, cutLine, tileDir } from './tile.js';
 import { crossed, wayFinder } from './gates.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
+import { onPlatform, pillars, platforms, raise, shelter, stationFinder } from './station.js';
 const Reader = PBF.PbfReader ?? PBF.default;
 
 const CHUNKS = 4, BIG = 22, N = 2 ** Z, RAD = Math.PI / 180;
@@ -41,7 +42,7 @@ function roofSeen(a) {
 
 export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo }) {
   const R = def.R, layers = new VectorTile(new Reader(new Uint8Array(buf))).layers, layer = layers.building, mid = tileDir(tx, ty, EXT / 2, EXT / 2), C = mid.map((q) => q * t.ground(...mid).r);
-  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map(), through = full ? wayFinder(layers, unit) : null, passes = [];
+  const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map(), through = full ? wayFinder(layers, unit) : null, passes = [], rail = stationFinder(layers, unit), posts = [], slabs = full ? platforms(layers, unit, rail) : [];
   const bucket = (x, y) => { const k = full ? Math.min(CHUNKS - 1, Math.floor(x / EXT * CHUNKS)) * CHUNKS + Math.min(CHUNKS - 1, Math.floor(y / EXT * CHUNKS)) : 0; let b = buckets.get(k); if (!b) buckets.set(k, b = { pos: [], nor: [], col: [], uv: [], idx: [] }); return b; };
   const put = (b, d, r, n, c, u, v) => { b.pos.push(d[0] * r - C[0], d[1] * r - C[1], d[2] * r - C[2]); b.nor.push(n[0], n[1], n[2]); b.col.push(c[0], c[1], c[2], c[3]); b.uv.push(u, v); return b.pos.length / 3 - 1; };
   const tri = (b, i, j, k) => {
@@ -60,8 +61,8 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
     for (const raw of polys) {
       const rings = raw.map(clip).filter((r) => r.length > 2); if (!rings.length || rings[0] === undefined) continue; const outer = rings[0], m2 = Math.abs(area(raw[0])) * unit * unit; if (m2 < 12) continue;
       let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; const W = whole.find((w) => has(w.r, cx, cy)), kx = W?.x ?? cx, ky = W?.y ?? cy, stone = W ? W.old : old.some((p) => has(raw[0], p.x, p.y)), seed = hash(Math.round(kx / 8), Math.round(ky / 8));
-      let h = P.render_height ?? 5; const low = P.render_min_height ?? 0; if (h === 5 && !low) h = 4 + seed * 4; if (h - low < 0.5) continue; if (!full && h < BIG) continue;
-      let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } const base = sum / n, top = base + h, bot = low ? base + low : min - 1.3;
+      let h = P.render_height ?? 5, low = P.render_min_height ?? 0; const hall = rail.hall(outer, h) || (!low && h < 12 && shelter(slabs, outer, unit) ? 3.9 : 0); if (hall > low) { low = hall; h = h > 6 ? Math.max(h, hall + 1) : hall + 0.7; } if (h === 5 && !low) h = 4 + seed * 4; if (h - low < 0.5) continue; if (!full && h < BIG) continue;
+      let min = 1e12, sum = 0, n = 0; const step = Math.max(1, Math.floor(outer.length / 6)); for (let k = 0; k < outer.length; k += step) { const g = t.ground(...tileDir(tx, ty, outer[k].x, outer[k].y)).r; min = Math.min(min, g); sum += g; n++; } let base = sum / n; if (hall && low === hall) for (const s of rail.under(outer)) base = Math.max(base, t.ground(...tileDir(tx, ty, s[0], s[1])).r); const top = base + h, bot = low ? base + low : min - 1.3;
       const lon = (tx + cx / EXT) / N * 360 - 180, lat = Math.asin(tileDir(tx, ty, cx, cy)[1]) / RAD, pyramid = !low && h > 40 && PYRAMIDS.some((p) => Math.hypot(p[0] - lon, p[1] - lat) < 0.0012);
       const glass = !stone && (h > 55 && seed > 0.3 || h > 28 && seed > 0.75), own = colour(P.colour) ?? W?.col, pick = (l) => rgb(l[Math.floor(hash(kx, ky) * l.length)]), wall = pyramid ? rgb('#cdb285') : own ?? (!stone && !glass && local && hash(ky, kx) < 0.85 ? local(hash(kx, ky)) : pick(stone ? STONE : glass ? GLASS : WALLS)), shaped = pyramid ? null : more.roof(raw[0], unit), plan = roofPlan(shaped, raw[0], unit, h - low), eave = top - (plan?.rise ?? 0), roof = pyramid ? wall : shaped?.col?.map((v, i, c) => v * 0.6 + (c[0] + c[1] + c[2]) * 0.133) ?? seen?.(outer, cx, cy) ?? (h < 12 && m2 < 260 && seed > 0.45 ? pick(TILES) : pick(ROOF)), cw = [...wall, seed * 0.49 + (glass ? 0.5 : 0)], cr = [...roof, seed * 0.49];
       const b = bucket(Math.min(EXT - 1, Math.max(0, cx)), Math.min(EXT - 1, Math.max(0, cy))), up = tileDir(tx, ty, cx, cy), l = Math.hypot(up[0], up[2]), east = [-up[2] / l, 0, up[0] / l], north = [-up[1] * up[0] / l, l, -up[1] * up[2] / l], floors = Math.max(1, Math.round(h / 3.5));
@@ -90,6 +91,7 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
         const flat = rings.flat(), holes = []; let at = 0; for (const r of rings) { if (at) holes.push(at); at += r.length; } const T = earcut(flat.flatMap((p) => [p.x, p.y]), holes);
         for (const [r, nn, on] of [[top, up, true], [bot, up.map((q) => -q), low > 2]]) { if (!on || plan && r === top) continue; const o = b.pos.length / 3; for (const p of flat) put(b, tileDir(tx, ty, p.x, p.y), r, nn, cr, -1, -1); for (let k = 0; k < T.length; k += 3) tri(b, o + T[k], o + T[k + 1], o + T[k + 2]); }
       }
+      if (full && hall && low === hall) for (const [x, y] of pillars(outer, unit, rail)) { const d = tileDir(tx, ty, x, y), g = t.ground(...d).r, w = 0.24 / unit, c = [[-w, w], [w, w], [w, -w], [-w, -w]], N = [north.map((v) => -v), east, north, east.map((v) => -v)]; posts.push([x, y, d, g]); for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4], o = [[p, g - 1], [q, g - 1], [q, base + low], [p, base + low]].map(([s, r]) => put(b, tileDir(tx, ty, x + s[0], y + s[1]), r, N[k], [0.4, 0.42, 0.44, 0.2], -1, -1)); tri(b, o[0], o[1], o[2]); tri(b, o[0], o[2], o[3]); } }
       if (plan) for (const f of roofFaces(plan, rings)) { // [east, north, up] in metres
         const m = f.map(([x, y, z]) => [x * unit, -y * unit, z * plan.rise]), A = m[1].map((v, i) => v - m[0][i]), B = m[2].map((v, i) => v - m[0][i]); let q = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const L = Math.hypot(...q); if (L < 1e-5) continue; const out = plan.profile ? [(m[0][0] - plan.cx * unit) * 0.3, (m[0][1] + plan.cy * unit) * 0.3, 0.2] : [0, 0, 1], s = (q[0] * out[0] + q[1] * out[1] + q[2] * out[2] < 0 ? -1 : 1) / L; q = q.map((v) => v * s);
         const nn = [0, 1, 2].map((a) => east[a] * q[0] + north[a] * q[1] + up[a] * q[2]), v = f.map(([x, y, z]) => put(b, tileDir(tx, ty, x, y), eave + z * plan.rise, nn, cr, -1, -1)); tri(b, v[0], v[1], v[2]);
@@ -100,13 +102,15 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
     }
   }
   const decks = full ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri) : null, woods = full ? trees(layers, t, tx, ty, unit, more.trees > 40) : null;
+  raise(slabs, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri);
+  { const M = new Map(); for (const [x, y, d, g] of posts) { const k = Math.floor(x / 512) * 8 + Math.floor(y / 512), P = d.map((v) => v * g); let q = M.get(k); if (!q) M.set(k, q = { C: P, kinds: {}, solids: [], mid: [0, 0, 0], rad: 6, reach: 320 }); const X = P.map((v, i) => v - q.C[i]); q.solids.push(...X, 0.34); q.rad = Math.max(q.rad, Math.hypot(...X) + 6); } if (woods) woods.groves.push(...M.values()); } // you cannot walk through pillars
   const road = full ? roadFinder(layers, unit) : null, within = (x, y) => (sides.get(Math.floor(x / 128) * 100 + Math.floor(y / 128)) ?? []).some(([a, b, c, d, rings, low]) => { if (low > 3 || x < a || y < b || x > c || y > d) return false; let hit = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; });
-  let lights = null, shops = null; if (full && extra) { const q = furnish(more, t, tx, ty, unit, road); woods.groves.push(...q.groves); lights = q.lights; }
+  let lights = null, shops = null; if (full && extra) { const q = furnish(more, t, tx, ty, unit, road, (x, y) => onPlatform(slabs, x, y)); woods.groves.push(...q.groves); lights = q.lights; }
   if (full) { shops = shopSigns(layers, walls, within, tx, ty, unit, road).map(([name, kind, x, y, nx, ny, r, w]) => { const d = tileDir(tx, ty, x, y), l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l]; return [name, kind, d, r, [0, 1, 2].map((i) => E[i] * nx - F[i] * ny), w]; }); }
   const transfer = [], meshes = [...buckets.values()].map((b) => { const m = { pos: new Float32Array(b.pos), nor: new Float32Array(b.nor), col: new Float32Array(b.col), uv: new Float32Array(b.uv), idx: new Uint32Array(b.idx) }; for (const k in m) transfer.push(m[k].buffer); return m; });
   const F = full ? { pts: new Float32Array(foot.pts), rings: new Uint32Array(foot.rings), items: new Float64Array(foot.items), unit } : null; if (F) transfer.push(F.pts.buffer, F.rings.buffer, F.items.buffer);
   if (woods) for (const g of woods.groves) for (const k in g.kinds) transfer.push(g.kinds[k].buffer);
-  return { meshes, C, foot: F, decks, woods, shops, lights, gates: full ? new Float64Array(passes) : null, transfer };
+  return { meshes, C, foot: F, decks, slabs: slabs.map(({ ring, box }) => ({ ring, box })), woods, shops, lights, gates: full ? new Float64Array(passes) : null, transfer };
 }
 
 // ---------- bridges ----------

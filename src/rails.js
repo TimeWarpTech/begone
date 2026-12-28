@@ -46,7 +46,7 @@ export class Rails {
     for (const { q: s, t } of st.tracks) for (const m of st.tram ? [0] : [0, 14, -14, 28, -28]) for (const w of st.tram ? [2.9, 4.2, 5.6, 7, 8.6] : [2.9]) for (const z of [1, -1]) {
       const x = s.a.x + (s.b.x - s.a.x) * t + s.dx * m / s.unit, y = s.a.y + (s.b.y - s.a.y) * t + s.dy * m / s.unit; let q = s; if (m) { q = (this.grid.get(cell(x, y)) ?? []).map((o) => ({ o, e: this.tunnels._near(o, x, y).e * s.unit })).filter((o) => o.e < 2.5 && Math.abs(o.o.dx * s.dx + o.o.dy * s.dy) > 0.9).sort((a, b) => (b.o.road === s.road) - (a.o.road === s.road) || a.e - b.e)[0]?.o; if (!q) continue; } if (!this._side(q, z, x, y)) continue;
       const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, d = at(up ? 2 : w); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
-      return st.at = { q, t: this.tunnels._near(q, x, y).t, d, r: up ? r : this.earth.ground(d).r, up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() };
+      return st.at = { q, t: this.tunnels._near(q, x, y).t, d, r: up ? r : Math.max(this.earth.ground(d).r, this.city.slab(d, 1e9)), up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() };
     } return null;
   }
   *stations() { for (const l of this.stops.values()) yield* l; }

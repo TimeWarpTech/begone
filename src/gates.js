@@ -1,17 +1,17 @@
 // Streets that pass through buildings: where the walls need an opening, and the passage between them. Runs in a worker.
 import { EXT } from './tile.js';
-const HALF = { motorway: 6, trunk: 5.5, primary: 5.5, secondary: 5, tertiary: 4.3, minor: 3.3, busway: 3.3, service: 2.6, path: 1.6 }, C = 128;
+const HALF = { motorway: 6, trunk: 5.5, primary: 5.5, secondary: 5, tertiary: 4.3, minor: 3.3, busway: 3.3, service: 2.6, path: 1.6, rail: 2.1, transit: 2.1 }, C = 128;
 
 /** Every road and passage that may go through a wall. `unit` is metres per map unit. */
 export function wayFinder(layers, unit) {
   const L = layers.transportation, ways = [], grid = new Map(), open = new Set(), dug = []; if (!L) return () => [];
   for (let i = 0; i < L.length; i++) {
-    const f = L.feature(i), P = f.properties, half = HALF[P.class]; if (!half || f.type !== 2 || P.brunnel === 'bridge') continue; const under = P.brunnel === 'tunnel', deep = under && P.layer < 0; if (P.class === 'path' && (!under || deep || P.level !== undefined || P.indoor)) continue;
-    for (const l of f.loadGeometry()) { if (!deep) { open.add(l[0].x + ',' + l[0].y); open.add(l[l.length - 1].x + ',' + l[l.length - 1].y); } const w = { p: l.map((q) => ({ x: q.x, y: q.y })), half: half * (P.ramp ? 0.65 : 1) + 0.3, tall: P.class === 'path' ? 3.2 : 4.7, under, deep }; if (deep) dug.push(w); ways.push(w); }
+    const f = L.feature(i), P = f.properties, half = HALF[P.class]; if (!half || f.type !== 2 || P.brunnel === 'bridge') continue; const under = P.brunnel === 'tunnel', rail = P.class === 'rail' || P.class === 'transit'; if (rail && (under || P.layer < 0)) continue; const deep = under && P.layer < 0; if (P.class === 'path' && (!under || deep || P.level !== undefined || P.indoor)) continue;
+    for (const l of f.loadGeometry()) { if (!deep) { open.add(l[0].x + ',' + l[0].y); open.add(l[l.length - 1].x + ',' + l[l.length - 1].y); } const w = { p: l.map((q) => ({ x: q.x, y: q.y })), half: half * (P.ramp ? 0.65 : 1) + 0.3, tall: P.class === 'path' ? 3.2 : rail ? 5.4 : 4.7, under, deep, rail }; if (deep) dug.push(w); ways.push(w); }
   }
   // A deep tunnel only meets walls close to its mouth.
   const mouths = dug.flatMap((w) => [w.p[0], w.p[w.p.length - 1]]).filter((q) => open.has(q.x + ',' + q.y)), start = new Set(mouths.map((q) => q.x + ',' + q.y)); for (const w of ways) {
-    if (!w.deep) w.ends = [w.p[0], w.p[w.p.length - 1]].map((q) => start.has(q.x + ',' + q.y)); // does a deep tunnel begin where this road ends?
+    if (!w.deep) w.ends = [w.p[0], w.p[w.p.length - 1]].map((q) => w.rail || start.has(q.x + ',' + q.y)); // tracks may simply end inside. Otherwise: does a deep tunnel begin where this road ends?
     if (w.under) for (const [i, j] of [[0, 1], [w.p.length - 1, w.p.length - 2]]) { const a = w.p[i], b = w.p[j], l = Math.hypot(a.x - b.x, a.y - b.y) || 1, k = 1.3 / unit / l; w.p[i] = { x: a.x + (a.x - b.x) * k, y: a.y + (a.y - b.y) * k }; } // passages are drawn from wall to wall: reach a little further
     if (w.deep) w.near = mouths; for (let i = 1; i < w.p.length; i++) { const a = w.p[i - 1], b = w.p[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / C * 2)); for (let q = 0; q <= n; q++) { const x = Math.floor((a.x + (b.x - a.x) * q / n) / C), y = Math.floor((a.y + (b.y - a.y) * q / n) / C), k = x * 1000 + y; if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(w); } }
   }
@@ -25,7 +25,7 @@ export function wayFinder(layers, unit) {
       if (!hits.length || hits.length < 2 && !w.ends?.some(Boolean)) continue; hits.sort((a, b) => a.at - b.at); let inside = false; const s = w.p[0]; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > s.y !== r[j].y > s.y && s.x < (r[j].x - r[i].x) * (s.y - r[i].y) / (r[j].y - r[i].y) + r[i].x) inside = !inside;
       // The tunnel may begin inside the building: then the road only goes in, and stops at the mouth.
       if (inside && w.ends?.[0]) { hits.unshift({ at: 0, x: s.x, y: s.y, end: true }); inside = false; } const e = w.p[w.p.length - 1]; if ((hits.length - (inside ? 1 : 0)) % 2 && w.ends?.[1]) hits.push({ at: w.p.length - 1, x: e.x, y: e.y, end: true });
-      for (let i = inside ? 1 : 0; i + 1 < hits.length; i += 2) { const a = hits[i], b = hits[i + 1], path = [a]; for (let k = Math.floor(a.at) + 1; k <= Math.floor(b.at); k++) if (k > a.at && k < b.at) path.push(w.p[k]); path.push(b); let len = 0; for (let k = 1; k < path.length; k++) len += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y) * unit; if (len > 160 || len < 0.5) continue; if (w.deep && !w.near.some((m) => Math.hypot(m.x - (a.x + b.x) / 2, m.y - (a.y + b.y) / 2) * unit < 45)) continue;
+      for (let i = inside ? 1 : 0; i + 1 < hits.length; i += 2) { const a = hits[i], b = hits[i + 1], path = [a]; for (let k = Math.floor(a.at) + 1; k <= Math.floor(b.at); k++) if (k > a.at && k < b.at) path.push(w.p[k]); path.push(b); let len = 0; for (let k = 1; k < path.length; k++) len += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y) * unit; if (len > (w.rail ? 600 : 160) || len < 0.5) continue; if (w.deep && !w.near.some((m) => Math.hypot(m.x - (a.x + b.x) / 2, m.y - (a.y + b.y) / 2) * unit < 45)) continue;
         out.push({ path, half: w.half / unit, tall: w.tall, cuts: [a, b].filter((h) => !h.end).map((h) => [h.n, h.k, Math.max(0, h.t - h.wide), Math.min(1, h.t + h.wide)]) }); }
     } return out;
   };

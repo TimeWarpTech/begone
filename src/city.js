@@ -5,6 +5,7 @@ import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
 import { Detail } from './detail.js';
 import { gateAt, gateGrid } from './gates.js';
+import { HIGH, onPlatform } from './station.js';
 import { lonLatOf, mercator } from './terrain.js';
 import { Z, EXT, tileDir } from './tile.js';
 
@@ -33,7 +34,7 @@ export class City {
   }
   /** Bridges to stand on, and the forests and parks of this tile. */
   _grow(t, d) {
-    t.gates = d.gates; t.gateGrid = gateGrid(d.gates);
+    t.slabs = d.slabs; t.gates = d.gates; t.gateGrid = gateGrid(d.gates);
     t.decks = d.decks; t.deckGrid = new Map(); for (let i = 0; i < d.decks.length; i += 7) { const [ax, ay, bx, by, , , w] = d.decks.subarray(i, i + 7); for (let a = Math.floor((Math.min(ax, bx) - w) / CELL); a <= Math.floor((Math.max(ax, bx) + w) / CELL); a++) for (let c = Math.floor((Math.min(ay, by) - w) / CELL); c <= Math.floor((Math.max(ay, by) + w) / CELL); c++) { const k = a * CELLS + c; if (t.deckGrid.has(k)) t.deckGrid.get(k).push(i); else t.deckGrid.set(k, [i]); } }
     t.wooded = d.woods.any; t.groves = d.woods.groves.map((g) => { const C = new Vector3(...g.C); return { C, reach: g.reach || 0, mid: new Vector3(...g.mid), rad: g.rad, solids: new Float32Array(g.solids), props: Object.entries(g.kinds).map(([k, b]) => this.earth.plant(k, b)) }; });
   }
@@ -53,6 +54,8 @@ export class City {
     const p = this._at(d); if (!p) return 0; const t = this.tiles.get(p.x * N + p.y); let best = 0;
     for (const i of t?.deckGrid?.get(Math.floor(p.px / CELL) * CELLS + Math.floor(p.py / CELL)) ?? []) { const D = t.decks, ax = D[i], ay = D[i + 1], dx = D[i + 2] - ax, dy = D[i + 3] - ay, k = Math.min(1, Math.max(0, ((p.px - ax) * dx + (p.py - ay) * dy) / (dx * dx + dy * dy || 1))), h = D[i + 4] + (D[i + 5] - D[i + 4]) * k; if (h <= r && h > best && Math.hypot(ax + dx * k - p.px, ay + dy * k - p.py) <= D[i + 6]) best = h; } return best;
   }
+  /** Radius of the station platform here, if it is at or below `r`, or 0. */
+  slab(d, r) { const p = this._at(d), l = p && this.tiles.get(p.x * N + p.y)?.slabs; if (!l?.length || !onPlatform(l, p.px, p.py)) return 0; const h = this.earth.ground(d).r + HIGH; return h <= r ? h : 0; }
   _index(t) {
     const { items, rings, pts } = t.foot; t.grid = new Map(); t.box = new Float32Array(items.length / 5 * 4);
     for (let b = 0; b < items.length / 5; b++) {
@@ -80,7 +83,7 @@ export class City {
     }
   }
   /** Radius of the highest roof at or below `r` under this spot, or 0. */
-  roof(d, r) { let best = this.deck(d, r); this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
+  roof(d, r) { let best = Math.max(this.deck(d, r), this.slab(d, r)); this._each(d, 0, (q, bot, top) => { if (top <= r && top > best) best = top; }); return best; }
   /** The street through a building at this spot, if any. */
   _gate(d) { const p = this._at(d), t = p && this.tiles.get(p.x * N + p.y); return t?.gates?.length ? gateAt(t.gates, t.gateGrid, p.px, p.py) : null; }
   /** Is this point (radius r) inside a building? Without r: is the ground here built over? */

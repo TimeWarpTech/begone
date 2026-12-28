@@ -1,6 +1,7 @@
 // The small things of a real city, worked out in a worker: roof shapes, single trees, lamps, benches, and where each shop has its sign.
 import earcut from 'earcut';
 import { EXT, Z, tileDir } from './tile.js';
+import { HIGH } from './station.js';
 
 const N = 2 ** Z, RAD = Math.PI / 180, num = (s) => { const v = parseFloat(s); return Number.isFinite(v) ? v : null; }, rnd = (a, b) => { const s = Math.sin(a * 91.7 + b * 233.1) * 43758.5453; return s - Math.floor(s); };
 let pen;
@@ -65,13 +66,13 @@ export const pack = (groves) => [...groves].map((g) => { for (const n in g.kinds
 
 const THING = { street_lamp: ['lamp', 0.14], traffic_signals: ['signal', 0.14], bus_stop: ['busstop', 0.14], bench: ['bench', 0], waste_basket: ['bin', 0.2], post_box: ['postbox', 0.25], fountain: ['fountain', 1.6], fire_hydrant: ['hydrant', 0.2], bollard: ['bollard', 0.12] };
 /** Every mapped tree and piece of street furniture in this tile, in 8 by 8 groups. */
-export function furnish(extra, t, tx, ty, unit, road) {
+export function furnish(extra, t, tx, ty, unit, road, raised) {
   const lights = [], woods = new Map(), small = new Map(), lat = Math.abs(Math.asin(tileDir(tx, ty, EXT / 2, EXT / 2)[1])) / RAD;
   for (const q of extra.things) {
     let { x, y } = q; const tree = q.kind === 'tree', T = THING[q.kind]; if (!tree && !T) continue; const a = rnd(x, y), b = rnd(y, x + 3), R = tree ? null : road(x, y); let yaw = a * 6.283;
     if (R) { // Traffic lights and stops are often drawn on the middle of the road; they stand beside it.
       if ((q.kind === 'traffic_signals' || q.kind === 'bus_stop') && R.d < R.half + 0.6) { const l = Math.hypot(R.dx, R.dy) || 1, s = (R.half + 0.9) / unit; x += (R.d < 0.3 ? -R.dy / l * s : -R.x * (s - R.d / unit)); y += (R.d < 0.3 ? R.dx / l * s : -R.y * (s - R.d / unit)); yaw = Math.atan2(-R.dx, -R.dy); if (R.d < 0.3 && q.kind === 'bus_stop') yaw = Math.atan2(-R.dy, R.dx); } else yaw = Math.atan2(-R.x, -R.y); }
-    const d = tileDir(tx, ty, x, y), g = t.ground(...d), h = g.r - 6371000; if (g.liquid) continue; const M = tree ? woods : small, c = Math.floor(x / 512) * 8 + Math.floor(y / 512); let W = M.get(c); if (!W) M.set(c, W = { C: d.map((v) => v * g.r), kinds: {}, solids: [], reach: tree ? 0 : 320 });
+    const d = tileDir(tx, ty, x, y), g = t.ground(...d), h = g.r - 6371000; if (g.liquid) continue; if (raised(x, y)) g.r += HIGH; const M = tree ? woods : small, c = Math.floor(x / 512) * 8 + Math.floor(y / 512); let W = M.get(c); if (!W) M.set(c, W = { C: d.map((v) => v * g.r), kinds: {}, solids: [], reach: tree ? 0 : 320 });
     const kind = tree ? (q.leaf === 'needleleaved' ? 'pine' : q.leaf === 'palm' || !q.leaf && lat < 26 && h < 700 && a < 0.4 ? 'palm' : 'round') : T[0], z = tree ? (q.h ? Math.min(5, Math.max(0.4, q.h / 6.6)) : 1.15 + a * 0.75) : 1, z2 = tree ? z * (0.9 + b * 0.25) : 1, w = tree && q.h > 14 ? z * 0.8 : z;
     const l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l], cs = Math.cos(yaw), sn = Math.sin(yaw), X = d.map((v, i) => v * g.r - W.C[i]); if (T?.[0] === 'signal') lights.push(tx * EXT + x, ty * EXT + y, -sn, -cs, ...d.map((v) => v * g.r), ...F.map((v, i) => v * cs - E[i] * sn), unit);
     (W.kinds[kind] ??= []).push(...E.map((v, i) => (v * cs + F[i] * sn) * w), 0, ...d.map((v) => v * z2), 0, ...F.map((v, i) => (v * cs - E[i] * sn) * w), 0, ...X, 1); const s = tree ? w * 0.4 : T[1]; if (s) W.solids.push(...X, s);
@@ -85,7 +86,7 @@ const SKIP = /^(bus|entrance|gate|bollard|parking|bicycle_parking|bicycle_rental
 export function shopSigns(layers, walls, inside, tx, ty, unit, road) {
   const L = layers.poi, out = [], used = new Set(), grid = new Map(), C = 96; if (!L) return out;
   walls.forEach((w, i) => { const n = Math.max(1, Math.ceil(Math.hypot(w[2] - w[0], w[3] - w[1]) / C * 2)); let last = -1; for (let q = 0; q <= n; q++) { const c = Math.floor((w[0] + (w[2] - w[0]) * q / n) / C) * 1000 + Math.floor((w[1] + (w[3] - w[1]) * q / n) / C); if (c !== last) { if (grid.has(c)) grid.get(c).push(i); else grid.set(c, [i]); last = c; } } });
-  const list = []; for (let i = 0; i < L.length; i++) { const f = L.feature(i), P = f.properties, name = P.name; if (!name || SKIP.test(P.class) || P.class === 'post' && P.subclass !== 'post_office' || P.level < 0) continue; const p = f.loadGeometry()[0][0]; if (p.x >= 0 && p.y >= 0 && p.x < EXT && p.y < EXT) list.push([P.rank ?? 999, p, P]); }
+  const list = []; for (let i = 0; i < L.length; i++) { const f = L.feature(i), P = f.properties, name = P.name; if (!name || SKIP.test(P.class) && !(P.class === 'railway' && P.subclass === 'station') || P.class === 'post' && P.subclass !== 'post_office' || P.level < 0) continue; const p = f.loadGeometry()[0][0]; if (p.x >= 0 && p.y >= 0 && p.x < EXT && p.y < EXT) list.push([P.rank ?? 999, p, P]); }
   list.sort((a, b) => a[0] - b[0]); const facing = new Map(), near = (i) => { let v = facing.get(i); if (v === undefined) { const w = walls[i], r = road((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); facing.set(i, v = Math.min(40, r?.d ?? 40)); } return v; };
   for (const [, p, P] of list) {
     const near2 = new Set(), a = Math.floor(p.x / C), b = Math.floor(p.y / C); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const w of grid.get((a + i) * 1000 + b + j) ?? []) near2.add(w);

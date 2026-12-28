@@ -77,12 +77,12 @@ export class City {
       if (!t.level) continue; const at = t.C.add(this.earth.pos).subtractInPlace(focus);
       for (const m of t.meshes) { m.setEnabled(true); m.position = at; const s = m.getBoundingInfo().boundingSphere, e = Vector3.Distance(s.center.add(at), cam) - s.radius; m.near = Math.max(0, e); m.material = e < 90 ? this.near : this.far; if (e < 60) this.casters.push(m); }
     }
-    // Take away trees that grew where a building really stands.
-    let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version; left--; this._prune(n); }
+    // Take away trees that grew where a building, a road or a river really is.
+    let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }
   }
   hide() { for (const t of this.tiles.values()) t.meshes.forEach((m) => m.setEnabled(false)); this.casters = []; }
   _prune(n) {
-    const d = new Vector3(), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return this.room(d, 1.6) < 1.5; };
+    const d = new Vector3(), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return this.streets.paved(d) || this.room(d, 1.6) < 1.5; };
     for (const p of n.props) { if (p.built) continue; const m = p.mats; let any = false; for (let i = 0; i < m.length; i += 16) if ((m[i] || m[i + 1] || m[i + 2]) && test(m[i + 12], m[i + 13], m[i + 14])) { m.fill(0, i, i + 12); any = true; } if (any) p.thinInstanceSetBuffer('matrix', m, 16, true); }
     const s = n.solids; for (let i = 0; i < s.length; i += 4) if (s[i + 3] > 0 && test(s[i], s[i + 1], s[i + 2])) s[i + 3] = -50;
   }

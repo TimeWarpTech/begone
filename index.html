@@ -33,25 +33,48 @@
     <h1><img src="/img/logo.png" alt="Be Gone" width="1400" height="467"></h1>
     <p id="tagline">Leave Earth. Don't look back.</p>
     <nav class="stickers">
-      <button id="play" class="stick c1" data-tip="Dive down to your ship and take off" disabled><i>★</i><span>Start</span></button>
-      <button class="stick c2" data-go="map" data-tip="Pick any spot on the real Earth"><i>▶</i><span>Choose a place</span></button>
-      <button id="lucky" class="stick c3" data-tip="Wake up in a random city"><i>?</i><span>Surprise me</span></button>
-      <button class="stick c4" data-go="hangar" data-tip="Paint your ship and your suit"><i>✦</i><span>Hangar</span></button>
+      <button id="play" class="stick c1" disabled><i>★</i><span>Start</span></button>
+      <button class="stick c2" data-go="map"><i>▶</i><span>Choose a place</span></button>
+      <button id="lucky" class="stick c3"><i>?</i><span>Surprise me</span></button>
+      <button class="stick c4" data-go="hangar"><i>✦</i><span>Hangar</span></button>
     </nav>
     <nav class="plates">
-      <button data-go="extras" data-tip="Everything you have found so far">Extras</button>
-      <button data-go="controls" data-tip="All the keys">Controls</button>
-      <button data-go="settings" data-tip="Sound, mouse and picture">Options</button>
-      <button data-go="credits" data-tip="Maps and data used">Credits</button>
-      <button id="restart" data-tip="Leave this flight" hidden>Quit to title</button>
+      <button data-go="earth">Earth</button>
+      <button data-go="extras">Extras</button>
+      <button data-go="controls">Controls</button>
+      <button data-go="settings">Options</button>
+      <button data-go="credits">Credits</button>
     </nav>
-    <div class="tape"><span id="tip"></span><span class="keysline">↑ ↓ move · Enter select · Esc back</span></div>
     <div id="status" role="status" hidden></div>
+  </section>
+  <section id="s-pause" hidden>
+    <div class="poster">
+      <h2>Paused</h2>
+      <p id="pauseplace"></p>
+      <nav>
+        <button id="resume">Resume</button>
+        <button id="pausemap">Map</button>
+        <button data-go="hangar">Hangar</button>
+        <button data-go="earth">Earth progress</button>
+        <button data-go="extras">Extras</button>
+        <button data-go="controls">Controls</button>
+        <button data-go="settings">Options</button>
+        <button id="restart">Quit to title</button>
+      </nav>
+      <p id="pausestats"></p>
+    </div>
   </section>
   <section id="s-hangar" hidden>
     <h2>Hangar</h2>
     <h3>Ship</h3><div id="paints" class="chips"></div>
     <h3>Suit</h3><div id="suits" class="chips"></div>
+    <button class="back">Back</button>
+  </section>
+  <section id="s-earth" hidden>
+    <div class="paper"><h2>Earth</h2>
+      <div id="earthtotal" class="parts big"></div>
+      <h3>What is in the game</h3><div id="earthparts" class="parts"></div>
+      <h3>Where you have been</h3><div id="earthyou" class="parts"></div></div>
     <button class="back">Back</button>
   </section>
   <section id="s-extras" hidden>
@@ -103,7 +126,7 @@
     <p>Elevation: Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA.</p>
     <p>Fonts: Bangers and Nunito, SIL Open Font License.</p>
     <p>Planet maps: Solar System Scope, CC BY 4.0. Countries, seas and cities: Natural Earth.</p>
-    <p>Buildings: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p>
+    <p>Buildings, roads, water and parks: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p>
     </div>
     <button class="back">Back</button>
   </section>

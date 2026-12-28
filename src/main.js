@@ -1,3 +1,4 @@
+import { Streets } from './streets.js';
 import '@fontsource/bangers/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-800.css';
@@ -82,7 +83,7 @@ const byName = (n) => bodies.find((b) => b.name === n);
 systems[1].forEach((b) => b.setActive(false));
 const home = byName('Earth'), elevation = new Elevation(pool, store), photos = new Photos(scene); home.elevation = elevation; const START = lonLat(origin[1], origin[2]);
 home.materials.forEach((m) => photos.layers.forEach((l, i) => m.setTexture('uS' + i, l.t)));
-const photoMats = [...home.materials], city = new City(scene, home, pool, elevation); home.materials.push(...city.materials);
+const photoMats = [...home.materials], city = new City(scene, home, pool, elevation); home.materials.push(...city.materials); const streets = city.streets = new Streets(scene, photoMats);
 /** Where something at radius `r` would stand: the ground, or the roof under it. */
 const standOn = (P, d, r) => { const g = P.ground(d); if (P !== home) return g; const top = city.roof(d, r); return top > g.r ? { r: top, n: d.clone(), liquid: false, roof: true } : g; };
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
@@ -136,7 +137,7 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, quality: 'normal', paint: 0, suit: 0, seen: [], taken: [], ...JSON.parse(localStorage.getItem('begone') ?? '{}') };
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'normal', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...JSON.parse(localStorage.getItem('begone') ?? '{}') };
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
 addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => keys.clear());
@@ -460,7 +461,7 @@ let tagged = [], drawnMark = null;
 function updatePlaces(here, pos, hh, v) {
   const on = here === home && hh < 6e7 && !ship.dead && !warp; $('local').textContent = ''; if (!on) { tags.forEach((t) => { t.style.display = 'none'; }); return; }
   const d = pos.subtract(home.pos).normalize(), [lon, lat] = lonLatOf(d.x, d.y, d.z), key = `${lon.toFixed(2)},${lat.toFixed(2)}`;
-  if (key !== placeKey || frame % 60 === 0) { placeKey = key; placeInfo = { ...places.at(lon, lat), city: places.near(lon, lat, 300, 1)[0] }; tagged = hh > 1.2e6 ? BIG : places.near(lon, lat, clamp(hh / 1000 * 3, 60, 1500), 40).sort((a, b) => b.pop - a.pop).slice(0, 7); }
+  if (key !== placeKey || frame % 60 === 0) { placeKey = key; placeInfo = { ...places.at(lon, lat), city: places.near(lon, lat, 300, 1)[0] }; if (playing && hh < 3000 && placeInfo.land && !opts.visited.includes(placeInfo.name)) { opts.visited.push(placeInfo.name); keep(); } tagged = hh > 1.2e6 ? BIG : places.near(lon, lat, clamp(hh / 1000 * 3, 60, 1500), 40).sort((a, b) => b.pop - a.pop).slice(0, 7); }
   const p = placeInfo; if (hh < 3e6) $('local').textContent = [p.name, p.area, `${clockAt(lon)} sun time`, p.city && hh < 4e5 ? `${p.city.name} ${fmt(p.city.d * 1000)}` : '', clock.rate > 1 ? `time ×${clock.rate}` : ''].filter(Boolean).join(' · ');
   const cam = camAbs.subtract(home.pos), cr = cam.length(), cu = cam.scale(1 / cr), lim = home.R / Math.max(cr, home.R + 1);
   tags.forEach((el, i) => {
@@ -572,7 +573,7 @@ function step(dt) {
   const camF = rot(FWD, camera.rotationQuaternion), ctx = { cam: camAbs, focus, q: camera.rotationQuaternion.clone(), spin: sysId ? 0 : clock.spin };
   for (const m of live) { m.setVector3('uCam', camera.position); m.setVector3('uFwd', camF); m.setFloat('uTime', time % 3600); }
   if (!sysId) {
-    const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), photoMats);
+    const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), photoMats); streets.update(d, eh, mode === 'ship' ? ship.vel.length() : 0);
     // Keep the exact ground under the ship and the player loaded.
     if (eh < 150e3 && frame % 15 === 0) { elevation.region(d); if (mode === 'ship') elevation.region(ship.pos.add(ship.vel.scale(3)).subtract(home.pos).normalize()); }
   }
@@ -636,14 +637,13 @@ function menuCamera(dt, pos, q) {
   return { pos: at, q: Quaternion.Slerp(Quaternion.Slerp(aside, down, smooth(0, 0.35, dive.t)), q, smooth(0.62, 1, dive.t)) };
 }
 function endDive() { dive = null; home.hold = false; playing = true; $('hud').hidden = false; sound.thud(); shakeAmt = 0.25; const c = crystals.find((q) => q.planet === home); say(origin[0], c.taken ? 'Board your ship and go' : 'Find the crystal, or board your ship', 6000); }
-const screens = ['home', 'map', 'live', 'hangar', 'extras', 'controls', 'settings', 'credits'], opener = {};
+const root = () => (started ? 'pause' : 'home'), screens = ['home', 'pause', 'map', 'live', 'hangar', 'earth', 'extras', 'controls', 'settings', 'credits'], opener = {};
 const buttons = () => [...document.querySelectorAll('#start section:not([hidden]) :is(button, input, select)')].filter((b) => !b.disabled && !b.hidden && b.offsetWidth);
 const show = (n) => {
-  if (n !== 'home') opener.last = document.activeElement; screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' ? 'hangar' : 'space';
-  if (n === 'map') drawMap(); if (n === 'extras') drawExtras(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === 'home' && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
+  if (n !== root()) opener.last = document.activeElement; $('start').classList.toggle('paused', n === 'pause'); screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' ? 'hangar' : 'space';
+  if (n === 'map') drawMap(); if (n === 'extras') drawExtras(); if (n === 'earth') drawEarth(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === root() && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : n === 'pause' ? $('resume') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
 };
-const tip = (b) => { if (b?.dataset.tip) $('tip').textContent = b === $('play') && started ? 'Back to your flight' : b.dataset.tip; };
-$('start').addEventListener('focusin', (e) => { tip(e.target); if (e.target.tagName === 'BUTTON') sound.tick(); });
+$('start').addEventListener('focusin', (e) => { if (e.target.tagName === 'BUTTON') sound.tick(); });
 $('start').addEventListener('mouseover', (e) => { const b = e.target.closest('button'); if (b && !b.disabled && b !== document.activeElement && document.activeElement !== $('find')) b.focus({ preventScroll: true, focusVisible: true }); });
 $('start').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { if (b.classList.contains('back')) sound.back(); else sound.pick(); } });
 addEventListener('keydown', (e) => {
@@ -665,6 +665,13 @@ const colour = (root, map) => root.getChildMeshes().forEach((m) => { const c = m
 function dress() { const p = PAINTS[opts.paint] ?? PAINTS[0], s = SUITS[opts.suit] ?? SUITS[0]; colour(shipModel.root, { hull: p[1], wingMat: p[1], trim: p[2], hullDark: p[3] }); colour(astro.root, { suit: s[1], suitTrim: s[2] }); }
 function drawHangar() {
   for (const [id, list, k] of [['paints', PAINTS, 'paint'], ['suits', SUITS, 'suit']]) $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'); dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (opts[k] === i ? ' on' : ''); b.setAttribute('aria-pressed', opts[k] === i); b.append(dot, p[0]); b.onclick = () => { opts[k] = i; keep(); dress(); for (const q of $(id).children) { const on = q === b; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } }; return b; }));
+}
+// What of the real Earth is in the game. Counts come from tools/coverage.mjs, which looks at every country.
+const coverage = await fetch('/data/coverage.json').then((r) => r.json()).catch(() => null);
+function drawEarth() {
+  const row = (name, k, note) => { const e = document.createElement('div'), t = document.createElement('span'), b = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); e.className = 'part'; t.textContent = name; b.className = 'bar'; b.setAttribute('role', 'progressbar'); b.setAttribute('aria-label', name); b.setAttribute('aria-valuenow', Math.round(k * 100)); i.style.width = k * 100 + '%'; if (k >= 1) i.className = 'full'; b.append(i); s.textContent = note; e.append(t, b, s); return e; };
+  const n = coverage?.countries ?? places.countries.length, part = (name, k) => [name, (coverage?.[k] ?? 0) / n, `${coverage?.[k] ?? '?'} of ${n} countries`], all = [['Ground shape', 1, 'Whole Earth'], ['Satellite photos', 1, 'Whole Earth'], part('Buildings', 'buildings'), part('Roads and railways', 'roads'), part('Rivers and lakes', 'water'), part('Parks and forests', 'green'), ['Raised bridges', 0, 'Not yet'], ['Street names', 0, 'Not yet'], ['Real trees', 0, 'Not yet']], total = all.reduce((a, q) => a + q[1], 0) / all.length;
+  $('earthtotal').replaceChildren(row('Real Earth', total, Math.floor(total * 100) + '%')); $('earthparts').replaceChildren(...all.map((q) => row(...q))); $('earthyou').replaceChildren(row('Countries', opts.visited.length / places.countries.length, `${opts.visited.length} of ${places.countries.length}`));
 }
 function drawExtras() {
   const chip = (t, on, c, known) => { const e = document.createElement('span'); e.className = 'chip' + (on ? '' : ' no'); e.textContent = on || known ? t : '???'; if (c) e.style.setProperty('--c', c); return e; }, all = SPECIES.filter((n) => n !== 'Bird');
@@ -704,17 +711,18 @@ function begin() {
 }
 function pause() {
   if (!playing) return; playing = false; pausedAt = performance.now(); keys.clear(); ship.turbo = false; document.exitPointerLock?.();
-  $('play').lastElementChild.textContent = 'Resume'; opener.last = null; $('tagline').textContent = 'Paused'; $('restart').hidden = false; $('start').hidden = false; $('hud').hidden = true; show('home');
+  opener.last = null; $('pauseplace').textContent = [$('place').textContent, $('local').textContent].filter(Boolean).join(' · '); $('pausestats').textContent = `Crystals ${crystals.filter((c) => c.taken).length} of ${crystals.length} · Life ${life.seen.size} · Countries ${opts.visited.length} of ${places.countries.length}`;
+  $('start').hidden = false; $('hud').hidden = true; show('pause');
 }
-$('play').onclick = begin; $('restart').onclick = () => location.reload();
-document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => show(b.dataset.go); }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show('home'); });
+$('play').onclick = $('resume').onclick = begin; $('pausemap').onclick = () => { if (sysId) $('pauseplace').textContent = 'The map only covers the Earth'; else openMap(); }; $('restart').onclick = () => location.reload();
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => show(b.dataset.go); }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
 let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (held && !on) pause(); held = on; });
-addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && !$('s-live').hidden && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-home').hidden) { sound.back(); show('home'); } else if (started) begin(); } });
+addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && !$('s-live').hidden && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
 const keep = () => localStorage.setItem('begone', JSON.stringify(opts));
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
 $('quality').value = opts.quality; $('quality').onchange = (e) => { opts.quality = e.target.value; keep(); setQuality(); };
-$('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
+$('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 
 // The world map: click anywhere to go there. The dark part is where it is night.
@@ -749,7 +757,7 @@ function openSpot(d0, f) {
 }
 /** Puts the ship, the player and the Earth crystal at a real place, once its ground has loaded. */
 async function travel(s) {
-  if ($('play').disabled) return; $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show('home'); view = 'ground'; home.hold = false;
+  if ($('play').disabled) return; $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show(root()); view = 'ground'; home.hold = false;
   const near = lonLat(s[1], s[2]); await within(elevation.region(near), 9000); status(`Building ${s[0]}`, 0.5); await within(city.around(near), 8000); status('Shaping the ground', 0.7);
   if (sysId) { bodies.forEach((b) => b.setActive(false)); sysId = 0; bodies = systems[0]; bodies.forEach((b) => b.setActive(true)); sky.set(0); }
   if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); }
@@ -768,4 +776,4 @@ engine.runRenderLoop(() => { for (let i = 0; i < test.speed; i++) step(Math.min(
 addEventListener('resize', () => engine.resize());
 status('Shaping the ground', 0.7);
 const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, openSpot, city, streets, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

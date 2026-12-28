@@ -105,6 +105,14 @@ void photo(sampler2D s, vec4 I, vec2 m, float foot, inout vec4 acc){
   float w = smoothstep(3.9, 3.2, e) * smoothstep(9., 4., foot * I.x * 256.); if (w <= 0.) return; vec4 c = texture2D(s, m * I.x / 8.); float a = c.a * w * (1. - acc.a); acc.rgb += c.rgb * a; acc.a += a;
 }
 #endif
+#ifdef EARTH
+uniform sampler2D uT0, uT1; uniform vec4 uJ0, uJ1, uK;
+// Roads and rivers. The position is counted from the camera, because a whole-Earth position is too coarse for a road.
+vec4 street(sampler2D s, vec4 J, vec2 k, vec2 dm, float foot, out float cover){
+  cover = 0.; if (J.w < .5) return vec4(0.); vec2 p = J.xy + dm * J.z; float e = max(abs(p.x), abs(p.y)); if (e > 1.45) return vec4(0.);
+  cover = smoothstep(1.45, 1.2, e) * smoothstep(7., 2.5, foot * J.z * 1024.); return texture2D(s, (k + p) / 4.) * cover;
+}
+#endif
 // Tiling noise projected from three sides: slope in xyz, height in w.
 vec4 tri(vec3 p, vec3 w){ vec4 a = texture2D(uNoise, p.zy), b = texture2D(uNoise, p.xz), c = texture2D(uNoise, p.xy); a.gb -= .5; b.gb -= .5; c.gb -= .5; return vec4(vec3(0.,a.b,a.g)*w.x + vec3(b.g,0.,b.b)*w.y + vec3(c.g,c.b,0.)*w.z, a.r*w.x + b.r*w.y + c.r*w.z); }
 float shadow(vec3 n){
@@ -130,6 +138,15 @@ void main(){
     if (acc.a > 0.) { vec3 p = lin(acc.rgb / acc.a); p = max(vec3(0.), mix(vec3(dot(p, vec3(.3,.6,.1))), p, .92)) * vec3(1.95, 1.72, 1.35); shot = acc.a; alb = mix(alb, p, shot); }
   }
 #endif
+  float road = 0., river = 0.; vec3 roadC = vec3(0.);
+#ifdef EARTH
+  if (tm < 9000. && uJ1.w > .5) {
+    vec3 cu = normalize(uCam - uCenter); float cl = max(.08, length(cu.xz)), tn = cu.y / cl, R = length(uCam - uCenter); vec3 E = vec3(-cu.z, 0., cu.x) / cl, N = vec3(-cu.y * cu.x / cl, cl, -cu.y * cu.z / cl);
+    float el = dot(rel, E) / R, nl = dot(rel, N) / R, dl = nl - el * el * tn * .5, ft = tm * .0013 / (R * cl * 6.28318531), c0, c1; vec2 dm = vec2(el * (1. + nl * tn), -(dl + dl * dl * tn * .5)) / cl / 6.28318531;
+    vec4 a = street(uT0, uJ0, uK.xy, dm, ft, c0), b = street(uT1, uJ1, uK.zw, dm, ft, c1); a += b * (1. - c0);
+    road = a.a; if (road > .01) { roadC = lin(a.rgb / road); river = road * smoothstep(.12, .2, (a.b - a.r) / road); }
+  }
+#endif
   bool wet = uLiquid > .5 && vC.a <= 0.;
   if (wet) {
     float deep = smoothstep(0., -60., vC.a);
@@ -153,7 +170,9 @@ void main(){
     }
     if (uLook.x > .5) alb = mix(alb, lin(uRock) * (.7 + dot(alb, vec3(.6))), smoothstep(.10, .24, slope + (d2 - .5) * .1 * s2) * smoothstep(200000., 8000., tm) * .85 * (1. - shot * .75));
     alb *= mix(1., .55 + .9 * d3, .55 * s3 * (1. - shot * .8)) * mix(1., .5 + d2, .6 * s2 * (1. - shot * .4)) * mix(1., .45 + 1.1 * d1, .7 * s1);
-    n = normalize(n + q3.xyz * .5 * s3 + q2.xyz * .55 * s2 + q1.xyz * .7 * s1);
+    if (road > .01) alb = mix(alb, roadC * mix(1., .7 + .6 * d1, .5 * s1), road);
+    n = normalize(n + (q3.xyz * .5 * s3 + q2.xyz * .55 * s2 + q1.xyz * .7 * s1) * (1. - road * .8));
+    if (river > .5) { n = normalize(up + (tri(vD / 16. - uTime * .03, w).xyz * .08 + tri(vD / 4. + uTime * .08, w).xyz * .05 * s1) * s2); spec = 1.; }
   }
   float overcast = uCloud.y > .5 ? 1. : 0., ndl = max(0., dot(n, uSun));
   vec3 T = sunT(h, mu), amb = uAmb * smoothstep(-.14, .4, mu) + vec3(.0025,.003,.0045);
@@ -166,6 +185,7 @@ void main(){
   }
   col += glow;
   if (uNightOn > .5) { vec3 c = lin(globe(uNight, up).rgb); c = max(vec3(0.), c - vec3(.012,.014,.03)); col += c * vec3(2.6, 1.9, 1.1) * smoothstep(.04, -.14, mu) * smoothstep(3000., 40000., tm) * mix(.05, 1., smoothstep(3., 80., uCamH)); }
+  if (uNightOn > .5 && road > .9) col += roadC * vec3(1., .66, .34) * .32 * smoothstep(.92, 1., road) * (1. - river) * smoothstep(.04, -.12, mu);
   if (uLamp > 0.) { vec3 l = vW - uLampP; float d = length(l); l /= d; col += alb * uLamp * smoothstep(.72, .93, dot(l, uLampD)) * max(0., dot(n, -l) + .15) * 5. / (1. + d * d * .004); }
   float t0 = uCamH > uTop ? max(0., enterT(uTop, dot(uUp, rd))) : 0.; vec3 Tv;
   if (uHas > .5) col = air(rd, t0, t, col, tm < 2500. ? 2 : tm < 30000. ? 5 : 10, Tv);
@@ -449,7 +469,8 @@ function airConst(m, scene, def) {
 export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVector3('uUp', up); m.setVector3('uSun', body.sun); }
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4'], ['uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
+  const m = shader(scene, 'terrain', [...AIR, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK'], ['uT0', 'uT1', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH'] : [])] });
+  if (def.name === 'Earth') { m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
   airConst(m, scene, def); const r = Color3.FromHexString(def.rock);
   m.setVector4('uLook', { x: def.map ? 1 : 0, y: def.sat, z: def.gain, w: 0 }); m.setVector3('uRock', new Vector3(r.r, r.g, r.b)); m.setVector3('uLiquidCol', v3(def.liquidColor ?? [0, 0.1, 0.2]));

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Be Gone</title>
+<link rel="icon" type="image/png" href="/img/icon.png">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="heat"></div>
+<div id="hud" hidden>
+  <div id="labels"></div>
+  <div id="reticle"><i></i></div>
+  <div id="where"><div id="place"></div><div id="local"></div><div id="env"></div></div>
+  <div id="right"><div id="crystals"></div><div id="life"></div><div id="nav"></div></div>
+  <div id="flight"><b id="speed"></b><span id="alt"></span><div class="bar"><i id="thr"></i></div><span id="hullText"></span><div class="bar"><i id="hull"></i></div></div>
+  <div id="fuel" class="bar"><i id="fuelbar"></i></div>
+  <div id="prompt"></div>
+  <div id="msg"></div>
+  <div id="help"></div>
+</div>
+<div id="flash"></div>
+<div id="death" hidden><h2 id="deathTitle"></h2><p id="deathWhy"></p><p class="go">Press Space to try again from orbit</p></div>
+<div id="start">
+  <section id="s-home">
+    <h1><img src="/img/logo.png" alt="Be Gone" width="1400" height="467"></h1>
+    <p id="tagline">Leave from anywhere on the real Earth. Go as far as you dare.</p>
+    <nav class="menu">
+      <button id="play" class="main" disabled>Start</button>
+      <button data-go="map">Choose where on Earth</button>
+      <button data-go="controls">Controls</button>
+      <button data-go="settings">Settings</button>
+      <button data-go="credits">Credits</button>
+      <button id="restart" hidden>Quit to title</button>
+    </nav>
+    <div id="status" role="status"></div>
+  </section>
+  <section id="s-map" hidden>
+    <h2>Choose where on Earth</h2>
+    <div id="mapbox"><canvas id="map" width="1024" height="512" aria-label="World map"></canvas><div id="pins"></div></div>
+    <div id="mapinfo">Click any place on the map</div>
+    <button class="back">Back</button>
+  </section>
+  <section id="s-live" hidden>
+    <div class="livebar"><h2>Map</h2><input id="find" type="text" list="cities" placeholder="Find a city" aria-label="Find a city" autocomplete="off"><datalist id="cities"></datalist><span class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="mecentre">My position</button></span></div>
+    <canvas id="live" aria-label="Map of the Earth"></canvas>
+    <div class="livebar"><span id="liveinfo"></span><button id="golive" class="main" hidden>Fly there</button><button id="unmark" hidden>Remove mark</button><button id="closelive">Close map</button></div>
+  </section>
+  <section id="s-controls" hidden>
+    <h2>Controls</h2>
+    <div class="keys">
+      <div><h3>On foot</h3><dl><dt>W A S D</dt><dd>Walk</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, hold for jetpack</dd><dt>E or click</dt><dd>Board the ship</dd></dl></div>
+      <div><h3>In the ship</h3><dl><dt>W / S</dt><dd>Faster, slower</dd><dt>B</dt><dd>Brake: stop right away</dd><dt>Mouse, arrows</dt><dd>Steer</dd><dt>A / D</dt><dd>Roll</dd><dt>Space / C</dt><dd>Up, down</dd><dt>Shift</dt><dd>Boost. Double-tap and hold for turbo</dd><dt>R</dt><dd>Warp drive</dd><dt>E</dt><dd>Land, then get out</dd></dl></div>
+      <div><h3>Travel</h3><dl><dt>M</dt><dd>Map: mark a place to go</dd><dt>Tab</dt><dd>Choose a destination</dd><dt>F</dt><dd>Fly there by itself</dd><dt>V</dt><dd>Cockpit view</dd><dt>X</dt><dd>Safety off, to crash for real</dd><dt>T</dt><dd>Speed up time</dd><dt>Esc or P</dt><dd>Menu</dd></dl></div>
+    </div>
+    <button class="back">Back</button>
+  </section>
+  <section id="s-settings" hidden>
+    <h2>Settings</h2>
+    <div class="set">
+      <label>Sound <input type="range" id="vol" min="0" max="1" step="0.05"></label>
+      <label>Mouse speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label>
+      <label>Flip up and down <input type="checkbox" id="invert"></label>
+      <button id="now">Set the clock to right now</button>
+    </div>
+    <button class="back">Back</button>
+  </section>
+  <section id="s-credits" hidden>
+    <h2>Credits</h2>
+    <p>Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0.</p>
+    <p>Elevation: Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA.</p>
+    <p>Planet maps: Solar System Scope, CC BY 4.0. Countries, seas and cities: Natural Earth.</p>
+    <button class="back">Back</button>
+  </section>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

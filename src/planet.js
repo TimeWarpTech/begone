@@ -1,0 +1,143 @@
+import { Mesh, Vector3, MeshBuilder, VertexData } from '@babylonjs/core';
+import { makeTerrain, GRID } from './terrain.js';
+import { propTemplates, mat } from './models.js';
+import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
+
+const V = GRID + 1, INDEX = (() => {
+  const a = [];
+  for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) { const k = i * V + j; a.push(k, k + V, k + V + 1, k, k + V + 1, k + 1); }
+  for (let e = 0; e < 4; e++) for (let q = 0; q < GRID; q++) {
+    const s = (n) => (e === 0 ? n : e === 1 ? GRID * V + n : e === 2 ? n * V : n * V + GRID), o = V * V + e * V + q;
+    a.push(s(q), s(q + 1), o + 1, s(q), o + 1, o);
+  }
+  return new Uint32Array(a);
+})();
+
+/** Builds terrain tiles on background threads. */
+export class TilePool {
+  constructor() {
+    this.workers = Array.from({ length: Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)) }, () => {
+      const w = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' }); w.load = 0;
+      w.onmessage = ({ data }) => { w.load--; const cb = this.jobs.get(data.id); this.jobs.delete(data.id); cb(data); };
+      w.onerror = (e) => console.error('tile worker', e.message);
+      return w;
+    });
+    this.jobs = new Map(); this.id = 0;
+  }
+  add(def, data) { const d = { ...def }; delete d.air; if (data?.tiles) data = { ...data, tiles: undefined }; for (const w of this.workers) w.postMessage({ def: d, data }); }
+  /** Shares (or drops) one live elevation tile with every worker. */
+  tile(name, key, data) { for (const w of this.workers) w.postMessage({ tileFor: name, key, data }); }
+  get free() { return this.jobs.size < this.workers.length * 3; }
+  run(job, cb) {
+    const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a)), id = ++this.id;
+    w.load++; this.jobs.set(id, cb); w.postMessage({ id, ...job });
+  }
+}
+
+let templates;
+export class Planet {
+  constructor(scene, def, pool, data) {
+    Object.assign(this, { scene, def, pool, name: def.name, R: def.R, gravity: def.gravity, landable: true, facts: def.facts });
+    this.pos = new Vector3(...def.pos);
+    this.sun = this.pos.scale(-1).normalize();
+    this.terrain = makeTerrain(def, data); pool.add(def, data);
+    this.material = terrainMaterial(scene, def); this.farMaterial = terrainMaterial(scene, def, true); this.materials = [this.material, this.farMaterial];
+    if (def.atmo) {
+      this.sky = MeshBuilder.CreateSphere('sky-' + def.name, { diameter: 2, segments: 48 }, scene);
+      this.sky.scaling.setAll((def.R + def.atmo.top * 1000) * 1.02); this.sky.isPickable = false; this.sky.alwaysSelectAsActiveMesh = true; this.sky.alphaIndex = 2;
+      this.sky.material = skyMaterial(scene, def); this.sky.material.backFaceCulling = true; this.sky.material.cullBackFaces = false;
+    }
+    templates ??= propTemplates(scene);
+    this.roots = []; this.live = new Set(); this.active = false; this.propTiles = [];
+  }
+
+  ground(dir) { const g = this.terrain.ground(dir.x, dir.y, dir.z); return { r: g.r, n: new Vector3(...g.n), liquid: g.liquid }; }
+  air(h) { return this.def.air ? this.def.air(h) : { T: 0, P: 0, rho: 0 }; }
+
+  /** The flattest dry spot among random candidates around a direction. */
+  findSpot(near, spread, r, hMin = 15, hMax = 1e9, tries = 260) {
+    let best = null, score = 1e9;
+    for (let k = 0; k < tries; k++) {
+      const d = near.add(new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).scale(spread * 2)).normalize(), h = this.terrain.height(d.x, d.y, d.z);
+      if ((this.def.liquid && h < hMin) || h > hMax) continue;
+      const t = Vector3.Cross(d, new Vector3(0.3, 1, 0.1)).normalize(), b = Vector3.Cross(t, d), e = 22 / this.R;
+      let s = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = d.add(t.scale(i * e)).add(b.scale(j * e)).normalize(); s = Math.max(s, Math.abs(this.terrain.height(q.x, q.y, q.z) - h)); }
+      if (s < score) { score = s; best = d; }
+    }
+    return best ?? near.clone();
+  }
+
+  setActive(on) {
+    this.active = on;
+    if (on && !this.roots.length) for (let f = 0; f < 6; f++) { const n = this._node(f, 0, 0, 0, null); this.roots.push(n); this._request(n); }
+    if (!on) { for (const n of this.live) n.mesh?.setEnabled(false), n.props?.forEach((p) => p.setEnabled(false)); this.sky?.setEnabled(false); }
+  }
+
+  _node(f, l, i, j) { return { f, l, i, j, size: this.R * Math.PI / 2 / 2 ** l, mesh: null, kids: null, props: null, solids: null, C: null, seen: 0 }; }
+
+  _request(n) {
+    n.pending = true;
+    const cell = n.size / GRID, wait = this.elevation?.forNode(n.f, n.l, n.i, n.j, cell, n.l === this.terrain.propLevel);
+    if (wait) wait.then(() => { if (n.dead) return; this._build(n); }); else this._build(n);
+  }
+  _build(n) {
+    this.pool.run({ body: this.name, f: n.f, l: n.l, i: n.i, j: n.j }, (d) => {
+      n.pending = false; if (n.dead) return;
+      const m = new Mesh('tile', this.scene), vd = new VertexData();
+      vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
+      m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; // culled in _walk, which is much cheaper
+      n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids;
+      if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
+        const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);
+        t.data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 });
+        p.isPickable = false; p.receiveShadows = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
+      });
+      this.live.add(n);
+    });
+  }
+
+  _drop(n) {
+    if (n.kids) n.kids.forEach((k) => this._drop(k)); n.kids = null; n.dead = true;
+    n.mesh?.dispose(); n.props?.forEach((p) => p.dispose()); this.live.delete(n);
+  }
+
+  update(ctx) {
+    const cam = ctx.cam.subtract(this.pos), r = cam.length(), up = cam.scale(1 / r), h = r - this.R;
+    this.camH = h; this.frame = (this.frame ?? 0) + 1; this.propTiles.length = 0; this.wanted = [];
+    for (const m of this.materials) { setAir(m, this, up, h); m.setVector3('uCenter', this.pos.subtract(ctx.focus)); }
+    if (this.sky) { this.sky.setEnabled(this.R / r > 0.0008); this.sky.position = this.pos.subtract(ctx.focus); setAir(this.sky.material, this, up, h, ctx); }
+    if (this.R / r < 0.0008) { this.roots.forEach((n) => this._hide(n)); return; }
+    this.horizon = Math.acos(Math.min(1, this.R / Math.max(this.R + 2, r)));
+    this.finest = 0; this.view = ctx.view;
+    for (const n of this.roots) this._walk(n, cam, up, ctx.focus);
+    this.wanted.sort((a, b) => a.pri - b.pri);
+    for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
+  }
+
+  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => p.setEnabled(false)); if (n.kids) { if (this.frame - n.seen > 240) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
+
+  _walk(n, cam, up, focus) {
+    if (!n.mesh) return;
+    const dist = Vector3.Distance(cam, n.C), edge = Math.max(0, dist - n.rad);
+    // Tiles beyond the horizon are skipped, allowing for mountains that rise above it.
+    const ang = Math.acos(Math.min(1, Math.max(-1, Vector3.Dot(up, n.dir)))) - n.rad / this.R;
+    const over = ang > this.horizon + Math.acos(this.R / (this.R + Math.max(10, n.hi)));
+    const split = !over && n.l < this.terrain.maxLevel && edge < n.size * 1.4;
+    let ready = false;
+    if (split) {
+      n.seen = this.frame;
+      if (!n.kids) n.kids = [0, 1, 2, 3].map((k) => this._node(n.f, n.l + 1, n.i * 2 + (k & 1), n.j * 2 + (k >> 1)));
+      ready = n.kids.every((k) => k.mesh);
+      if (!ready) { n.pri = edge / n.size + n.l * 0.02; this.wanted.push(n); }
+    }
+    if (n.props) for (const p of n.props) { const on = !over && edge < (p.name === 'house' || p.name === 'tower' ? 1500 : 950); p.setEnabled(on); if (on) { p.position = n.C.add(this.pos).subtractInPlace(focus); } }
+    if (n.solids && edge < 60) this.propTiles.push(n);
+    if (ready) { n.mesh.setEnabled(false); for (const k of n.kids) this._walk(k, cam, up, focus); return; }
+    if (n.kids) { if (this.frame - n.seen > 240) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); }
+    // Skip tiles outside the cone the camera sees.
+    let seen = !over; if (seen && edge > 0) { const v = n.C.subtract(cam), z = Vector3.Dot(v, this.view.f), side = Math.sqrt(Math.max(0, v.lengthSquared() - z * z)); seen = side * this.view.c - z * this.view.s < n.rad * 1.05; }
+    n.mesh.setEnabled(seen);
+    if (seen) { n.mesh.material = edge < 90 ? this.material : this.farMaterial; n.mesh.near = edge; n.mesh.position = n.C.add(this.pos).subtractInPlace(focus); }
+    if (!over && edge <= 0) this.finest = Math.max(this.finest, n.l);
+  }
+}

@@ -1,0 +1,173 @@
+// Terrain shared by the page (physics) and the workers (meshes). Everything is in metres.
+import { makeNoise, smooth } from './noise.js';
+import { WORLDS } from './worlds.js';
+
+const W = 4096, H = 2048;
+const FACES = [
+  [[1,0,0],[0,0,1],[0,1,0]], [[-1,0,0],[0,0,-1],[0,1,0]], [[0,1,0],[1,0,0],[0,0,1]],
+  [[0,-1,0],[1,0,0],[0,0,-1]], [[0,0,1],[-1,0,0],[0,1,0]], [[0,0,-1],[1,0,0],[0,1,0]],
+];
+export const GRID = 32;
+export { FACES };
+
+/** Unit direction for a point a,b in -1..1 on a cube face. */
+export function faceDir(f, a, b) {
+  const [n, r, t] = FACES[f], u = Math.tan(a * Math.PI / 4), v = Math.tan(b * Math.PI / 4);
+  const x = n[0] + r[0] * u + t[0] * v, y = n[1] + r[1] * u + t[1] * v, z = n[2] + r[2] * u + t[2] * v, l = 1 / Math.sqrt(x * x + y * y + z * z);
+  return [x * l, y * l, z * l];
+}
+
+// ---------- live elevation tiles (web mercator, 256 px, stored as metres x 3.5) ----------
+export const TZ_MAX = 13;
+const PX0 = 156543.034; // metres per pixel at zoom 0 on the equator
+export const tileKey = (z, x, y) => (x * 8192 + y) * 16 + z;
+export const lonLatOf = (x, y, z) => [Math.atan2(z, x) * 57.29577951308232, Math.asin(Math.max(-1, Math.min(1, y))) * 57.29577951308232];
+export const mercator = (lon, lat) => { const s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
+/** Zoom level whose pixels match a feature size in metres; 0 means the built-in global map is enough. */
+const zoomOf = (w) => { const z = Math.round(Math.log2(PX0 / w)); return z < 6 ? 0 : Math.min(TZ_MAX, z); };
+const EARTH_MAX = 17;
+export const zoomFor = (l, cell) => zoomOf(l >= EARTH_MAX ? 5 : cell * 1.9);
+function sampleTiles(store, lon, lat, want, out) {
+  if (Math.abs(lat) > 84) return false; const [u, v] = mercator(lon, lat);
+  for (let z = want; z >= 6; z--) {
+    const n = 2 ** z, gx = u * n * 256 - 0.5, gy = v * n * 256 - 0.5, i = Math.floor(gx), j = Math.floor(gy), tx = Math.floor((i + 0.5) / 256), ty = Math.floor((j + 0.5) / 256), t = store.get(tileKey(z, ((tx % n) + n) % n, ty)); if (!t) continue;
+    const fx = gx - i, fy = gy - j, ix = i - tx * 256, iy = j - ty * 256, r = [0, 0, 0, 0]; let lo = 1e9, hi = -1e9; const inside = ix > 0 && ix < 254 && iy > 0 && iy < 254;
+    const px = (a, b) => { const X = ix + a, Y = iy + b; if (inside || X >= 0 && X < 256 && Y >= 0 && Y < 256) return t[Y * 256 + X]; const q = store.get(tileKey(z, ((Math.floor((i + a) / 256) % n) + n) % n, Math.floor((j + b) / 256))); return q ? q[((Y + 256) % 256) * 256 + (X + 256) % 256] : t[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; };
+    for (let k = 0; k < 4; k++) { const b = px(0, k - 1), c = px(1, k - 1); if (k === 1 || k === 2) { lo = Math.min(lo, b, c); hi = Math.max(hi, b, c); } r[k] = cub(px(-1, k - 1), b, c, px(2, k - 1), fx); }
+    out.relief = (hi - lo) / 3.5; out.px = PX0 / n * Math.cos(lat * Math.PI / 180); out.h = cub(r[0], r[1], r[2], r[3], fy) / 3.5; return true;
+  }
+  return false;
+}
+
+const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+/** Bicubic elevation lookup; also returns local relief. */
+function sampleDem(dem, x, y, z, out) {
+  const u = (Math.atan2(z, x) / (2 * Math.PI) + 0.5) * W - 0.5, v = Math.min(H - 1.001, Math.max(0, (0.5 - Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI) * H - 0.5));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, row = [];
+  let lo = 1e9, hi = -1e9;
+  for (let k = -1; k < 3; k++) {
+    const q = Math.min(H - 1, Math.max(0, j + k)) * W, g = (n) => dem[q + ((i + n + W) % W)];
+    const b = g(0), c = g(1);
+    lo = Math.min(lo, b, c); hi = Math.max(hi, b, c);
+    row.push(cub(g(-1), b, c, g(2), fu));
+  }
+  out.relief = hi - lo;
+  return cub(row[0], row[1], row[2], row[3], fv);
+}
+
+const hash = (x, y, z, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177) ^ Math.imul(s, 974634777); h = Math.imul(h ^ (h >>> 13), 1103515245); return (h ^ (h >>> 16)) >>> 0; };
+/** Impact craters at several sizes, scattered through 3D cells. */
+function craters(X, Y, Z, sizes, chance, minWave) {
+  let sum = 0;
+  for (let k = 0; k < sizes.length; k++) {
+    const S = sizes[k]; if (S * 0.25 < minWave) break;
+    const px = X / S, py = Y / S, pz = Z / S, m = 0.54;
+    for (let i = Math.floor(px - m); i <= Math.floor(px + m); i++) for (let j = Math.floor(py - m); j <= Math.floor(py + m); j++) for (let l = Math.floor(pz - m); l <= Math.floor(pz + m); l++) {
+      const h = hash(i, j, l, k + 1); if ((h & 255) / 255 > chance) continue;
+      const h2 = hash(l, i, j, k + 57), r = 0.12 + ((h >>> 8) & 255) / 255 * 0.27;
+      const dx = px - i - (h2 & 1023) / 1023, dy = py - j - ((h2 >>> 10) & 1023) / 1023, dz = pz - l - ((h2 >>> 20) & 1023) / 1023;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) / r;
+      if (d < 1.35) { const dep = r * S * 0.22 * Math.min(1, (15000 / S) ** 0.62) * (0.4 + ((h >>> 16) & 255) / 400); sum += dep * (d < 1 ? Math.max(-0.8, d * d * 1.22 - 1) : 0.22 * (1 - (d - 1) / 0.35)); }
+    }
+  }
+  return sum;
+}
+
+export function makeTerrain(def, data) {
+  const n = makeNoise(def.seed), R = def.R, dem = data?.dem, tmp = { relief: 0 }, live = { h: 0, relief: 0, px: 1 };
+  /** Fractal detail between wavelengths `from` and `to` metres. */
+  const detail = (X, Y, Z, from, to, amp, power, ridged) => {
+    let s = 0;
+    for (let L = from, i = 0; L > to && i < 18; L *= 0.47, i++) {
+      let v = n.n3(X / L + i * 5.3, Y / L, Z / L - i * 3.1);
+      if (ridged && L > 90) v = v * (1 - ridged) + (0.62 - 1.7 * Math.abs(v)) * ridged;
+      s += v * amp * Math.pow(L / from, power);
+    }
+    return s;
+  };
+  let height, color = () => [1, 1, 1];
+  if (def.terrain === 'earth' || def.terrain === 'mars' || def.terrain === 'moon') {
+    const earth = def.terrain === 'earth', mars = def.terrain === 'mars';
+    height = (x, y, z, w = 5) => {
+      if (earth && data.tiles?.size) {
+        const q = zoomOf(w);
+        if (q) { const [lon, lat] = lonLatOf(x, y, z); if (sampleTiles(data.tiles, lon, lat, q, live)) {
+          if (live.h <= 0.3) return Math.min(-1, live.h, sampleDem(dem, x, y, z, tmp));
+          const steep = Math.min(1, live.relief / live.px); return Math.max(0.35, live.h + detail(x * R, y * R, z * R, live.px * 2, w, (0.5 + steep * live.px * 0.09) * smooth(0, 25, live.h), 1.05, steep * 0.6));
+        } }
+      }
+      const b = sampleDem(dem, x, y, z, tmp), X = x * R, Y = y * R, Z = z * R, rel = smooth(20, 1700, tmp.relief);
+      if (earth) {
+        if (b < -300) return b;
+        const coast = b > 0 ? 0.05 + 0.95 * smooth(0, 260, b) : 0.05;
+        return b + 4 * smooth(-20, 6, b) + detail(X, Y, Z, 15000, w, (45 + 900 * rel) * coast, 1.02, rel);
+      }
+      if (mars) return b + detail(X, Y, Z, 9000, w, 25 + 420 * rel, 0.98, rel * 0.8) + craters(X, Y, Z, [9000, 2500, 700, 180], 0.35, w);
+      return b + detail(X, Y, Z, 5000, w, 22 + 160 * rel, 1.05, 0) + craters(X, Y, Z, [9000, 3200, 1100, 380, 120, 36], 0.8, w);
+    };
+  } else if (def.terrain === 'mercury') {
+    height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * 2600 + detail(X, Y, Z, 60000, w, 420, 0.95, 0) + craters(X, Y, Z, [420000, 130000, 42000, 13000, 4200, 1400, 450, 140, 40], 0.8, w); };
+  } else if (def.terrain === 'venus') {
+    height = (x, y, z, w = 5) => {
+      const X = x * R, Y = y * R, Z = z * R, c = n.fbm(x, y, z, 1.7, 4), m = smooth(0.12, 0.42, c);
+      return c * 3200 + n.ridge(x, y, z, 7, 4) ** 2 * m * 4200 + detail(X, Y, Z, 70000, w, 380 + 900 * m, 0.98, 0.35 + m * 0.4);
+    };
+  } else {
+    const wd = WORLDS.find((q) => q.name === def.world), VS = 58, airless = !wd.atmo;
+    height = (x, y, z, w = 5) => {
+      const X = x * R, Y = y * R, Z = z * R, b = wd.height(x, y, z, n) * VS;
+      const m = smooth(-0.25, 0.45, n.n3(x * 9 + 4, y * 9, z * 9)), coast = wd.liquid ? 0.06 + 0.94 * smooth(0, 900, b) : 1;
+      return b + detail(X, Y, Z, 42000, w, (120 + 1500 * m * m) * coast, 1.03, m * 0.85) + (airless ? craters(X, Y, Z, [30000, 9000, 2500, 700, 200, 60], 0.75, w) : 0);
+    };
+    color = (h, s, x, y, z) => wd.color(h / VS, s, x, y, z, n);
+  }
+  const wet = !!def.liquid;
+  const lim = (h) => (wet && h < 0 ? 0 : h);
+
+  /** Which scenery grows at a point: list of [kind, chance]. */
+  const flora = (() => {
+    if (def.terrain === 'earth') {
+      const c = data.color, cities = data.cities ?? []; let last = null, town = 0;
+      return (x, y, z, h) => {
+        // How built-up this spot is, worked out once per few hundred metres.
+        const cell = Math.round(x * 20000) * 7 + Math.round(y * 20000) * 131 + Math.round(z * 20000) * 4099;
+        if (cell !== last) { last = cell; town = 0; for (const q of cities) { const d = Math.hypot(x - q[0], y - q[1], z - q[2]) * 6371, r = q[3]; if (d < r) town = Math.max(town, 1 - d / r); } }
+        if (town > 0.02 && h > 1) return [['tower', Math.max(0, town - 0.55) * 0.35], ['house', 0.10 + town * 0.35], ['round', 0.06]];
+        const i = Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * 1023), j = Math.floor((0.5 - Math.asin(y) / Math.PI) * 511), k = (j * 1024 + i) * 3;
+        const g = c[k + 1] / (c[k] + 1), bright = c[k] + c[k + 1] + c[k + 2], lat = Math.abs(Math.asin(y)) * 57.3;
+        if (h < 6 || bright > 520 || h > 3600 - lat * 28) return [['rock', 0.05]];
+        const wood = smooth(-0.35, 0.35, n.n3(x * R / 700, y * R / 700, z * R / 700)) * smooth(0.98, 1.12, g);
+        if (g < 0.94 && lat < 38) return [['cactus', 0.04], ['rock', 0.05]];
+        return lat > 48 || h > 1300 ? [['pine', wood], ['rock', 0.03]] : [['round', wood * 0.65], ['pine', wood * 0.2], ['rock', 0.02]];
+      };
+    }
+    if (def.terrain !== 'nova') return () => [['rock', def.terrain === 'venus' ? 0.12 : 0.09]];
+    const wd = WORLDS.find((q) => q.name === def.world);
+    return (x, y, z, h) => {
+      const wood = 0.3 + 0.7 * smooth(-0.3, 0.4, n.n3(x * R / 900, y * R / 900, z * R / 900));
+      return wd.props.filter((p) => h > p.min * 4 && h < p.max * 58).map((p) => [p.kind, p.n / 170 * (p.kind === 'rock' ? 0.7 : wood)]);
+    };
+  })();
+
+  const maxLevel = Math.round(Math.log2(R * Math.PI / 2 / GRID / 2.4));
+  const propLevel = Math.round(Math.log2(R * Math.PI / 2 / 620));
+
+  /** Exact radius and normal of the finest rendered triangle under a unit direction. */
+  const N = GRID * 2 ** maxLevel;
+  const ground = (x, y, z) => {
+    const d = [x, y, z]; let f = 0, best = -9;
+    for (let i = 0; i < 6; i++) { const q = FACES[i][0], v = q[0] * x + q[1] * y + q[2] * z; if (v > best) { best = v; f = i; } }
+    const [, r, t] = FACES[f], u = (r[0] * x + r[1] * y + r[2] * z) / best, v = (t[0] * x + t[1] * y + t[2] * z) / best;
+    const cell = (q) => Math.min(N - 1, Math.max(0, Math.floor((Math.atan(q) * 4 / Math.PI + 1) / 2 * N))), edge = (i) => Math.tan((i / N * 2 - 1) * Math.PI / 4);
+    const i = cell(u), j = cell(v), fu = (u - edge(i)) / (edge(i + 1) - edge(i)), fv = (v - edge(j)) / (edge(j + 1) - edge(j));
+    const at = (a, b) => { const q = faceDir(f, a / N * 2 - 1, b / N * 2 - 1), h = height(q[0], q[1], q[2]), s = R + lim(h); return [q[0] * s, q[1] * s, q[2] * s, h]; };
+    const A = at(i, j), B = at(i + 1, j + 1), P = fu >= fv ? at(i + 1, j) : at(i, j + 1);
+    const e = [P[0] - A[0], P[1] - A[1], P[2] - A[2]], g = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    let nx = e[1] * g[2] - e[2] * g[1], ny = e[2] * g[0] - e[0] * g[2], nz = e[0] * g[1] - e[1] * g[0]; const l = 1 / Math.hypot(nx, ny, nz); nx *= l; ny *= l; nz *= l;
+    let dn = nx * d[0] + ny * d[1] + nz * d[2]; if (dn < 0) { nx = -nx; ny = -ny; nz = -nz; dn = -dn; }
+    // Offset from vertex A keeps full precision at planetary radii.
+    const ra = Math.hypot(A[0], A[1], A[2]), off = (nx * (A[0] - d[0] * ra) + ny * (A[1] - d[1] * ra) + nz * (A[2] - d[2] * ra)) / dn;
+    return { r: ra + off, n: [nx, ny, nz], liquid: wet && A[3] <= 0 && B[3] <= 0 && P[3] <= 0 };
+  };
+  return { height, color, lim, ground, flora, maxLevel, propLevel };
+}

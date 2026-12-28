@@ -6,6 +6,7 @@ import { put } from './planet.js';
 import { Detail } from './detail.js';
 import { gateAt, gateGrid } from './gates.js';
 import { HIGH, deckHeight, onPlatform } from './station.js';
+import { CLEAR } from './landmarks.js';
 import { lonLatOf, mercator } from './terrain.js';
 import { Z, EXT, tileDir } from './tile.js';
 
@@ -120,7 +121,7 @@ export class City {
   }
   hide() { this.groves = []; for (const t of this.tiles.values()) { t.meshes.forEach((m) => m.setEnabled(false)); t.groves?.forEach((g) => g.props.forEach((m) => this.earth.show(m, false))); } this.casters = []; }
   _prune(n) {
-    const d = new Vector3(), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return this.streets.paved(d) || this.room(d, 1.6) < 1.5; };
+    const d = new Vector3(), open = (this.open ??= CLEAR.map(([a, b, r]) => { const u = a * Math.PI / 180, v = b * Math.PI / 180; return { d: new Vector3(Math.cos(v) * Math.cos(u), Math.sin(v), Math.cos(v) * Math.sin(u)), r: r / 6371000 }; })).filter((q) => Vector3.Distance(q.d, n.C.normalizeToNew()) < 0.0005), test = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); return open.some((q) => Vector3.Distance(q.d, d) < q.r) || this.streets.paved(d) || this.room(d, 1.6) < 1.5; };
     const mapped = (x, y, z) => { d.set(n.C.x + x, n.C.y + y, n.C.z + z).normalize(); const p = this._at(d); return p && this.tiles.get(p.x * N + p.y)?.wooded; };
     for (const p of n.props) { if (p.built) continue; const tree = p.name !== 'rock'; const m = p.mats; let any = false; for (let i = 0; i < m.length; i += 16) if ((m[i] || m[i + 1] || m[i + 2]) && (tree && mapped(m[i + 12], m[i + 13], m[i + 14]) || test(m[i + 12], m[i + 13], m[i + 14]))) { m.fill(0, i, i + 12); any = true; } if (any) { p.thinInstanceSetBuffer('matrix', m, 16, true); p.low?.dispose(); p.low = null; } }
     const s = n.solids; for (let i = 0; i < s.length; i += 4) if (s[i + 3] > 0 && (mapped(s[i], s[i + 1], s[i + 2]) || test(s[i], s[i + 1], s[i + 2]))) s[i + 3] = -50;

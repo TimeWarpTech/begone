@@ -3,6 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import earcut from 'earcut';
 import { EXT, Z, cutLine, tileDir, viaducts } from './tile.js';
+import { famous, landmarks, replaced } from './landmarks.js';
 import { crossed, wayFinder } from './gates.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 import { HIGH, deckHeight, lift, onPlatform, pillars, platforms, raise, shelter, stationFinder } from './station.js';
@@ -50,13 +51,15 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
     const s = (a[1] * c[2] - a[2] * c[1]) * n[i * 3] + (a[2] * c[0] - a[0] * c[2]) * n[i * 3 + 1] + (a[0] * c[1] - a[1] * c[0]) * n[i * 3 + 2]; if (s >= 0) b.idx.push(i, j, k); else b.idx.push(i, k, j);
   };
   const road = full ? roadFinder(layers, unit) : null;
-  const decks = full ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri, slabs, tracks) : null; slabs = lift(slabs, tracks, unit);
+  const known = famous(tx, ty), made = replaced(tx, ty), decks = full || known.length ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri, slabs, tracks, known, R, !full) : null; landmarks({ R, t, tx, ty, bucket, put, tri, foot: full ? foot : null }); slabs = lift(slabs, tracks, unit);
   /** One pillar, from the ground up to a radius. */
   const pillar = (b, x, y, top) => { const d = tileDir(tx, ty, x, y), g = t.ground(...d).r, w = 0.24 / unit, l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l], c = [[-w, w], [w, w], [w, -w], [-w, -w]], N = [F.map((v) => -v), E, F, E.map((v) => -v)]; posts.push([x, y, d, g]); for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4], o = [[p, g - 1], [q, g - 1], [q, top], [p, top]].map(([s, r]) => put(b, tileDir(tx, ty, x + s[0], y + s[1]), r, N[k], [0.4, 0.42, 0.44, 0.2], -1, -1)); tri(b, o[0], o[1], o[2]); tri(b, o[0], o[2], o[3]); } };
   // Big landmarks are drawn from many parts. The hidden outline says which parts belong together, so they get one colour.
   const whole = [], old = [], has = (r, x, y) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; };
   for (let i = 0, L = layers.poi; L && i < L.length; i++) { const f = L.feature(i); if (OLD.test(f.properties.class) || OLD.test(f.properties.subclass)) old.push(f.loadGeometry()[0][0]); }
   for (let i = 0; layer && i < layer.length; i++) { const f = layer.feature(i); if (f.properties.hide_3d) for (const r of f.loadGeometry()) if (area(r) > 0) { let x = 0, y = 0; for (const p of r) { x += p.x / r.length; y += p.y / r.length; } whole.push({ r, x, y, col: colour(f.properties.colour), old: old.some((p) => has(r, p.x, p.y)) }); } }
+  /** The lowest road of a bridge that runs over this outline. */
+  const beneath = (r) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, low = 1e12; for (const p of r) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } for (let i = 0; i < decks.length; i += 7) { const x = (decks[i] + decks[i + 2]) / 2, y = (decks[i + 1] + decks[i + 3]) / 2, w = decks[i + 6]; if (x < x0 - w || x > x1 + w || y < y0 - w || y > y1 + w) continue; const dx = decks[i + 2] - decks[i], dy = decks[i + 3] - decks[i + 1], l = Math.hypot(dx, dy) || 1; for (const v of [0, 0.8, -0.8]) if (has(r, x - dy / l * w * v, y + dx / l * w * v)) { low = Math.min(low, decks[i + 4], decks[i + 5]); break; } } return low; };
   const local = localWalls(layer), seen = photo ? roofSeen(photo) : null;
   for (let i = 0; layer && i < layer.length; i++) {
     const f = layer.feature(i), P = f.properties; if (P.hide_3d) continue;
@@ -64,8 +67,8 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
     const polys = []; for (const ring of f.loadGeometry()) { const q = ring.slice(0, -1); if (q.length < 3) continue; const a = area(q); if (a > 0) polys.push([q]); else if (polys.length) polys[polys.length - 1].push(q); }
     for (const raw of polys) {
       const rings = raw.map(clip).filter((r) => r.length > 2); if (!rings.length || rings[0] === undefined) continue; const outer = rings[0], m2 = Math.abs(area(raw[0])) * unit * unit; if (m2 < 12) continue;
-      let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; const W = whole.find((w) => has(w.r, cx, cy)), kx = W?.x ?? cx, ky = W?.y ?? cy, stone = W ? W.old : old.some((p) => has(raw[0], p.x, p.y)), seed = hash(Math.round(kx / 8), Math.round(ky / 8));
-      let h = P.render_height ?? 5, low = P.render_min_height ?? 0; let hall = rail.hall(outer), over = 0; const roofed = !low && h < 12 && hall <= 0 && shelter(slabs, outer, unit);
+      let cx = 0, cy = 0; for (const p of raw[0]) { cx += p.x; cy += p.y; } cx /= raw[0].length; cy /= raw[0].length; if (made(cx, cy, m2, P.render_min_height ?? 0, P.render_height ?? 5)) continue; const W = whole.find((w) => has(w.r, cx, cy)), kx = W?.x ?? cx, ky = W?.y ?? cy, stone = W ? W.old : old.some((p) => has(raw[0], p.x, p.y)), seed = hash(Math.round(kx / 8), Math.round(ky / 8));
+      let h = P.render_height ?? 5, low = P.render_min_height ?? 0; if (known.length && decks?.length) { const g = t.ground(...tileDir(tx, ty, cx, cy)).r, top = beneath(outer); if (top < g + h + 0.8 && top > g + low - 6) { h = Math.min(h, top - g - 1.6); if (h < 2.5 || h <= low) continue; } } let hall = rail.hall(outer), over = 0; const roofed = !low && h < 12 && hall <= 0 && shelter(slabs, outer, unit);
       // Tracks or platforms up on a bridge: how high are they above this building's ground?
       if (hall < 0 || roofed && slabs.some((s) => s.high && onPlatform([s], cx, cy))) { const g = t.ground(...tileDir(tx, ty, cx, cy)).r, H = tracks.length ? deckHeight(tracks, cx, cy, unit) || Math.max(0, ...rail.under(outer).map((s) => deckHeight(tracks, s[0], s[1], unit))) : 0; over = H ? H - g : 7; }
       if (over) { hall = 0; if (roofed || h > over + 6.5 || low && h > over) { hall = over + (roofed ? 4.2 : 5.6); if (low < hall) { low = hall; h = Math.max(h, hall + 0.7); } } else if (!low && over > 3.7) h = Math.min(h === 5 ? 4.9 : h, over - 1.2); } // over the trains, or below them
@@ -125,23 +128,33 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
 // ---------- bridges ----------
 const LANE = { motorway: 13, trunk: 12, primary: 12, secondary: 11, tertiary: 9.5, minor: 7.5, busway: 7.5, raceway: 11, service: 4.6, track: 3.6, path: 3, rail: 5, transit: 5 }, SOLID = rgb('#8f8d88'), ROAD = rgb('#4b4c50'), WALK = rgb('#a39d92'), LINE = rgb('#e8e6dc');
 /** Raised decks. Loose ends sit on the ground, everything between is spread evenly and climbs to the height of its level: 6.5 m, and 5 m more for each bridge below it. At the border of a square both sides use that same height. */
-function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks) {
+function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks, known, R, only) {
   const L = layers.transportation, raised = viaducts(L, unit), lines = [], parts = [], nodes = new Map(), out = []; if (!L) return new Float64Array(0); const ground = (x, y) => t.ground(...tileDir(tx, ty, x, y));
   const node = (p, cut) => { const k = `${Math.round(p.x)},${Math.round(p.y)}`; let n = nodes.get(k); if (!n) { const g = ground(p.x, p.y); nodes.set(k, n = { g: g.r, wet: g.liquid, links: [], cut: false }); } n.cut ||= cut; return n; };
   for (let i = 0; i < L.length; i++) { const f = L.feature(i), P = f.properties, c = (P.class ?? '').replace('_construction', ''); if (f.type !== 2 || !LANE[c] || P.brunnel !== 'bridge' && (P.brunnel || c !== 'rail' && c !== 'transit')) continue; for (const line of f.loadGeometry()) if (P.brunnel || raised(line)) for (const q of cutLine(line)) lines.push({ ...q, c, P, rail: c === 'rail' || c === 'transit' }); }
+  // The famous bridges have their real height. Where a line runs onto one of them, it is cut in two.
+  const dir = (q, x, y) => { let best = null, m = 1e9; for (let k = 1; k < q.p.length; k++) { const a = q.p[k - 1], b = q.p[k], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, s = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / l / l)), d = Math.hypot(a.x + dx * s - x, a.y + dy * s - y); if (d < m) { m = d; best = [dx / l, dy / l]; } } return best; };
+  const real = (q, x, y) => { if (!known.length) return null; const [dx, dy] = dir(q, x, y); for (const b of known) { const r = b.road(x, y, dx, dy, q.P.layer); if (r) return r; } return null; };
+  if (known.length) for (let i = lines.length - 1; i >= 0; i--) {
+    const q = lines[i], pts = [q.p[0]]; for (let k = 1; k < q.p.length; k++) { const a = q.p[k - 1], b = q.p[k], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * unit / 6)); for (let j = 1; j <= n; j++) pts.push(j === n ? b : { x: a.x + (b.x - a.x) * j / n, y: a.y + (b.y - a.y) * j / n, new: true }); }
+    const on = pts.map((p) => !!real(q, p.x, p.y)), fame = (k) => on[k - 1] && on[k], out = [], last = pts.length - 1; if (!on.includes(true)) continue;
+    for (let k = 1, from = 0; k <= last; k++) if (k === last || fame(k + 1) !== fame(k)) { out.push({ ...q, p: pts.slice(from, k + 1).filter((p, m) => !p.new || !m || m === k - from), cut0: !from && q.cut0, cut1: k === last && q.cut1, fame: fame(k) }); from = k; }
+    lines.splice(i, 1, ...out);
+  }
+  if (only) for (let i = lines.length - 1; i >= 0; i--) if (!lines[i].fame) lines.splice(i, 1);
   // A line may end in the middle of another bridge: that one is split there, so both have the same height.
   const ends = lines.flatMap((q) => [q.p[0], q.p[q.p.length - 1]].map((p) => ({ p, rail: q.rail })));
   for (let i = 0; i < lines.length; i++) { const q = lines[i], p = q.p; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const v of p) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     for (const { p: e, rail } of ends) { if (rail !== q.rail || e.x < x0 - 1 || e.x > x1 + 1 || e.y < y0 - 1 || e.y > y1 + 1 || [p[0], p[p.length - 1]].some((v) => Math.hypot(v.x - e.x, v.y - e.y) < 2)) continue; let at = 0; for (let k = 1; k < p.length && !at; k++) { const a = p[k - 1], b = p[k], dx = b.x - a.x, dy = b.y - a.y, t = Math.min(1, Math.max(0, ((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(a.x + dx * t - e.x, a.y + dy * t - e.y) < 0.8) at = k; }
       if (at) { lines.push({ ...q, p: [e, ...p.slice(at)], cut0: false }); lines[i] = { ...q, p: [...p.slice(0, at), e], cut1: false }; i--; break; } } }
-  for (const { c, P, rail, ...q } of lines) { let len = 0; for (let k = 1; k < q.p.length; k++) len += Math.hypot(q.p[k].x - q.p[k - 1].x, q.p[k].y - q.p[k - 1].y) * unit; if (len < 0.3) continue; const a = node(q.p[0], q.cut0), b = node(q.p[q.p.length - 1], q.cut1), e = { ...q, a, b, len, c, w: LANE[c] * (P.ramp ? 0.65 : 1), layer: Math.max(1, Math.min(4, P.layer ?? 1)) }; a.links.push([b, len]); b.links.push([a, len]); for (const n of [a, b]) n.tall = Math.max(n.tall ?? 0, 6.5 + (e.layer - 1) * 5); parts.push(e); }
-  for (const n of nodes.values()) { n.fixed = n.cut || n.links.length < 2; n.h = n.g + (n.cut ? n.tall : 0); n.d = n.fixed ? 0 : 1e9; }
+  for (const { c, P, rail, ...q } of lines) { let len = 0; for (let k = 1; k < q.p.length; k++) len += Math.hypot(q.p[k].x - q.p[k - 1].x, q.p[k].y - q.p[k - 1].y) * unit; if (len < 0.3) continue; const a = node(q.p[0], q.cut0), b = node(q.p[q.p.length - 1], q.cut1), e = { ...q, a, b, len, c, w: LANE[c] * (P.ramp ? 0.65 : 1), layer: Math.max(1, Math.min(4, P.layer ?? 1)) }; e.P = P; if (e.fame) for (const [n, p] of [[a, q.p[0]], [b, q.p[q.p.length - 1]]]) { const r = real(e, p.x, p.y); if (r) { n.real = Math.max(R + r.h, n.g + 0.3); n.last = r.rest < 90; } } a.links.push([b, len]); b.links.push([a, len]); for (const n of [a, b]) n.tall = Math.max(n.tall ?? 0, 6.5 + (e.layer - 1) * 5); parts.push(e); }
+  for (const n of nodes.values()) { n.fixed = n.cut || n.links.length < 2; n.h = n.g + (n.cut ? n.tall : 0); n.d = n.fixed ? 0 : 1e9; if (n.real) { n.fixed = true; n.h = n.real; n.d = 0; n.sink = n.last && !n.cut && n.links.length < 2 && n.h - n.g < 25 ? Math.max(0, n.h - n.g - 0.3) : 0; } } // where a famous bridge ends, its road comes down to the ground
   for (let i = 0; i < 80; i++) for (const n of nodes.values()) { for (const [o, l] of n.links) n.d = Math.min(n.d, o.d + l); if (n.fixed) continue; let s = 0, w = 0; for (const [o, l] of n.links) { s += o.h / l; w += 1 / l; } n.h = s / w; }
   for (const e of parts) {
     const n = Math.max(2, Math.ceil(e.len / 8)), pts = []; let k = 1, run = 0;
     for (let i = 0; i <= n; i++) {
       const s = e.len * i / n; let l; while (k < e.p.length - 1 && run + (l = Math.hypot(e.p[k].x - e.p[k - 1].x, e.p[k].y - e.p[k - 1].y) * unit) < s) { run += l; k++; } const a = e.p[k - 1], b = e.p[k]; l = Math.hypot(b.x - a.x, b.y - a.y) || 1; const f = Math.min(1, Math.max(0, (s - run) / (l * unit))), x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, g = ground(x, y).r;
-      const d = Math.min(e.a.d + s, e.b.d + e.len - s), mix = (v, w) => v + (w - v) * s / e.len; pts.push({ x, y, g, d, h: Math.max(mix(e.a.h, e.b.h) + Math.max(0, Math.min(mix(e.a.tall - e.a.h + e.a.g, e.b.tall - e.b.h + e.b.g), d * 0.05)), g + Math.min(0.35, d * 0.1)) + 0.06, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l });
+      const d = Math.min(e.a.d + s, e.b.d + e.len - s), mix = (v, w) => v + (w - v) * s / e.len; pts.push({ x, y, g, d, h: Math.max(mix(e.a.h, e.b.h) + Math.max(0, Math.min(mix(e.a.tall - e.a.h + e.a.g, e.b.tall - e.b.h + e.b.g), d * 0.05)), g + Math.min(0.35, d * 0.1)) + 0.06, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l }); if (e.fame) { const r = real(e, x, y), q = pts[i]; const sink = (n, v) => (n.sink > 0.3 ? n.sink * Math.max(0, 1 - v / Math.min(e.len, Math.max(40, n.sink * 8))) : 0); if (r) { q.h = Math.max(R + r.h - sink(e.a, s) - sink(e.b, e.len - s), g + 0.3) + 0.06; q.free = r.free; } }
     }
     const half = e.w / 2 / unit, road = e.c === 'path' ? WALK : e.c === 'rail' || e.c === 'transit' ? SOLID : ROAD, col = (c) => [...c, 0.2], at = (p, side, w = half) => tileDir(tx, ty, p.x - p.dy * side * w, p.y + p.dx * side * w), quad = (B, A, nn, c) => { const v = A.map(([d, r]) => put(B, d, r, nn, c, -1, -1)); tri(B, v[0], v[1], v[2]); tri(B, v[0], v[2], v[3]); };
     for (let i = 1; i < pts.length; i++) {
@@ -154,7 +167,7 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks) {
         const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) * unit / 0.65)), c = 1.25 / unit, v = [[at(p, 1, c), p.h, 0], [at(p, -1, c), p.h, 0], [at(q, -1, c), q.h, n], [at(q, 1, c), q.h, n]].map(([d, r, k]) => put(B, d, r + 0.04, up, [0.3, 0.28, 0.26, 0.2], -2, k)); tri(B, v[0], v[1], v[2]); tri(B, v[0], v[2], v[3]);
         for (const z of [-0.75, 0.75]) quad(B, [[at(p, 1, (z + 0.05) / unit), p.h + 0.16], [at(p, 1, (z - 0.05) / unit), p.h + 0.16], [at(q, 1, (z - 0.05) / unit), q.h + 0.16], [at(q, 1, (z + 0.05) / unit), q.h + 0.16]], up, col([0.66, 0.64, 0.61]));
       }
-      if (i % 5 === 0 && p.h - p.g > 3.5 && e.w > 4) { const w = 0.8 / unit, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => tileDir(tx, ty, p.x + a * w, p.y + b * w)); for (let j = 0; j < 4; j++) { const a = c[j], b = c[(j + 1) % 4]; quad(B, [[a, p.g - 2], [b, p.g - 2], [b, p.h - 1], [a, p.h - 1]], [E.map((v) => v * -1), N2, E, N2.map((v) => -v)][(j + 1) % 4], col(SOLID)); } }
+      if (i % 5 === 0 && !p.free && p.h - p.g > 3.5 && e.w > 4) { const w = 0.8 / unit, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => tileDir(tx, ty, p.x + a * w, p.y + b * w)); for (let j = 0; j < 4; j++) { const a = c[j], b = c[(j + 1) % 4]; quad(B, [[a, p.g - 2], [b, p.g - 2], [b, p.h - 1], [a, p.h - 1]], [E.map((v) => v * -1), N2, E, N2.map((v) => -v)][(j + 1) % 4], col(SOLID)); } }
       out.push(p.x, p.y, q.x, q.y, p.h, q.h, half);
     }
   }
@@ -163,11 +176,11 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks) {
 
 // ---------- trees ----------
 const CELL2 = 512; let paper;
-/** Trees where the map says there is a forest or a park, kept off roads, buildings and water. */
+/** Trees where the map says there is a forest or a city park, kept off roads, buildings and water. The map's own layer of parks is not used: it holds whole protected areas, and those can be bare. */
 function trees(layers, t, tx, ty, unit, mapped) {
   paper ??= new OffscreenCanvas(CELL2, CELL2).getContext('2d', { willReadFrequently: true }); const g = paper, s = CELL2 / EXT; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, CELL2, CELL2); g.setTransform(s, 0, 0, s, 0, 0);
   const each = (n, fn) => { const l = layers[n]; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i); if (f.type > 1 && fn(f.properties, f.type) !== false) { g.beginPath(); for (const r of f.loadGeometry()) r.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); if (f.type === 3) g.fill('evenodd'); else g.stroke(); } } };
-  each('park', (p, k) => k === 3 && (g.fillStyle = '#080')); each('landcover', (p, k) => { if (k !== 3) return false; if (p.class === 'wood') g.fillStyle = '#f00'; else if (p.class === 'grass' && /park|garden|village_green/.test(p.subclass)) g.fillStyle = '#080'; else if (['sand', 'ice', 'rock', 'farmland'].includes(p.class)) g.fillStyle = '#000'; else return false; });
+  each('landcover', (p, k) => { if (k !== 3) return false; if (p.class === 'wood') g.fillStyle = '#f00'; else if (p.class === 'grass' && /park|garden|village_green/.test(p.subclass)) g.fillStyle = '#080'; else if (['sand', 'ice', 'rock', 'farmland'].includes(p.class)) g.fillStyle = '#000'; else return false; });
   g.fillStyle = g.strokeStyle = '#000'; each('water', (p, k) => k === 3); each('building', () => true); g.lineCap = 'round'; each('transportation', (p, k) => { if (p.brunnel === 'tunnel') return false; if (k === 2) g.lineWidth = ((LANE[p.class] ?? 4) + 3) / unit; });
   const px = g.getImageData(0, 0, CELL2, CELL2).data, cell = EXT / CELL2, m2 = (cell * unit) ** 2; let wish = 0, any = false; for (let i = 0; i < px.length; i += 4) wish += px[i] > 128 ? m2 / 110 : px[i + 1] > 60 ? m2 / 620 : 0; const k = Math.min(1, 9000 / Math.max(1, wish)), groves = new Map(), lat = Math.abs(Math.asin(tileDir(tx, ty, EXT / 2, EXT / 2)[1])) / RAD;
   for (let j = 0; j < CELL2; j++) for (let i = 0; i < CELL2; i++) {

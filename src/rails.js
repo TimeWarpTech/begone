@@ -34,9 +34,10 @@ export class Rails {
       if (h > g - 1) return h + 0.02; if (!this._near(d)) return g + 6; }
     // The last point of a track may lie right in the mouth of a tunnel.
     if (p.node) { let best = null, m = 7; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.tunnels.grid.get(cell(p.x + i * 7, p.y + j * 7)) ?? []) if (s.road.rail && !s.road.open) for (const o of [s.a, s.b]) { const e = Math.hypot(o.x - p.x, o.y - p.y); if (e < m && g - o.h < 14) { m = e; best = o; } } if (best) return best.h; }
-    const t = this.tunnels.at(d, g + 1); if (t?.open && t.seg.road.rail) return t.r;
-    // Where a hill is steep, the deep end of a ramp has a roof. The track goes on under it.
-    for (const s of p.x == null ? [] : this.tunnels.grid.get(cell(p.x, p.y)) ?? []) { if (!s.road.rail || !s.road.open || s.open || p.dir && Math.abs(p.dir[0] * s.dx + p.dir[1] * s.dy) < 0.8) continue; const { t, e } = this.tunnels._near(s, p.x, p.y); if (e * s.unit < 0.8) return s.a.h + (s.b.h - s.a.h) * t; } return g;
+    // Down a ramp only where it is its own: tracks beside a ramp or above a tunnel stay up. Where a hill is steep, the deep end of a ramp has a roof, and the track goes on under it. A track that joins one on a ramp comes down bit by bit.
+    let best = 0, m = 3.4; for (const s of p.x == null ? [] : this.tunnels.grid.get(cell(p.x, p.y)) ?? []) {
+      if (!s.road.rail || !s.road.open || p.dir && Math.abs(p.dir[0] * s.dx + p.dir[1] * s.dy) < 0.8) continue; const { t, e } = this.tunnels._near(s, p.x, p.y), o = e * s.unit; if (o < m - 0.02) { m = o; best = s.a.h + (s.b.h - s.a.h) * t; }
+    } if (!best) return g; const k = Math.min(1, (3.4 - m) / 2.6); return g + (best - g) * k * k * (3 - 2 * k);
   }
   _near(d) { const p = this.city._at(d); return !!p && this.city.tiles.get(p.x * N + p.y)?.level === 2; }
   /** Brings the height of a point up to date. The ground gets more exact as you come closer, so it is asked again now and then. */
@@ -48,7 +49,7 @@ export class Rails {
     if (st.at !== undefined || !this._near(st.d)) return st.at ?? null; st.at = null; let first = null;
     for (const { q: s, t } of st.tracks) for (const m of st.tram ? [0] : [0, 14, -14, 28, -28]) for (const w of st.tram ? [2.9, 4.2, 5.6, 7, 8.6] : [2.9]) for (const z of [1, -1]) {
       const x = s.a.x + (s.b.x - s.a.x) * t + s.dx * m / s.unit, y = s.a.y + (s.b.y - s.a.y) * t + s.dy * m / s.unit; let q = s; if (m) { q = (this.grid.get(cell(x, y)) ?? []).map((o) => ({ o, e: this.tunnels._near(o, x, y).e * s.unit })).filter((o) => o.e < 2.5 && Math.abs(o.o.dx * s.dx + o.o.dy * s.dy) > 0.9).sort((a, b) => (b.o.road === s.road) - (a.o.road === s.road) || a.e - b.e)[0]?.o; if (!q) continue; } if (!this._side(q, z, x, y)) continue;
-      const r = this.height({ d: dirAt(x, y), bridge: q.road.bridge, way: [q.dx, q.dy] }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, high = up ? [2.4, 2.9].find((w) => this.city.slab(at(w), r + 1.2) > r - 0.5) : 0, d = at(up ? high || 2 : w), stand = up ? (high ? this.city.slab(d, r + 1.2) : r) : Math.max(g, this.city.slab(d, g + 2)); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
+      const r = this.height({ x, y, d: dirAt(x, y), dir: [q.dx, q.dy], bridge: q.road.bridge, way: [q.dx, q.dy] }), at = (w) => new Vector3(...dirAt(x - q.dy * w / q.unit * z, y + q.dx * w / q.unit * z)), g = this.earth.ground(at(0)).r, up = r - g > 2.5, high = up ? [2.4, 2.9].find((w) => this.city.slab(at(w), r + 1.2) > r - 0.5) : 0, d = at(up ? high || 2 : w), stand = up ? (high ? this.city.slab(d, r + 1.2) : r) : Math.max(g, this.city.slab(d, g + 2)); if (r < g - 1 || this.city.inside(d, r + 1) || !up && this.streets.kind(d) === 2) continue;
       const spot = { q, t: this.tunnels._near(q, x, y).t, d, r: up || stand > g ? stand : this.earth.ground(d).r, up, sign: up ? null : at(w + 0.9), along: new Vector3(...q.b.d).subtractInPlace(new Vector3(...q.a.d)).normalize() }; if (stand > (up ? r : g)) return st.at = spot; first ??= spot; // a real platform is best
     } return st.at = first;
   }

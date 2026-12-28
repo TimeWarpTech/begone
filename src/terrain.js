@@ -34,6 +34,7 @@ function sampleTiles(store, lon, lat, want, out) {
     const px = (a, b) => { const X = ix + a, Y = iy + b; if (inside || X >= 0 && X < 256 && Y >= 0 && Y < 256) return t[Y * 256 + X]; const q = store.get(tileKey(z, ((Math.floor((i + a) / 256) % n) + n) % n, Math.floor((j + b) / 256))); return q ? q[((Y + 256) % 256) * 256 + (X + 256) % 256] : t[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; };
     for (let k = 0; k < 4; k++) { const b = px(0, k - 1), c = px(1, k - 1); if (k === 1 || k === 2) { lo = Math.min(lo, b, c); hi = Math.max(hi, b, c); } r[k] = cub(px(-1, k - 1), b, c, px(2, k - 1), fx); }
     out.flat = -1; if (t.flat) { const q = t.flat, X = Math.min(255, Math.max(0, ix)), Y = Math.min(255, Math.max(0, iy)), X1 = Math.min(255, Math.max(0, ix + 1)), Y1 = Math.min(255, Math.max(0, iy + 1)); if (q[(fy < 0.5 ? Y : Y1) * 256 + (fx < 0.5 ? X : X1)]) { let s = 0, m = 0; const add = (v, k) => { if (v) { s += v * k; m += k; } }; add(q[Y * 256 + X], (1 - fx) * (1 - fy)); add(q[Y * 256 + X1], fx * (1 - fy)); add(q[Y1 * 256 + X], (1 - fx) * fy); add(q[Y1 * 256 + X1], fx * fy); out.flat = (s / m - 1) / 254; } }
+    out.calm = 0; if (t.length > 65536) { const c = t.calm ??= new Uint8Array(t.buffer, t.byteOffset + 131072, 65536), X = Math.min(255, Math.max(0, ix)), Y = Math.min(255, Math.max(0, iy)), X1 = Math.min(255, X + 1), Y1 = Math.min(255, Y + 1); out.calm = ((c[Y * 256 + X] * (1 - fx) + c[Y * 256 + X1] * fx) * (1 - fy) + (c[Y1 * 256 + X] * (1 - fx) + c[Y1 * 256 + X1] * fx) * fy) / 255; }
     out.relief = (hi - lo) / 3.5; out.px = PX0 / n * Math.cos(lat * Math.PI / 180); out.h = cub(r[0], r[1], r[2], r[3], fy) / 3.5; return true;
   }
   return false;
@@ -117,7 +118,8 @@ export function makeTerrain(def, data) {
           if (live.flat >= 0) return -FLAT - live.flat * 1000;
           if (live.h <= 0.3) { const q = below(live.h, lon, lat); if (q !== null) return q; }
           if (live.h <= 0.3) return Math.min(-1, live.h, sampleDem(dem, x, y, z, tmp));
-          const steep = Math.min(1, live.relief / live.px); return Math.max(0.35, live.h + detail(x * R, y * R, z * R, live.px * 2, w, (0.5 + steep * live.px * 0.09) * smooth(0, 25, live.h), 1.05, steep * 0.6));
+          const steep = Math.min(1, live.relief / live.px); const wild = (0.5 + steep * live.px * 0.09) * smooth(0, 25, live.h) * (1 - live.calm); // no invented bumps under a railway
+          return Math.max(0.35, wild < 0.01 ? live.h : live.h + detail(x * R, y * R, z * R, live.px * 2, w, wild, 1.05, steep * 0.6));
         } }
       }
       const b = sampleDem(dem, x, y, z, tmp), X = x * R, Y = y * R, Z = z * R, rel = smooth(20, 1700, tmp.relief);

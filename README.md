@@ -64,6 +64,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Sea waves have the live height, length, direction and speed for where you are, with the water temperature. Boats and swimmers ride the same waves you see (`src/live.js`). Waves get lower near the shore.
 - Land below the sea, like the Netherlands, the Dead Sea shore and Death Valley, is dry. These places are listed in `src/terrain.js`, so a small one could be missing.
 - The Earth screen in the menu shows how much is there. Its numbers come from `node tools/coverage.mjs`, which checks the biggest city of each country.
+- Railways lie on banks and in cuttings, made from the real tracks (`src/ground.js`), because the free height maps are too coarse to show them.
 - Planes are live: every plane you see is really there now, with its flight number, type, size, height and speed, almost everywhere on Earth. The positions come from adsb.lol through the game's own server (see `vite.config.js`), at most every 30 seconds, and the planes fly on with their real speed in between. All are painted white, and you cannot touch or board them. Where nobody receives their signal, none are shown.
 - Ships are live too, but only around Finland and in the Baltic, because no other free source covers more (`src/movers.js`).
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.

@@ -2,7 +2,8 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import { lowland } from './terrain.js';
-import { ROCKS, apron, bare } from './ground.js';
+import { ROCKS, apron, banks, bare } from './ground.js';
+import { cutLine } from './tile.js';
 const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
 async function pixels(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); g.drawImage(b, 0, 0); b.close(); return g.getImageData(0, 0, 256, 256).data; }
 const raw = new Map();
@@ -72,16 +73,34 @@ async function flats(tpl, z, x, y) {
     any = true; out[j * 256 + i] = 1 + Math.round(254 * Math.min(1, Math.max(0, 0.04 + 0.84 * ds[o] / (ds[o] + dl[o]) + 0.1 * w)));
   } return any ? out : null;
 }
+/** The railways that lie on the ground in one tile, in its pixels. Trams follow their street, and funiculars and rack railways really are steep. */
+const rails = new Map();
+function tracks(z, x, y) {
+  const n = 2 ** z; x = (x % n + n) % n; if (y < 0 || y >= n) return Promise.resolve([]); const k = z + '/' + x + '/' + y; let p = rails.get(k); if (p) return p;
+  p = (async () => {
+    const r = await fetch((await link()).replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return []; if (!r.ok) throw new Error(r.status);
+    const l = new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers.transportation, out = []; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i), P = f.properties; if (f.type !== 2 || P.class !== 'rail' && P.class !== 'transit' || P.brunnel === 'tunnel' || ['tram', 'funicular'].includes(P.subclass)) continue; for (const g of f.loadGeometry()) for (const q of cutLine(g)) out.push(Object.assign(q.p.map((v) => [v.x / 16 - 0.5, v.y / 16 - 0.5]), { bridge: P.brunnel === 'bridge' || P.layer > 0 })); } return out;
+  })(); p.catch(() => rails.delete(k)); rails.set(k, p); if (rails.size > 60) rails.delete(rails.keys().next().value); return p;
+}
+const move = (l, x, y) => Object.assign(l.map(([u, v]) => [u + x, v + y]), { bridge: l.bridge });
+/** The tracks in and around a tile, or null if none come near it. */
+async function railways(z, x, y, M) {
+  const near = await Promise.all([-1, 0, 1].flatMap((j) => [-1, 0, 1].map(async (i) => (i || j ? [] : tracks(z, x, y))))), own = near[4]; if (!own.length) return null; const side = new Set(); // squares beside it only where a track leads there
+  for (const l of own) for (const [u, v] of l) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) if ((i || j) && (!i || (i < 0 ? u < 3 : u > 252)) && (!j || (j < 0 ? v < 3 : v > 252))) side.add(i + ',' + j);
+  const more = await Promise.all([...side].map(async (k) => { const [i, j] = k.split(',').map(Number); return (await tracks(z, x + i, y + j)).map((l) => move(l, i * 256, j * 256)); })); return [...own, ...more.flat()].map((l) => move(l, M, M));
+}
 async function ground({ tpl, z, x, y }) {
-  const a = await metres(tpl, z, x, y); if (z < 12) return a; const m = 156543.034 / 2 ** z * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** z)))), { A } = apron(m), W = 256 + A * 2, h = new Float32Array(W * W);
+  const a = await metres(tpl, z, x, y); if (z < 12) return { h: a }; const m = 156543.034 / 2 ** z * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / 2 ** z)))), M0 = Math.min(56, Math.ceil(500 / m)), lines = z === 13 ? await Promise.race([railways(z, x, y, M0).catch(() => null), new Promise((r) => setTimeout(r, 7000, null))]) : null, M = lines ? M0 : 0, A = apron(m).A + M, W = 256 + A * 2, h = new Float32Array(W * W);
   const near = await Promise.all([-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => (i || j ? metres(tpl, z, x + i, y + j).catch(() => null) : a))));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = i - A, Y = j - A, u = X < 0 ? 0 : X > 255 ? 2 : 1, v = Y < 0 ? 0 : Y > 255 ? 2 : 1, t = near[v * 3 + u]; h[j * W + i] = t ? t[(Y & 255) * 256 + (X & 255)] : a[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; }
-  const n = 2 ** z * 256; return bare(h, W, m, ROCKS.map(([lon, lat, r]) => { const s = Math.sin(lat * Math.PI / 180); return [(lon / 360 + 0.5) * n - x * 256, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y * 256, r]; }).filter((q) => Math.abs(q[0]) < 400 && Math.abs(q[1]) < 400), (tall) => Promise.race([built(tall, W, A, z, x, y), new Promise((r) => setTimeout(r, 7000, null))]));
+  const n = 2 ** z * 256, S = 256 + M * 2, all = await bare(h, W, m, ROCKS.map(([lon, lat, r]) => { const s = Math.sin(lat * Math.PI / 180); return [(lon / 360 + 0.5) * n - x * 256, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y * 256, r]; }).filter((q) => Math.abs(q[0]) < 400 && Math.abs(q[1]) < 400), (tall) => Promise.race([built(tall, W, A, z, x, y), new Promise((r) => setTimeout(r, 7000, null))]), M);
+  if (!M) return { h: all }; const calm = banks(all, S, m, lines), mid = (q) => { const o = new Float32Array(65536); for (let j = 0; j < 256; j++) o.set(q.subarray((j + M) * S + M, (j + M) * S + M + 256), j * 256); return o; }; return { h: mid(all), calm: calm && mid(calm) };
 }
 onmessage = async ({ data: { id, url, tile } }) => {
   try {
     if (url) { const a = new Uint8Array((await pixels(url)).buffer); postMessage({ id, a }, [a.buffer]); return; }
-    const [h, flat] = await Promise.all([ground(tile), Promise.race([flats(tile.tpl, tile.z, tile.x, tile.y).catch(() => null), new Promise((r) => setTimeout(r, 7000, null))])]), shared = self.crossOriginIsolated, a = new Int16Array(shared ? new SharedArrayBuffer(131072) : new ArrayBuffer(131072)); for (let i = 0; i < 65536; i++) a[i] = Math.max(-32768, Math.min(32767, Math.round(h[i] * 3.5)));
+    const [{ h, calm }, flat] = await Promise.all([ground(tile), Promise.race([flats(tile.tpl, tile.z, tile.x, tile.y).catch(() => null), new Promise((r) => setTimeout(r, 7000, null))])]), shared = self.crossOriginIsolated, size = calm ? 196608 : 131072, a = new Int16Array(shared ? new SharedArrayBuffer(size) : new ArrayBuffer(size)); if (calm) { const c = new Uint8Array(a.buffer, 131072); for (let i = 0; i < 65536; i++) c[i] = Math.round(calm[i] * 255); } // behind the heights: where the ground was made for a railway
+    for (let i = 0; i < 65536; i++) a[i] = Math.max(-32768, Math.min(32767, Math.round(h[i] * 3.5)));
     postMessage({ id, a, flat }, shared ? [] : [a.buffer]);
   } catch (e) { postMessage({ id, error: String(e.message) }); }
 };

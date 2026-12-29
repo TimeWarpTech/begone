@@ -63,6 +63,7 @@ export const forShader = (h) => (isDry(h) ? 6 : unpack(h));
 const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** Bicubic elevation lookup; also returns local relief. */
 function sampleDem(dem, x, y, z, out) {
+  out.used = true;
   const H = Math.round(Math.sqrt(dem.length / 2)), W = H * 2;
   const u = (Math.atan2(z, x) / (2 * Math.PI) + 0.5) * W - 0.5, v = Math.min(H - 1.001, Math.max(0, (0.5 - Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI) * H - 0.5));
   const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, row = [];
@@ -198,5 +199,7 @@ export function makeTerrain(def, data) {
     const ra = Math.hypot(A[0], A[1], A[2]), off = (nx * (A[0] - d[0] * ra) + ny * (A[1] - d[1] * ra) + nz * (A[2] - d[2] * ra)) / dn;
     return { r: ra + off, n: [nx, ny, nz], liquid: under };
   };
-  return { setDem: (d) => { dem = d; }, tide, height, color, lim, ground, flora, maxLevel, propLevel };
+  /** Did the map of the whole world shape anything since the last time? */
+  const usedDem = () => { const u = !!tmp.used; tmp.used = false; return u; };
+  return { usedDem, maps: 0, setDem(d) { dem = d; this.maps++; }, tide, height, color, lim, ground, flora, maxLevel, propLevel };
 }

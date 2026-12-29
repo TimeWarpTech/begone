@@ -76,13 +76,12 @@ pipe.imageProcessing.contrast = 1.1; pipe.imageProcessing.exposure = 1.15; pipe.
 
 // ---------- load real elevation, then build both star systems ----------
 const share = (buf, T) => { if (!window.crossOriginIsolated) return new T(buf); const s = new T(new SharedArrayBuffer(buf.byteLength)); s.set(new T(buf)); return s; };
-const unpack = asker(new Worker(new URL('./demWorker.js', import.meta.url), { type: 'module' })), dem = (name) => unpack({ name }).then((d) => d.v, () => { throw new Error(`Missing map data: ${name}`); });
-const load = async (f, T) => { const r = await fetch(`/dem/${f}.bin`); if (!r.ok) throw new Error(`Missing map data: ${f}`); return share(await r.arrayBuffer(), T); };
+const unpack = asker(new Worker(new URL('./demWorker.js', import.meta.url), { type: 'module' })), dem = (name, colour) => unpack({ name, colour }).then((d) => d.v, () => { throw new Error(`Missing map data: ${name}`); });
 /** The loading screen: what is happening and how far along it is. */
 const status = (t, k) => { $('loadtext').textContent = t; if (k !== undefined) $('loadfill').style.transform = `scaleX(${k})`; };
 status('Unfolding the maps', 0.08);
 let earthDem, marsDem, moonDem, earthColor, ringTex, placeData;
-try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), dem('earth'), dem('mars_s'), dem('moon_s'), load('earth_color', Uint8Array), ringTexture(scene)]); }
+try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), dem('earth_s'), dem('mars_s'), dem('moon_s'), dem('earth_color', true), ringTexture(scene)]); }
 catch (e) { status(`${e.message}. Reload the page to try again.`); throw e; }
 const places = new Places(placeData), store = new Map(), cityDirs = places.cities.map(([, lon, lat, pop]) => [...lonLat(lon, lat).asArray(), 2 + Math.sqrt(pop) * 0.25]);
 const dems = { earth: { dem: earthDem, color: earthColor, tiles: store, cities: cityDirs }, mars: { dem: marsDem }, moon: { dem: moonDem } };
@@ -637,7 +636,7 @@ function updateEarth(dt, focus, body) {
   }
   const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp;
   const show = World.aurora && on && l < home.R * 14 && lights.on && (h > 340e3 || dot(u, home.sun) < 0.12 && lights.near(u)); if (on) lights.update(dt); seaIce.update(dt, on); sea.update(playing ? dt : 0, camAbs, focus, on && body === home, clock.t); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
-  { const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h);
+  { if (!opened) weather.map = 0.5; const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h);
     if (here && foot && !ride && sea.flow.lengthSquared() > 1e-4 && (car?.on ? car.T.water && car.grounded : player.swim)) { // the current carries boats and swimmers, but not onto land
       const v = sea.flow.scale(dt), to = player.pos.add(v).subtractInPlace(home.pos).normalize(); if (home.ground(to).liquid) { player.pos.addInPlace(v); if (car?.on && car.pos !== player.pos) car.pos.addInPlace(v); } }
     if (here && sea.icy > 0.02 && !ride) for (const p of new Set([foot && (!car?.on || car.grounded) ? player.pos : null, car && (!car.on || car.grounded) ? car.pos : null, ship.landed ? ship.pos : null])) { if (!p) continue; const q = p.subtract(home.pos), l = q.length(), g = home.ground(q.scale(1 / l)); if (g.ice && l - g.r < 4) p.addInPlace(seaIce.move.scale(dt)); } // whatever stands on the ice goes with it
@@ -844,11 +843,18 @@ function step(dt) {
 }
 
 /** Loads the pictures and the exact ground of the worlds you are near, and frees those far behind. */
-const sharp = new Set(['earth']), needs = new Map(); let opened = false; // the big pictures wait until the menu is there
-async function exact(b) { const n = b.def.dem; if (!n || sharp.has(n)) return; sharp.add(n); try { const d = await dem(n); b.refine(d); for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r; } catch { setTimeout(() => sharp.delete(n), 8000); } }
+const sharp = new Set(), needs = new Map(); let opened = false, openedAt = 0; // the big pictures wait until the menu is there
+async function exact(b) {
+  const n = b.def.dem; if (!n || sharp.has(n) || !opened || b === home && (pool.quiet || performance.now() - openedAt < 2500)) return; sharp.add(n);
+  try {
+    const d = await dem(n), mine = b === home ? [[ship.pos, ship.landed], [player.pos, player.planet === home && mode === 'foot'], [car?.pos, car?.P === home]].filter((q) => q[0] && q[1]).map(([p]) => { const v = p.subtract(home.pos).normalize(); return [p, v, home.ground(v).r]; }) : [];
+    b.refine(d); for (const [p, v, r] of new Map(mine.map((q) => [q[0], q])).values()) p.addInPlace(v.scale(home.ground(v).r - r)); // only without a connection does the ground under you change
+    for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r;
+  } catch { setTimeout(() => sharp.delete(n), 8000); }
+}
 function nearMaps() {
-  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.tex > 1 && opened ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
-  for (const [n, l] of needs) if (l !== 0.5) wantMap(scene, n, l); // 0.5: keep what is there
+  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.tex > 1 && opened && !pool.quiet && performance.now() - openedAt > 2500 ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
+  for (const [n, l] of needs) if (l !== 0.5 && (opened || n.startsWith('earth'))) wantMap(scene, n, l); // 0.5: keep what is there
 }
 function floaters(focus, body, thick) {
   const M = new Matrix(), at = new Vector3(), sc = new Vector3(), v = ship.vel, sp = v.length();
@@ -1059,7 +1065,7 @@ function openSpot(d0, f, tries = 160) {
 }
 /** Puts the ship, the player and the Earth crystal at a real place, once its ground has loaded. */
 async function travel(s) {
-  if ($('play').disabled) return; try { await trip(s); } catch (e) { console.error(e); $('splash').classList.add('off'); $('play').disabled = false; begin(); say('The trip did not work. Try again.'); }
+  if ($('play').disabled) return; pool.quiet = true; try { await trip(s); } catch (e) { console.error(e); $('splash').classList.add('off'); $('play').disabled = false; begin(); say('The trip did not work. Try again.'); } finally { pool.quiet = false; pool._next(); }
 }
 async function trip(s) {
   dropCar(); player.chute = false; ship.coast = false; volcanoes.told.clear(); $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show(root()); view = 'ground'; home.hold = false;
@@ -1092,5 +1098,5 @@ engine.runRenderLoop(() => {
   try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, (limit ? gap : engine.getDeltaTime()) / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } scene.render(); });
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
-const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; clearSpot(); $('play').disabled = false; loaded(); } }, 100);
+const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
 if (import.meta.env.DEV) window.__game = { Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

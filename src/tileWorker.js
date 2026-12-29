@@ -14,7 +14,7 @@ onmessage = ({ data: m }) => {
 
 const V = GRID + 1, B = GRID + 3;
 function build({ def, t }, f, l, i, j) {
-  const S = 2 ** l, R = def.R, cell = R * Math.PI / 2 / S / GRID, wave = l >= t.maxLevel ? 5 : cell * 1.9;
+  t.usedDem(); const S = 2 ** l, R = def.R, cell = R * Math.PI / 2 / S / GRID, wave = l >= t.maxLevel ? 5 : cell * 1.9;
   const at = (a, b) => faceDir(f, (i + a / GRID) / S * 2 - 1, (j + b / GRID) / S * 2 - 1);
   const c = at(GRID / 2, GRID / 2), hc = t.lim(t.height(c[0], c[1], c[2], wave)), C = c.map((q) => q * (R + hc));
   // Heights on a grid with a one-cell border, for seamless normals.
@@ -66,7 +66,7 @@ function build({ def, t }, f, l, i, j) {
       (built ? invented : solids).push(X, Y, Z, s * (kind === 'rock' ? 1.2 : built ? 0.6 : 0.55));
     }
     for (const k in props) { props[k] = new Float32Array(props[k]); transfer.push(props[k].buffer); }
-    return { pos, nor, col, dp, C, rad: rad + drop, hi, props, solids, invented, transfer };
+    return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, C, rad: rad + drop, hi, props, solids, invented, transfer };
   }
-  return { pos, nor, col, dp, C, rad: rad + drop, hi, transfer };
+  return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, C, rad: rad + drop, hi, transfer };
 }

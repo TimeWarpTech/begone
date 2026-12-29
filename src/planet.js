@@ -23,7 +23,7 @@ export class TilePool {
       w.onerror = (e) => console.error('tile worker', e.message);
       return w;
     });
-    this.jobs = new Map(); this.id = 0; this.ground = []; this.cities = [];
+    this.jobs = new Map(); this.id = 0; this.ground = []; this.cities = []; this.later = [];
   }
   add(def, data) { const d = { ...def }; delete d.air; if (data?.tiles) data = { ...data, tiles: undefined }; for (const w of this.workers) w.postMessage({ def: d, data }); }
   /** Shares (or drops) one live elevation tile with every worker. */
@@ -32,11 +32,14 @@ export class TilePool {
   dem(name, dem) { for (const w of this.workers) w.postMessage({ demFor: name, dem }); }
   get free() { return this.ground.length < this.workers.length * 2; }
   run(job, cb) { const id = ++this.id; this.jobs.set(id, cb); (job.city ? this.cities : this.ground).push({ id, ...job }); this._next(); }
+  /** Work that can wait: it is done when nothing else is, never during a trip, and not at all when its tile is gone by then. */
+  idle(job, n, cb) { this.later.push([job, n, cb]); this._next(); }
   /** Ground comes first. Houses take much longer, so some workers always stay free for the ground, and nothing ever waits behind houses. */
   _next() {
     const W = this.workers, give = (w, job) => { w.load++; w.postMessage(job); };
     while (this.ground.length) { const w = W.filter((q) => !q.city && q.load < 2).sort((a, b) => a.load - b.load)[0]; if (!w) break; give(w, this.ground.shift()); }
     while (this.cities.length && W.filter((q) => q.city).length < Math.max(1, W.length - (this.ground.length ? 2 : 1))) { const w = W.find((q) => !q.load); if (!w) break; w.city = true; give(w, this.cities.shift()); }
+    while (this.later.length && !this.quiet && !this.ground.length && !this.cities.length) { if (this.later[0][1].dead) { this.later.shift(); continue; } const w = W.find((q) => !q.load); if (!w) break; const [job, , cb] = this.later.shift(), id = ++this.id; this.jobs.set(id, cb); give(w, { id, ...job }); }
   }
 }
 
@@ -80,7 +83,9 @@ export class Planet {
   }
 
   /** Swaps in the full elevation map. The coarse ground stays visible until the new one is built. */
-  refine(dem) { this.terrain.setDem(dem); this.pool.dem(this.name, dem); for (const n of this.roots) { n.kids?.forEach((k) => this._drop(k)); n.kids = null; } }
+  /** Takes a sharper map of the whole world. The old tiles stay until their new version is ready, so there is never a hole. */
+  refine(dem) { this.terrain.setDem(dem); this.pool.dem(this.name, dem); this.maps = (this.maps ?? 0) + 1; for (const n of [...this.live].sort((a, b) => a.l - b.l)) if (n.dem) this._again(n); }
+  _again(n) { this.pool.idle({ body: this.name, f: n.f, l: n.l, i: n.i, j: n.j }, n, (d) => { if (!n.dead) this._fill(n, d); }); }
   /** Shows a field of trees: detailed close by, simple shapes further away. Returns the mesh in use. */
   show(p, on, far, at) {
     const low = on && far && templates[p.name]?.low; if (low && !p.low) { const m = p.low = new Mesh(p.name, this.scene); low.applyToMesh(m); m.material = p.material; m.isPickable = false; m.doNotSyncBoundingInfo = m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', p.mats, 16, true); }
@@ -106,17 +111,21 @@ export class Planet {
   _build(n) {
     this.pool.run({ body: this.name, f: n.f, l: n.l, i: n.i, j: n.j }, (d) => {
       n.pending = false; if (n.dead) return;
-      const m = new Mesh('tile', this.scene), vd = new VertexData();
-      vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
-      m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); // culled in _walk, which is much cheaper
-      n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
-      if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
-        const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);
-        t.data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 });
-        p.isPickable = false; p.receiveShadows = true; p.built = kind === 'house' || kind === 'tower'; p.mats = buf; p.doNotSyncBoundingInfo = p.alwaysSelectAsActiveMesh = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
-      });
-      this.live.add(n);
+      this._fill(n, d); this.live.add(n); if (n.dem && d.maps < (this.maps ?? 0)) this._again(n); // made just before a sharper map came
     });
+  }
+  _fill(n, d) {
+    const old = n.mesh && { mesh: n.mesh, props: n.props }; n.props = null; n.pruned = undefined; n.dem = d.dem;
+    const m = new Mesh('tile', this.scene), vd = new VertexData();
+    vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
+    m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); // culled in _walk, which is much cheaper
+    n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
+    if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
+      const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);
+      t.data.applyToMesh(p); p.material = this.propMat ??= mat(this.scene, 'prop', '#ffffff', { spec: 0.03 });
+      p.isPickable = false; p.receiveShadows = true; p.built = kind === 'house' || kind === 'tower'; p.mats = buf; p.doNotSyncBoundingInfo = p.alwaysSelectAsActiveMesh = true; p.thinInstanceSetBuffer('matrix', buf, 16, true); p.setEnabled(false); return p;
+    });
+    if (old) { old.mesh.setEnabled(false); old.props?.forEach((p) => this.show(p, false)); this.trash.push(old); }
   }
 
   _drop(n) {

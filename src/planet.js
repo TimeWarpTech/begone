@@ -2,6 +2,7 @@ import { Mesh, Vector3, MeshBuilder, VertexData } from './babylon.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
 import { Q, World } from './quality.js';
+import { turned } from './turned.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -142,7 +143,8 @@ export class Planet {
     this._clean();
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), up = cam.scale(1 / r), h = r - this.R;
     this.camH = h; this.frame = (this.frame ?? 0) + 1; this.propTiles.length = 0; this.wanted = [];
-    if (this.R / r < 0.0008) { if (!this.gone) { this.gone = true; this.sky?.setEnabled(false); this.roots.forEach((n) => this._hide(n)); } else if (this.frame % 60 === 0) this.roots.forEach((n) => this._hide(n)); return; } this.gone = false; this._begin();
+    if (this.R / r < 0.0008) { if (!this.gone) { this.gone = true; this.sky?.setEnabled(false); this.roots.forEach((n) => this._hide(n)); } else if (this.frame % 60 === 0) this.roots.forEach((n) => this._hide(n)); return; } this.gone = false; this._begin(); ctx = turned(this, ctx, this.drawn ??= this.sky ? [...this.materials, this.sky.material] : this.materials);
+    { const c = ctx.cam.subtract(this.pos); cam.copyFrom(c); up.copyFrom(c).scaleInPlace(1 / r); }
     for (const m of this.materials) { setAir(m, this, up, h); m.setVector3('uCenter', this.pos.subtract(ctx.focus)); }
     if (this.sky) { this.sky.setEnabled(true); this.sky.position = this.pos.subtract(ctx.focus); setAir(this.sky.material, this, up, h, ctx); }
     this.horizon = Math.acos(Math.min(1, this.R / Math.max(this.R + 2, r)));

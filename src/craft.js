@@ -3,6 +3,7 @@ import { World } from './quality.js';
 import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from './babylon.js';
 import { mat, tint } from './models.js';
 import { clock, fromStars } from './clock.js';
+import { toWorld } from './turned.js';
 
 const GM = 3.986004418e14, RAD = Math.PI / 180;
 export const CRAFT = [
@@ -34,13 +35,13 @@ export class Craft {
     this.sites = []; this.make = make; this.place();
   }
   /** A famous landing site on the ground. */
-  site(name, kind, body, dir, facts) { this.sites.push({ name, body, dir, facts, node: this.make(kind), get pos() { return body.pos.add(dir.scale(body.ground(dir).r)); } }); }
+  site(name, kind, body, dir, facts) { this.sites.push({ name, body, dir, facts, node: this.make(kind), get pos() { return body.pos.add(toWorld(body, dir).scale(body.ground(dir).r)); } }); }
   place() {
-    const g = clock.spin, t = clock.days * 86400, E = this.earth;
+    const t = clock.days * 86400, E = this.earth;
     for (const c of this.list) {
       const was = c.pos; if (c.kind === 'webb') { c.pos = E.pos.add(E.pos.normalizeToNew().scale(1.5e9)); c.move = c.pos.subtract(was); continue; }
       const a = 6371000 + c.h, u = c.ph * RAD + (Math.sqrt(GM / a ** 3) * t) % (2 * Math.PI), N = c.node_ ??= CRAFT[this.list.indexOf(c)].node * RAD, i = c.inc * RAD, cu = Math.cos(u), su = Math.sin(u);
-      c.pos = E.pos.add(new Vector3(...fromStars([Math.cos(N) * cu - Math.sin(N) * su * Math.cos(i), su * Math.sin(i), Math.sin(N) * cu + Math.cos(N) * su * Math.cos(i)], g)).scale(a)); c.move = c.pos.subtract(was);
+      c.pos = E.pos.add(new Vector3(...fromStars([Math.cos(N) * cu - Math.sin(N) * su * Math.cos(i), su * Math.sin(i), Math.sin(N) * cu + Math.cos(N) * su * Math.cos(i)])).scale(a)); c.move = c.pos.subtract(was);
     }
   }
   update(focus, on, look) {

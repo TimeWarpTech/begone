@@ -50,8 +50,6 @@ export function ellipse(a, e, i, node, arg, M) {
 const add = (p, q, k = 1) => [p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k];
 /** From the Earth's equator of 2000 to the ecliptic, and back. */
 export const toEcliptic = ([x, y, z]) => [x, y * CE + z * SE, z * CE - y * SE], toEquator = ([x, y, z]) => [x, y * CE - z * SE, y * SE + z * CE];
-/** The direction of a pole given as right ascension and declination, in ecliptic axes. */
-export const pole = (ra, dec) => toEcliptic([Math.cos(ra * R) * Math.cos(dec * R), Math.sin(ra * R) * Math.cos(dec * R), Math.sin(dec * R)]);
 function moon(jd) {
   const T = (jd - J2000) / 36525, L = 218.3164477 + 481267.88123421 * T, D = 297.8501921 + 445267.1114034 * T, M = 357.5291092 + 35999.0502909 * T, m = 134.9633964 + 477198.8675055 * T, F = 93.272095 + 483202.0175233 * T, k = 1 - 0.002516 * T; let l = 0, r = 0, b = 0;
   for (const q of LR) { const a = (q[0] * D + q[1] * M + q[2] * m + q[3] * F) * R, w = q[1] ? k : 1; l += q[4] * w * Math.sin(a); r += q[5] * w * Math.cos(a); } for (const q of LB) b += q[4] * (q[1] ? k : 1) * Math.sin((q[0] * D + q[1] * M + q[2] * m + q[3] * F) * R);

@@ -45,6 +45,8 @@ export class Meteors {
   blast(pos, size, life) { const b = this.freeBlast.pop(); if (b) this.blasts.push({ m: b, pos: pos.clone(), size, life, t: 0 }); }
 
   /** Keep everything in place when the planets move along their orbits. */
+  /** The axes turned: `at` moves a place, `way` a direction. */
+  turn(at, way) { for (const m of this.items) { m.pos = at(m.pos); m.vel = way(m.vel); if (m.end) m.end = at(m.end); } for (const b of this.blasts) b.pos = at(b.pos); }
   shift(body, d) { for (const m of this.items) if (m.body === body) { m.pos = m.pos.add(d); if (m.end) m.end = m.end.add(d); } for (const b of this.blasts) b.pos = b.pos.add(d); }
 
   /** How many shooting stars an eye sees in an hour right now: a few from everywhere, and more on the nights of the yearly showers. */

@@ -7,6 +7,7 @@ const LOGC = 2 / Math.log2(FAR + 1), F = (x) => { const s = String(x); return /[
 const VERT = `precision highp float;
 attribute vec3 position; uniform mat4 world, viewProjection; varying vec3 vW; varying float vFD;
 void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)}; }`;
+const VERT_T = VERT.replace('uniform mat4 world', 'uniform mat4 uTurn, world').replace('viewProjection * w;', 'viewProjection * (uTurn * w);'); // for worlds that turn on their own
 const HEAD = `#extension GL_EXT_frag_depth : enable
 precision highp float; precision highp sampler2D; precision highp samplerCube;
 varying vec3 vW; varying float vFD; uniform vec3 uCam, uFwd; uniform float uTime;
@@ -108,7 +109,7 @@ vec3 air(vec3 rd, float t0, float t1, vec3 bg, int n, out vec3 T){
 
 // ---------- terrain ----------
 Effect.ShadersStore.terrainVertexShader = `precision highp float;
-attribute vec3 position, normal, dp; attribute vec4 color; uniform mat4 world, viewProjection;
+attribute vec3 position, normal, dp; attribute vec4 color; uniform mat4 uTurn, world, viewProjection;
 varying vec3 vW, vN, vD; varying vec4 vC; varying float vFD;
 #ifdef EARTH
 uniform vec4 uW0, uW1, uW2, uW3, uWA, uTide; uniform vec3 uCam, uCenter; varying float vSea, vTop, vFlat;
@@ -119,7 +120,7 @@ void main(){ vec4 w = world * vec4(position,1.);
   vSea = 0.; float hi = uWA.x + uWA.y + uWA.z + uWA.w; if (hi > 0. && color.a < 0.) { float f = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); vSea = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.);
     if (f > 0.) w.xyz += normal * f * dot(uWA, sin(vec4(dot(uW0.xyz, w.xyz) + uW0.w, dot(uW1.xyz, w.xyz) + uW1.w, dot(uW2.xyz, w.xyz) + uW2.w, dot(uW3.xyz, w.xyz) + uW3.w))); }
 #endif
-  vW = w.xyz; vN = normal; vC = color; vD = dp; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)};
+  vW = w.xyz; vN = normal; vC = color; vD = dp; gl_Position = viewProjection * (uTurn * w); vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)};
 #ifdef FARTILE
   gl_Position.z = (gl_Position.z - 1.) * gl_Position.w;
 #endif
@@ -360,8 +361,8 @@ void main(){
 // ---------- sky seen through the air ----------
 // The dome sits at one fixed depth, the distance to the planet's centre: behind all of its ground, in front of everything else.
 // Without per-pixel depth the GPU skips the sky wherever the ground already covers it.
-Effect.ShadersStore.airskyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 world, viewProjection; uniform float uR, uCamH; varying vec3 vW; varying float vFD;
-void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = (log2(1. + (uR + uCamH) * 1000.) * ${F(LOGC)} - 1.) * gl_Position.w; }`;
+Effect.ShadersStore.airskyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 uTurn, world, viewProjection; uniform float uR, uCamH; varying vec3 vW; varying float vFD;
+void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * (uTurn * w); vFD = 1. + gl_Position.w; gl_Position.z = (log2(1. + (uR + uCamH) * 1000.) * ${F(LOGC)} - 1.) * gl_Position.w; }`;
 // The clouds above you: a low layer with real thickness, a middle layer of small puffs and high ice clouds. uSkyO = place in the pattern (km), height of the base, thickness.
 // uSkyK = limits in the pattern above which there is cloud, for the low, middle and high layer.
 Effect.ShadersStore.airskyFragmentShader = HEAD + ATMO + `
@@ -479,7 +480,7 @@ void main(){
 }`;
 
 // ---------- gas giants ----------
-Effect.ShadersStore.giantVertexShader = VERT;
+Effect.ShadersStore.giantVertexShader = VERT_T;
 Effect.ShadersStore.giantFragmentShader = HEAD + ATMO + `
 uniform sampler2D uMap, uRingTex; uniform vec3 uDeep, uRingN; uniform vec2 uRing; uniform vec3 uShade; uniform float uDepthKm;
 vec3 deck(vec3 d, float dist){
@@ -520,7 +521,7 @@ void main(){
   gl_FragColor = vec4(max(vec3(0.), col) + dith() * .3, a); ${depthAt('min(dz, 1e9) * 1000. * max(.05, dot(rd, uFwd))')}
 }`;
 
-Effect.ShadersStore.ringVertexShader = VERT;
+Effect.ShadersStore.ringVertexShader = VERT_T;
 Effect.ShadersStore.ringFragmentShader = HEAD + `
 uniform vec3 uCenter, uSun, uN; uniform vec2 uRing; uniform float uRad; uniform sampler2D uRingTex;
 void main(){
@@ -589,7 +590,7 @@ void main(){ vec3 d = normalize(vP), x = normalize(cross(abs(uDir.y) < .9 ? vec3
 // ---------- black hole: light paths are bent step by step (units: horizon radius = 1) ----------
 Effect.ShadersStore.holeVertexShader = VERT;
 Effect.ShadersStore.holeFragmentShader = HEAD + `
-uniform vec3 uRel; uniform samplerCube uSky; uniform float uDist, uEdge, uSpin;
+uniform vec3 uRel; uniform samplerCube uSky; uniform float uDist, uEdge; uniform mat4 uStars;
 vec4 disc(vec3 p, vec3 v){
   float r = length(p.xz); if (r < 2.6 || r > 11.) return vec4(0.);
   float om = 2.2 / pow(r, 1.5), a = atan(p.z, p.x) + uTime * om * .6;
@@ -608,7 +609,7 @@ void main(){
     vec3 o = p; v += -1.5 * h2 * p / pow(r, 5.) * dt; p += v * dt;
     if (o.y * p.y < 0.) { vec4 d = disc(mix(o, p, o.y / (o.y - p.y)), normalize(v)); col += left * d.a * d.rgb; left *= 1. - d.a * .92; if (left < .02) break; }
   }
-  if (!cap) { vec3 d = normalize(mix(normalize(v), rd, smoothstep(.6, 1., m / uEdge))); d.xz = vec2(d.x * cos(uSpin) - d.z * sin(uSpin), d.x * sin(uSpin) + d.z * cos(uSpin)); col += left * textureCube(uSky, d * vec3(1., -1., 1.)).rgb; }
+  if (!cap) { vec3 d = normalize(mix(normalize(v), rd, smoothstep(.6, 1., m / uEdge))); d = (uStars * vec4(d, 0.)).xyz; col += left * textureCube(uSky, d * vec3(1., -1., 1.)).rgb; }
   gl_FragColor = vec4(col, 1.); ${depthAt('uDist * 1000. * max(.01, dot(rd, uFwd))')}
 }`;
 
@@ -658,8 +659,8 @@ Effect.ShadersStore.farlightVertexShader = Effect.ShadersStore.starsVertexShader
 Effect.ShadersStore.farlightFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC; uniform float uDim;
 void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; gl_FragColor = vec4(vC * g * uDim, 1.); gl_FragDepthEXT = .99998; }`;
 Effect.ShadersStore.deepskyVertexShader = VERT;
-Effect.ShadersStore.deepskyFragmentShader = HEAD + `uniform samplerCube uSky; uniform float uDim, uSpin, uAir;
-void main(){ vec3 d = normalize(vW - uCam); d.xz = vec2(d.x * cos(uSpin) - d.z * sin(uSpin), d.x * sin(uSpin) + d.z * cos(uSpin)); vec4 s = textureCube(uSky, d * vec3(1., -1., 1.)); // the painted cube is stored upside down
+Effect.ShadersStore.deepskyFragmentShader = HEAD + `uniform samplerCube uSky; uniform float uDim, uAir; uniform mat4 uStars;
+void main(){ vec3 d = normalize(vW - uCam); d = (uStars * vec4(d, 0.)).xyz; vec4 s = textureCube(uSky, d * vec3(1., -1., 1.)); // the painted cube is stored upside down
   vec3 c = s.rgb * mix(1., s.a, uAir); c = mix(vec3(dot(c, vec3(.3333))), c, mix(1., smoothstep(0., .6, s.a), uAir)); float b = max(c.r, max(c.g, c.b)); // stars twinkle in the air
   if (uAir > 0. && b > .12) c *= 1. + .45 * uAir * (vn(d * 90. + uTime * 6.) - .5); gl_FragColor = vec4(c * uDim, 1.); gl_FragDepthEXT = .99999; }`;
 
@@ -676,7 +677,7 @@ const v3 = (a) => new Vector3(...a), cache = {};
 // Pictures of planets arrive only when you get close enough to see them, small ones first. Until then a planet has its average colour.
 const HUE = { mercury: [142, 134, 128], venus: [190, 150, 90], venus_clouds: [222, 200, 160], earth: [60, 78, 96], earth_night: [6, 6, 12], earth_clouds: [0, 0, 0], moon: [128, 126, 122], mars: [176, 112, 76], jupiter: [186, 164, 142], saturn: [214, 194, 152], uranus: [160, 212, 220], neptune: [72, 104, 200] }, maps = {};
 // These have one size only.
-const ONE = { callisto: [147, 134, 122], charon: [133, 116, 100], deimos: [140, 129, 116], enceladus: [214, 217, 219], europa: [184, 175, 157], ganymede: [166, 157, 143], iapetus: [127, 116, 103], io: [170, 144, 83], miranda: [125, 125, 125], oberon: [121, 113, 109], phobos: [120, 110, 100], pluto: [191, 162, 136], rhea: [189, 187, 181], titania: [162, 153, 146], triton: [116, 104, 94] }; Object.assign(HUE, ONE);
+const ONE = { callisto: [147, 134, 122], charon: [133, 129, 123], deimos: [140, 129, 116], enceladus: [214, 217, 219], europa: [184, 175, 157], ganymede: [166, 157, 143], iapetus: [127, 116, 103], io: [170, 144, 83], miranda: [125, 125, 125], oberon: [121, 113, 109], phobos: [120, 110, 100], pluto: [123, 100, 93], rhea: [189, 187, 181], titania: [162, 153, 146], triton: [116, 104, 94] }; Object.assign(HUE, ONE);
 const heavy = []; export const setLite = (on) => heavy.forEach((m) => { if (m.options.defines.some((d) => d.startsWith('LITE')) !== on) m.setDefine('LITE', on); });
 function lazyMap(m, uniform, name, scene) { if (!name) { m.setTexture(uniform, tex(scene)); return; } const q = maps[name] ??= { users: [], level: 0, t: null, hue: RawTexture.CreateRGBATexture(new Uint8Array([...HUE[name], 255]), 1, 1, scene, false) }; q.users.push([m, uniform]); m.setTexture(uniform, q.t ?? q.hue); }
 /** Level 0 frees a picture, 1 is the small one, 2 the full one. */
@@ -721,11 +722,11 @@ function airConst(m, scene, def) {
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));
   m.setVector4('uCloud', { x: c?.alt ?? -1, y: c?.cover ?? 0, z: 0, w: 0 }); m.setVector3('uCloudTint', v3(c?.tint ?? [1, 1, 1])); lazyMap(m, 'uCloudMap', c?.map, scene); if (['terrain', 'city', 'airsky', 'aurora'].includes(m.name)) heavy.push(m);
 }
-export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVector3('uUp', up); m.setVector3('uSun', body.sun); }
+export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVector3('uUp', up); m.setVector3('uSun', body.light ?? body.sun); }
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap', 'uOval', 'uNoise'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); m.setTexture('uNoise', noiseTexture(scene)); return m; }
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', [...AIR, ...PUFF, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow', 'uFloe'], ['uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
+  const m = shader(scene, 'terrain', ['uTurn', ...AIR, ...PUFF, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow', 'uFloe'], ['uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4'], { attributes: ['position', 'normal', 'color', 'dp'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
   if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setFloat('uIceOn', 0); m.setVector3('uFlow', Vector3.Zero()); m.setVector2('uFloe', { x: 0, y: 0 }); m.setTexture('uIce', tex(scene)); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') puffs(m, scene);
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
@@ -740,7 +741,7 @@ export function cityMaterial(scene, def, far) {
   m.setFloat('uLamp', 0); m.setFloat('uShadowOn', 0); m.setMatrix('uShadowM', Matrix.Identity()); m.setVector3('uLampP', Vector3.Zero()); m.setVector3('uLampD', Vector3.Up()); m.setTexture('uShadow', tex(scene)); return m;
 }
 export function skyMaterial(scene, def) {
-  const earth = def.name === 'Earth', m = shader(scene, 'airsky', [...AIR, ...PUFF], ['uCloudMap', 'uNoise'], { blend: 'pre', defines: earth ? ['#define CLOUDS3D', '#define PUFFS'] : [] }); airConst(m, scene, def);
+  const earth = def.name === 'Earth', m = shader(scene, 'airsky', ['uTurn', ...AIR, ...PUFF], ['uCloudMap', 'uNoise'], { blend: 'pre', defines: earth ? ['#define CLOUDS3D', '#define PUFFS'] : [] }); airConst(m, scene, def);
   if (earth) puffs(m, scene); return m;
 }
 /** The materials that show these clouds, and the cloud pattern for the processor: where is a cloud, and how high must the limit be to cover a part of the sky. */
@@ -754,7 +755,7 @@ export function cloudLimit(kind, cover) {
   const q = limits[kind]; return cover > 0.98 ? q[0] - 0.12 : q[Math.min(5999, (1 - cover) * 6000 | 0)];
 }
 export function giantMaterial(scene, def) {
-  const m = shader(scene, 'giant', [...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm'], ['uCloudMap', 'uMap', 'uRingTex'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
+  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm'], ['uCloudMap', 'uMap', 'uRingTex'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
   m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260);
   m.setVector2('uRing', new Vector2(def.ring ? def.ring.inner / 1000 : 0, def.ring ? def.ring.outer / 1000 : 0)); return m;
 }

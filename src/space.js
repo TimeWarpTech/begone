@@ -1,8 +1,7 @@
 import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
-import { toGame } from './clock.js';
-import { pole } from './orbits.js';
+import { turned, toWorld } from './turned.js';
 
 const none = { T: 0, P: 0, rho: 0 };
 class Body {
@@ -19,23 +18,24 @@ export class Giant extends Body {
   constructor(scene, def, ringTex) {
     super(scene, def); this.depth = 1.5e6;
     this.mesh = this.proxy((def.R + def.atmo.top * 1000) * 1.03); this.mesh.material = giantMaterial(scene, def); this.mesh.alphaIndex = 1; this.inner(this.mesh);
-    const tilt = (def.ring?.tilt ?? 0) * Math.PI / 180; this.ringN = new Vector3(0, Math.cos(tilt), Math.sin(tilt)); this.mesh.material.setVector3('uRingN', this.ringN);
+    const tilt = def.pole ? 0 : (def.ring?.tilt ?? 0) * Math.PI / 180; // a real ring lies above the equator
+    this.ringN = this.ringUp = new Vector3(0, Math.cos(tilt), Math.sin(tilt)); this.mesh.material.setVector3('uRingN', this.ringN);
     if (def.ring) {
       const r = this.ringMesh = new Mesh('ring', scene), vd = new VertexData(), p = [], idx = [], N = 256;
       for (let i = 0; i <= N; i++) for (const q of [def.ring.inner * 0.999, def.ring.outer * 1.001]) p.push(Math.cos(i / N * 2 * Math.PI) * q, 0, Math.sin(i / N * 2 * Math.PI) * q);
       for (let i = 0; i < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
       vd.positions = p; vd.indices = idx; vd.applyToMesh(r); r.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), tilt); r.isPickable = false; r.alwaysSelectAsActiveMesh = true; r.alphaIndex = 3; this.meshes.push(r);
-      const m = r.material = shader(scene, 'ring', ['uCenter', 'uSun', 'uN', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
+      const m = r.material = shader(scene, 'ring', ['uTurn', 'uCenter', 'uSun', 'uN', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
       m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', def.R / 1000);
     }
   }
   /** Distance above the ring plane, or null when not over the rings. */
   ringGap(pos) { if (!this.def.ring) return null; const d = pos.subtract(this.pos), h = Vector3.Dot(d, this.ringN), r = Math.sqrt(Math.max(0, d.lengthSquared() - h * h)); return r > this.def.ring.inner && r < this.def.ring.outer ? h : null; }
   update(ctx) {
-    const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
-    if (this.def.pole && this.spun !== ctx.spin) { this.spun = ctx.spin; this.ringN.copyFromFloats(...toGame(this.axis ??= pole(...this.def.pole), ctx.spin)); this.mesh.material.setVector3('uRingN', this.ringN); this.ringMesh.material.setVector3('uN', this.ringN); Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, this.ringN, this.ringMesh.rotationQuaternion); }
+    ctx = turned(this, ctx, this.drawn ??= this.ringMesh ? [this.mesh.material, this.ringMesh.material] : [this.mesh.material]);
+    const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus); this.ringN = toWorld(this, this.ringUp);
     this.mesh.setEnabled(this.R / r > 0.0006); this.mesh.position = at; setAir(this.mesh.material, this, cam.scale(1 / r), r - this.R);
-    if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', this.sun); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
+    if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', this.light); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
   }
 }
 
@@ -61,9 +61,9 @@ export class Star extends Body {
 
 const EDGE = 45;
 export class Hole extends Body {
-  constructor(scene, def, sky) { super(scene, def); this.depth = def.R; this.mesh = this.proxy(def.R * EDGE * 1.02); this.mesh.alphaIndex = 0; const m = this.mesh.material = shader(scene, 'hole', ['uRel', 'uDist', 'uEdge', 'uSpin'], ['uSky']); m.setFloat('uEdge', EDGE); m.setTexture('uSky', sky.cube); this.inner(this.mesh); }
+  constructor(scene, def, sky) { super(scene, def); this.depth = def.R; this.mesh = this.proxy(def.R * EDGE * 1.02); this.mesh.alphaIndex = 0; const m = this.mesh.material = shader(scene, 'hole', ['uRel', 'uDist', 'uEdge', 'uStars'], ['uSky']); m.setFloat('uEdge', EDGE); m.setTexture('uSky', sky.cube); this.inner(this.mesh); }
   update(ctx) { const cam = ctx.cam.subtract(this.pos), r = cam.length(); this.mesh.setEnabled(this.R / r > 0.0004 && !(ctx.veil > 0.5)); // the invented black hole does not show in the real sky of the Earth
-    this.mesh.position = this.pos.subtract(ctx.focus); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000); this.mesh.material.setFloat('uSpin', ctx.spin); }
+    this.mesh.position = this.pos.subtract(ctx.focus); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000); this.mesh.material.setMatrix('uStars', ctx.stars); }
 }
 
 /** The star field and galaxies, painted once into a cube map that the black hole can bend. */
@@ -71,7 +71,7 @@ export class DeepSky {
   constructor(scene) {
     const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uNova']); src.alwaysSelectAsActiveMesh = true; this.src = src;
     this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
-    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uSpin', 'uAir'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
+    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uStars', 'uAir'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
     fetch('/tex/stars.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this._stars(scene, b)).catch((e) => console.warn('Stars', e));
   }
   /** The 8,920 stars the eye can see, each at its real place, brightness and colour. 8 bytes per star: direction, magnitude, colour index. */
@@ -85,8 +85,8 @@ export class DeepSky {
     s.material = shader(scene, 'stars', [], [], { blend: 'pre', attributes: ['position', 'uv', 'color'] }); s.material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF; this.probe.renderList.push(s); this.set(this.nova);
   }
   set(nova) { this.nova = nova; this.stars?.setEnabled(!nova); this.bake.setFloat('uNova', nova); this.wait = 6; this.src.setEnabled(true); }
-  update(camPos, dim, spin, air = 0) {
-    this.mesh.material.setFloat('uSpin', spin);
+  update(camPos, dim, stars, air = 0) {
+    this.mesh.material.setMatrix('uStars', stars);
     // Paint once, but only after the shader has finished compiling.
     if (this.wait > 0 && this.bake.isReady(this.src) && (!this.stars?.isEnabled() || this.stars.material.isReady(this.stars))) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) { this.src.setEnabled(false); this.stars?.setEnabled(false); } } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); this.mesh.material.setFloat('uAir', air); }
 }

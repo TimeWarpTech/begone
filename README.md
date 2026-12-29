@@ -65,6 +65,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Land below the sea, like the Netherlands, the Dead Sea shore and Death Valley, is dry. These places are listed in `src/terrain.js`, so a small one could be missing.
 - Railways lie on banks and in cuttings, made from the real tracks (`src/ground.js`), because the free height maps are too coarse to show them.
 - Planes are live: every plane you see is really there now, with its flight number, type, size, height and speed, almost everywhere on Earth. The positions come from adsb.lol through the game's own server (see `vite.config.js`), at most every 30 seconds, and the planes fly on with their real speed in between. All are painted white, and you cannot touch or board them. Where nobody receives their signal, none are shown.
+- In Finland the trains above ground are the real ones: each has its real GPS position, speed, number, stops and direction right now, passenger trains also their real length, and you can ride them (`src/liveTrains.js`). GPS cannot tell two tracks side by side apart, so the exact track can be wrong. The look of the trains and the length of freight trains are invented. When there is no data, no trains run there. The Helsinki metro and the trams are still made up, like the trains in all other countries.
 - Ships are live too, but only around Finland and in the Baltic, because no other free source covers more (`src/movers.js`).
 - Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
 

@@ -33,6 +33,7 @@ import { MiniMap } from './minimap.js';
 import { degC, fmt, fmtV, shipDial, speedUnit, tall, units, words } from './units.js';
 import { City } from './city.js';
 import { Tunnels } from './tunnels.js';
+import { LiveTrains } from './liveTrains.js';
 import { RIDE, Trains } from './trains.js';
 import { Traffic } from './traffic.js';
 import { Parked } from './parked.js';
@@ -454,11 +455,12 @@ function interact() {
 // ---------- trains ----------
 // While you ride, your place is counted inside the carriage: `x` to the right, `z` forward, `yaw` is where you look.
 let ride = null; const rails = new Rails(home, city, tunnels, streets), trains = new Trains(scene, home, tunnels, rails, {
-  doors: (t, open) => { if (t.cars.some((c) => c.near < 60)) { if (open) sound.tone(660, 0, 0.35, 0.12, 'sine', 520); else [880, 700, 880].forEach((f, i) => sound.tone(f, i * 0.16, 0.14, 0.1, 'square')); } if (ride?.t === t) { if (open) say(t.stop.h.name, 'E to get off', 5000); else { const n = trains.coming(t); if (n) say(`Next: ${n}`, '', 3000); } } },
+  doors: (t, open) => { if (t.cars.some((c) => c.near < 60)) { if (open) sound.tone(660, 0, 0.35, 0.12, 'sine', 520); else [880, 700, 880].forEach((f, i) => sound.tone(f, i * 0.16, 0.14, 0.1, 'square')); } if (ride?.t === t) { if (open) say(t.stop.h.name, 'E to get off', 5000); else { const n = trains.coming(t); if (n) say(`Next: ${n}`, '', 3000); } } else if (open && t.real && mode === 'foot' && t.cars.some((c) => c.near < 45)) say(t.name, 'E to get on', 5000); },
   turned: (t) => { if (ride?.t !== t) return; Object.assign(ride, { i: t.cars.length - 1 - ride.i, x: -ride.x, z: -ride.z, yaw: ride.yaw + Math.PI, face: ride.face === undefined ? undefined : ride.face + Math.PI }); say('End of the line', 'The train goes back', 3500); },
 });
 // Trains keep left in these countries, and in some of them only the metro keeps right.
 const LEFT = new Set(['United Kingdom', 'Ireland', 'France', 'Belgium', 'Italy', 'Switzerland', 'Sweden', 'Portugal', 'Japan', 'India', 'China', 'Taiwan', 'Australia', 'New Zealand', 'South Africa', 'Thailand', 'Indonesia', 'Malaysia', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Egypt', 'Israel', 'Argentina']), LEFT_METRO = new Set(['United Kingdom', 'Japan', 'India', 'Australia', 'Thailand', 'Malaysia', 'Argentina']);
+trains.live = new LiveTrains((lon, lat) => places.at(lon, lat).name === 'Finland');
 trains.left = (q) => { const [lon, lat] = lonLatOf(...q.a.d); return (q.road.metro ? LEFT_METRO : LEFT).has(places.at(lon, lat).name); };
 // ---------- road traffic ----------
 const LEFT_ROAD = new Set(['United Kingdom', 'Ireland', 'Malta', 'Cyprus', 'Northern Cyprus', 'N. Cyprus', 'Isle of Man', 'Jersey', 'Guernsey', 'Japan', 'Hong Kong', 'Hong Kong S.A.R.', 'Macao', 'Macau', 'Macao S.A.R', 'India', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Nepal', 'Bhutan', 'Maldives', 'Thailand', 'Malaysia', 'Singapore', 'Brunei', 'Indonesia', 'Timor-Leste', 'East Timor', 'Australia', 'New Zealand', 'Fiji', 'Papua New Guinea', 'Solomon Islands', 'Samoa', 'Tonga', 'Tuvalu', 'Kiribati', 'Nauru', 'Cook Islands', 'Niue', 'Norfolk Island', 'Kenya', 'Uganda', 'Tanzania', 'United Republic of Tanzania', 'Zambia', 'Zimbabwe', 'Malawi', 'Mozambique', 'Botswana', 'Namibia', 'South Africa', 'Lesotho', 'Eswatini', 'eSwatini', 'Kingdom of eSwatini', 'Swaziland', 'Mauritius', 'Seychelles', 'Saint Helena', 'Jamaica', 'Bahamas', 'The Bahamas', 'Barbados', 'Trinidad and Tobago', 'Guyana', 'Suriname', 'Grenada', 'Dominica', 'Saint Lucia', 'Saint Vincent and the Grenadines', 'Saint Kitts and Nevis', 'Antigua and Barbuda', 'Bermuda', 'Cayman Islands', 'British Virgin Islands', 'United States Virgin Islands', 'Anguilla', 'Montserrat', 'Turks and Caicos Islands', 'Falkland Islands', 'Falkland Islands / Malvinas', 'Brunei Darussalam']);
@@ -472,7 +474,7 @@ function moveTraffic(dt) {
   traffic.update(dt, v, alt, !!ride && !ride.t.cars[ride.i].out || !!t?.seg.road.rail, hourAt(lon), day === 0 || day === 6, things, { p: camAbs.subtract(home.pos), f: rot(FWD, camera.rotationQuaternion) }, frame);
   parked.update(dt, v, alt, alt < -3, [ship.body === home ? [ship.pos.subtract(home.pos), 9] : null, car && car.P === home ? [car.pos.subtract(home.pos), 3] : null].filter(Boolean), frame);
 }
-function boardTrain({ t, i, z }) { const c = t.cars[i], f = tangent(player.heading, c.u); ride = { t, i, x: 0, z, yaw: Math.atan2(dot(f, c.r), dot(f, c.f)), at: player.pos.subtract(home.pos) }; player.v.setAll(0); player.vr = 0; player.grounded = true; astro.jets.forEach((j) => j.setEnabled(false)); startBlend(); sound.click(); const n = trains.coming(t); say(n ? `Next: ${n}` : t.stop.h.name, 'Walk around, or wait for a station and press E', 4500); }
+function boardTrain({ t, i, z }) { const c = t.cars[i], f = tangent(player.heading, c.u); ride = { t, i, x: 0, z, yaw: Math.atan2(dot(f, c.r), dot(f, c.f)), at: player.pos.subtract(home.pos) }; player.v.setAll(0); player.vr = 0; player.grounded = true; astro.jets.forEach((j) => j.setEnabled(false)); startBlend(); sound.click(); const n = trains.coming(t); say(t.real ? t.name : n ? `Next: ${n}` : t.stop.h.name, t.real && n ? `Next: ${n}. Walk around, or wait and press E` : 'Walk around, or wait for a station and press E', 4500); }
 function leaveTrain() {
   const { t, i, z } = ride; if (!t.stop || t.stop.shut) { say('Wait for the next station', '', 1800); return; }
   // The closest door with a floor outside it: first on the platform side, then on the other one, then from the next carriages.

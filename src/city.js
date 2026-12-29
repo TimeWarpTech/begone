@@ -1,5 +1,6 @@
 // Real buildings from OpenStreetMap, loaded around you while you are low over the Earth.
-import { Mesh, Vector3, VertexData } from './babylon.js';
+import { Vector3 } from './babylon.js';
+import { breath, solid } from './solid.js';
 import { Q, World } from './quality.js';
 import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
@@ -34,8 +35,15 @@ export class City {
       const dir = new Vector3(...tileDir(x, y, EXT / 2, EXT / 2)), [url] = await Promise.all([this._source(), this.elevation.region(dir)]);
       const own = this._bytes(url, x, y), beside = full ? Promise.all([[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => (y + b < 0 || y + b >= N ? null : this._bytes(url, (x + a + N) % N, y + b).catch(() => null)))) : null, buf = await own; if (full) t.extra ??= await this.detail.saved(x, y); const photo = full && this.photo ? await Promise.race([this.photo(x, y), new Promise((r) => setTimeout(r, 3000, null))]) : null;
       const sides = await beside, d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf, beside: sides, extra: t.extra, photo } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level > level || t.level === level && !t.again) return; t.again = false;
-      if (d.error) throw new Error(d.error); this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;
-      t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
+      if (d.error) throw new Error(d.error);
+      // A few milliseconds of work in each frame. The old houses stay until all new ones are there.
+      const fresh = []; let t0 = performance.now(); for (const q of d.meshes) {
+        if (fresh.length && performance.now() - t0 > 3) { await breath(); t0 = performance.now(); if (this.tiles.get(k) !== t || t.level > level) { fresh.forEach((m) => m.dispose()); return; } }
+        const m = solid('city', this.scene, q); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); fresh.push(m);
+      }
+      if (d.foot && performance.now() - t0 > 2) { await breath(); if (this.tiles.get(k) !== t || t.level > level) { fresh.forEach((m) => m.dispose()); return; } }
+      this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;
+      t.meshes = fresh;
       t.lights = d.lights; if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); t.shops = d.shops.map(([name, kind, a, r, n, w]) => ({ name, kind, d: new Vector3(...a), r, n: new Vector3(...n), w })); this.version++; }
     })().catch((e) => { if (![...this.tiles.values()].some((q) => q.level)) this.failed = true; t.want = t.level; t.retry = performance.now() + 8000; if (d3) console.warn('Buildings:', e.message); }).finally(() => { this.busy--; });
   }
@@ -123,7 +131,7 @@ export class City {
       for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), v = c.add(g.mid).subtractInPlace(cam), e = v.length() - g.rad, on = World.trees && e < (g.reach ? Q.small : Q.grove) && (e < 60 || this.earth.sees(v, g.rad)); if (!on && !g.on) continue; g.on = on; for (const p of g.props) { const m = this.earth.show(p, on, e > Q.lod, c); if (e < Q.casters) this.casters.push(m); } if (on && e < 60) this.groves.push(g); }
     }
     // Take away trees that grew where a building, a road or a river really is.
-    let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }
+    let left = frame % 3 ? 0 : 3; if (left) for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }
   }
   hide() { this.groves = []; for (const t of this.tiles.values()) { t.meshes.forEach((m) => m.setEnabled(false)); t.groves?.forEach((g) => g.props.forEach((m) => this.earth.show(m, false))); } this.casters = []; }
   _prune(n) {

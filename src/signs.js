@@ -10,13 +10,14 @@ export class Signs {
     this.pool = Array.from({ length: N }, () => { const root = new TransformNode('sign', scene), t = new DynamicTexture('signtex', { width: 512, height: 96 }, scene, true), m = mat(scene, 'sign', '#ffffff', { spec: 0.05 }); m.diffuseTexture = t; m.emissiveColor = new Color3(0.16, 0.16, 0.16); const p = MeshBuilder.CreateCylinder('signpole', { height: 2.9, diameter: 0.07 }, scene); p.material = pole; p.parent = root; p.position.y = 1.45; for (const s of [0, Math.PI]) { const q = MeshBuilder.CreatePlane('sign', { width: 1.9, height: 0.356 }, scene); q.material = m; q.parent = root; q.position.set(0, 2.75, s ? 0.045 : -0.045); q.rotation.y = s; q.isPickable = false; } root.scaling.setAll(big); root.setEnabled(false); return { root, t, at: null, name: '' }; });
   }
   _write(s, name) {
-    if (s.name === name) return; s.name = name; const g = s.t.getContext(); g.fillStyle = this.ink; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeRect(6, 6, 500, 84); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; let size = 50; do g.font = `800 ${size}px Nunito, sans-serif`; while (g.measureText(name).width > 474 && --size > 16); g.fillText(name, 256, 50); s.t.update();
+    if (s.name === name) return; s.name = name; const g = s.t.getContext(); g.fillStyle = this.ink; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeRect(6, 6, 500, 84); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 50px Nunito, sans-serif'; const wide = g.measureText(name).width; if (wide > 474) g.font = `800 ${Math.max(16, Math.floor(50 * 474 / wide))}px Nunito, sans-serif`; g.fillText(name, 256, 50); s.t.update();
   }
   update(d, focus, frame, on) {
     if (!on) { if (this.shown) { this.pool.forEach((s) => s.root.setEnabled(false)); this.shown = false; } return; } if (!this.shown) { this.shown = true; this.pool.forEach((s) => s.root.setEnabled(!!s.at)); }
-    if (frame % 20 === 0) {
+    if (frame % 20 === 0 || this.more && frame % 4 === 0) { // at most two new signs at a time
+      this.more = false; let n = 0;
       const want = this.streets.signs(d, 170).filter((q) => (q.ok ??= !this.city.inside(q.dir))).slice(0, N), keep = new Set(want), free = this.pool.filter((s) => !keep.has(s.at)); this.pool.forEach((s) => { if (keep.has(s.at)) keep.delete(s.at); });
-      for (const s of free) { const q = keep.values().next().value; if (!q) { s.at = null; s.root.setEnabled(false); continue; } keep.delete(q); s.at = q; s.r = this.earth.ground(q.dir).r; this._write(s, q.name); s.root.rotationQuaternion = look(Vector3.Cross(q.along, q.dir), q.dir); s.root.setEnabled(true); }
+      for (const s of free) { const q = keep.values().next().value; if (!q) { s.at = null; s.root.setEnabled(false); continue; } keep.delete(q); if (s.name !== q.name && n++ >= 2) { this.more = true; s.at = null; s.root.setEnabled(false); continue; } s.at = q; s.r = this.earth.ground(q.dir).r; this._write(s, q.name); s.root.rotationQuaternion = look(Vector3.Cross(q.along, q.dir), q.dir); s.root.setEnabled(true); }
     }
     for (const s of this.pool) if (s.at) s.root.position = this.earth.pos.add(s.at.dir.scale(s.r)).subtractInPlace(focus);
   }
@@ -27,14 +28,15 @@ const FOOD = '#b5371f', SHOP = '#7a2a86', CARE = '#0f7a5a', STAY = '#1c4f9c', CI
 export class ShopSigns {
   constructor(scene, earth, city) { Object.assign(this, { scene, earth, city, pool: [], shown: false }); }
   _new() { const t = new DynamicTexture('shoptex', { width: 384, height: 72 }, this.scene, true), m = mat(this.scene, 'shop', '#ffffff', { spec: 0.05 }); m.diffuseTexture = t; m.emissiveColor = new Color3(0.3, 0.3, 0.3); const q = MeshBuilder.CreatePlane('shop', { width: 1, height: 1 }, this.scene); q.material = m; q.isPickable = false; q.setEnabled(false); const s = { q, t, at: null }; this.pool.push(s); return s; }
-  _write(s, p) { const g = s.t.getContext(), W = 384; g.fillStyle = KIND[p.kind] ?? SHOP; g.fillRect(0, 0, W, 72); g.fillStyle = '#ffffff'; g.fillRect(0, 66, W, 6); g.textAlign = 'center'; g.textBaseline = 'middle'; let size = 44; do g.font = `800 ${size}px Nunito, sans-serif`; while (g.measureText(p.name).width > W - 24 && --size > 17); g.fillText(p.name, W / 2, 35, W - 16); s.t.update(); }
+  _write(s, p) { const g = s.t.getContext(), W = 384; g.fillStyle = KIND[p.kind] ?? SHOP; g.fillRect(0, 0, W, 72); g.fillStyle = '#ffffff'; g.fillRect(0, 66, W, 6); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 44px Nunito, sans-serif'; const wide = g.measureText(p.name).width; if (wide > W - 24) g.font = `800 ${Math.max(17, Math.floor(44 * (W - 24) / wide))}px Nunito, sans-serif`; g.fillText(p.name, W / 2, 35, W - 16); s.t.update(); }
   update(d, r, focus, frame, on) {
     if (!on) { if (this.shown) { this.pool.forEach((s) => s.q.setEnabled(false)); this.shown = false; } return; }
     if (!this.shown) { this.shown = true; this.pool.forEach((s) => s.q.setEnabled(!!s.at)); }
-    if (frame % 12 === 0) {
+    if (frame % 12 === 0 || this.more && frame % 4 === 0) {
+      this.more = false;
       const eye = d.scale(r), list = []; for (const t of this.city.tiles.values()) for (const p of t.shops ?? []) { if (Vector3.Dot(p.d, d) < 0.99999999985) continue; const v = eye.subtract(p.d.scale(p.r)), e = v.length(); if (e < 105 && Vector3.Dot(v, p.n) > 0) list.push([e, p]); }
       list.sort((a, b) => a[0] - b[0]); const want = new Set(list.slice(0, Q.shops).map((q) => q[1])), free = []; for (const s of this.pool) { if (want.has(s.at)) want.delete(s.at); else { s.at = null; s.q.setEnabled(false); free.push(s); } }
-      let k = 0; for (const p of want) { if (k++ > 4) break; const s = free.pop() ?? this._new(); s.at = p; this._write(s, p); s.q.scaling.set(p.w, p.w * 0.1875, 1); s.q.rotationQuaternion = look(p.n.scale(-1), p.d); s.q.setEnabled(true); }
+      let k = 0; for (const p of want) { if (k++ > 1) { this.more = true; break; } const s = free.pop() ?? this._new(); s.at = p; this._write(s, p); s.q.scaling.set(p.w, p.w * 0.1875, 1); s.q.rotationQuaternion = look(p.n.scale(-1), p.d); s.q.setEnabled(true); }
     }
     for (const s of this.pool) if (s.at) s.q.position = this.earth.pos.add(s.at.d.scale(s.at.r)).addInPlace(s.at.n.scale(0.14)).subtractInPlace(focus);
   }

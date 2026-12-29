@@ -6,7 +6,7 @@ import { SpaceMap } from './spacemap.js';
 import '@fontsource/bangers/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-800.css';
-import {
+import { PerfCounter,
   Engine, Scene, FreeCamera, Vector3, Vector4, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
   ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, TransformNode, Effect,
 } from './babylon.js';
@@ -53,6 +53,8 @@ import { Weather } from './weather.js';
 import { lonLatOf, tidal } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
+/** Changes a text on screen, but only if it is different: writing it again makes the browser lay it out again. */
+const write = (id, text) => { const el = $(id); text = `${text}`; if (el.textContent !== text) el.textContent = text; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const UP = Vector3.Up(), FWD = Vector3.Forward(), RIGHT = Vector3.Right(), dot = Vector3.Dot;
 const rot = (v, q) => v.applyRotationQuaternion(q);
@@ -71,6 +73,7 @@ if (saved.quality !== 'auto' && !NAMES.includes(saved.quality) && !(saved.qualit
 { const i = saved.quality === 'auto' ? Math.min(best, saved.auto ?? best) : saved.quality === 'custom' ? 1 : NAMES.indexOf(saved.quality); use(i, saved.quality === 'custom' ? saved.gfx : null); Q.street = Q.tex ? 1024 : 512; Q.sky = Q.tex > 1 ? 2048 : 1024; }
 const scene = new Scene(engine);
 // Thousands of tiles and forests wait in memory. Only those switched on are looked at each frame.
+PerfCounter.Enabled = false; // nobody reads the library's own statistics
 const awake = { data: [], length: 0 }; scene.getActiveMeshCandidates = () => { let n = 0; for (const m of scene.meshes) if (m.isEnabled(false)) awake.data[n++] = m; awake.length = n; return awake; };
 scene.clearColor = new Color4(0, 0, 0, 1); scene.skipPointerMovePicking = true; scene.autoClear = true;
 const camera = new FreeCamera('cam', Vector3.Zero(), scene);
@@ -783,10 +786,10 @@ const BIG = [['Europe', 15, 50], ['Asia', 90, 45], ['Africa', 20, 6], ['North Am
 const tags = Array.from({ length: 12 }, () => { const el = document.createElement('div'); el.className = 'lab city'; el.style.display = 'none'; $('labels').append(el); return el; });
 let tagged = [], drawnMark = null;
 function updatePlaces(here, pos, hh, v) {
-  const on = here === home && hh < 6e7 && !ship.dead && !warp; $('local').textContent = ''; if (!on) { tags.forEach((t) => { t.style.display = 'none'; }); return; }
+  const on = here === home && hh < 6e7 && !ship.dead && !warp; if (!on) { write('local', ''); tags.forEach((t) => { t.style.display = 'none'; }); return; }
   const d = pos.subtract(home.pos).normalize(), [lon, lat] = lonLatOf(d.x, d.y, d.z), key = `${lon.toFixed(2)},${lat.toFixed(2)}`;
   if (key !== placeKey || frame % 60 === 0) { placeKey = key; placeInfo = { ...places.at(lon, lat), city: places.near(lon, lat, 300, 1)[0] }; if (playing && hh < 3000 && placeInfo.land && !opts.visited.includes(placeInfo.name)) { opts.visited.push(placeInfo.name); keep(); } tagged = hh > 1.2e6 ? BIG : places.near(lon, lat, clamp(hh / 1000 * 3, 60, 1500), 40).sort((a, b) => b.pop - a.pop).slice(0, 7); }
-  if (frame % 15 === 0) road = (mode === 'foot' || ship.landed) && hh < 9000 ? streets.street(d) : ''; const p = placeInfo; if (hh < 3e6) $('local').textContent = [road, p.name, p.area, `${clockAt(lon)} sun time`, p.city && hh < 4e5 ? `${p.city.name} ${fmt(p.city.d * 1000)}` : '', clock.rate > 1 ? `time ×${clock.rate}` : ''].filter(Boolean).join(' · ');
+  if (frame % 15 === 0) road = (mode === 'foot' || ship.landed) && hh < 9000 ? streets.street(d) : ''; const p = placeInfo; if (hh >= 3e6) write('local', ''); else if (frame % 6 === 0) write('local', [road, p.name, p.area, `${clockAt(lon)} sun time`, p.city && hh < 4e5 ? `${p.city.name} ${fmt(p.city.d * 1000)}` : '', clock.rate > 1 ? `time ×${clock.rate}` : ''].filter(Boolean).join(' · '));
   const cam = camAbs.subtract(home.pos), cr = cam.length(), cu = cam.scale(1 / cr), lim = home.R / Math.max(cr, home.R + 1);
   tags.forEach((el, i) => {
     const q = tagged[i], dir = q && (q.dir ??= lonLat(q.lon, q.lat)); if (!q || q.name === drawnMark || dot(dir, cu) < lim - 0.0006 + (q.big ? 0.12 : 0)) { el.style.display = 'none'; return; }
@@ -796,7 +799,7 @@ function updatePlaces(here, pos, hh, v) {
 }
 
 // ---------- HUD ----------
-const labels = [...systems.flat(), ...crystals, ...craft.list, ...[...spotsOf.values()].flat(), mark, null].map((b) => { const el = document.createElement('div'); el.className = 'lab' + (b?.crystal ? ' cry' : b?.mark ? ' mark' : ''); $('labels').append(el); return { b, el }; });
+const labels = [...systems.flat(), ...crystals, ...craft.list, ...[...spotsOf.values()].flat(), mark, null].map((b) => { const el = document.createElement('div'); el.className = 'lab' + (b?.crystal ? ' cry' : b?.mark ? ' mark' : ''); $('labels').append(el); return { b, el, off: false, hide() { if (!this.off) { this.off = true; el.style.display = 'none'; } } }; });
 const FAMOUS = ['Proxima Centauri', 'Sirius', 'Vega', 'Betelgeuse', 'Milky Way', 'Large Magellanic Cloud', 'Andromeda Galaxy', 'Whirlpool Galaxy', 'Messier 87'];
 const listed = () => { if (sysId) { if (!deep.list || frame - deep.listAt > 90 || target?.cosmic && !deep.list.includes(target)) { deep.listAt = frame; deep.list = cosmos.around(deepAt()); if (target?.cosmic && !deep.list.includes(target)) deep.list.splice(1, 0, target); } return deep.list; } const s = star(), far = (b) => { const P = b.def.moonOf && byName(b.def.moonOf); return P ? far(P) + Vector3.Distance(b.pos, P.pos) / 1e6 : Vector3.Distance(b.pos, s.pos); }; return bodies.filter((b) => b !== s).map((b) => [far(b), b]).sort((a, b) => a[0] - b[0]).map((q) => q[1]).concat(s, mark.on ? [mark] : [], craft.list.filter((c) => !c.minor), cosmos.ready ? FAMOUS.map((n) => cosmos.named(n)).filter(Boolean) : [], target?.cosmic && !FAMOUS.includes(target.name) ? [target] : []); };
 function updateNav() {
@@ -823,52 +826,60 @@ function drawDial(marks) {
   for (let i = 0; i <= n * 4; i++) { const a = (-225 + DIAL * i / n / 4) * Math.PI / 180, big = i % 4 === 0, c = Math.cos(a), s = Math.sin(a); h += `<line x1="${100 + c * (big ? 60 : 66)}" y1="${100 + s * (big ? 60 : 66)}" x2="${100 + c * 71}" y2="${100 + s * 71}" class="${big ? 'big' : ''}"/>`; if (big) h += `<text x="${100 + c * 48}" y="${104 + s * 48}">${marks[i / 4]}</text>`; }
   $('ticks').innerHTML = h;
 }
-function dial(value, unit, k, marks) { drawDial(marks); k = clamp(k, 0, 1); needle += (k - needle) * 0.25; $('needle').style.transform = `rotate(${-135 + DIAL * needle}deg)`; $('arc').style.strokeDashoffset = 100 - needle * 100; $('speed').textContent = value; $('unit').textContent = unit; $('flight').classList.toggle('fast', needle > 0.8); }
-let needle = 0, helpFor = '', helpUntil = 0;
+function dial(value, unit, k, marks) { drawDial(marks); needleTo = clamp(k, 0, 1); write('speed', value); write('unit', unit); }
+/** The needle glides in every frame, the numbers change less often. */
+function swing() { if (Math.abs(needleTo - needle) < 1e-4) return; needle += (needleTo - needle) * 0.25; $('needle').style.transform = `rotate(${-135 + DIAL * needle}deg)`; $('arc').style.strokeDashoffset = 100 - needle * 100; $('flight').classList.toggle('fast', needle > 0.8); }
+let hudAt = 0, hudKey = '';
+let needle = 0.01, needleTo = 0, // not 0, so it is put in place once
+  helpFor = '', helpUntil = 0;
 const farLabel = labels[labels.length - 1];
 function updateHud() {
   const inShip = mode === 'ship', q = camera.rotationQuaternion, Fw = rot(FWD, q), U = rot(UP, q), R = rot(RIGHT, q), w = innerWidth, h = innerHeight, f = h / 2 / Math.tan(camera.fov / 2), here = inShip ? ship.body : player.planet, low = !inShip || ship.alt < here.R;
   const crystal = crystals.find((c) => !c.taken && c.planet === here), goal = ship.nav && inShip ? target : target === mark && mark.on && here === home ? mark : low && crystal ? crystal : inShip ? target : null;
   farLabel.b = target?.cosmic && inShip ? target : null;
   for (const L of labels) {
-    if (!L.b) { L.el.style.display = 'none'; continue; } const { b } = L, cry = b.crystal, d = b.pos.subtract(camAbs), z = dot(d, Fw), len = d.length(), hid = ship.dead || warp > 0;
+    const { b } = L, cry = b?.crystal; if (!b || b !== goal && (cry ? b !== crystal : b.body ? b.body !== here : b.mark ? !b.on : b.craft && !inShip)) { L.hide(); continue; } // asked first, because where a place on the ground is takes long to work out
+    const d = b.pos.subtract(camAbs), z = dot(d, Fw), len = d.length(), hid = ship.dead || warp > 0;
     let show = !hid && (b.cosmic ? true : b.of && b.of === target ? false : b.mark ? b.on && !sysId && (here === home || inShip && b === target) : cry ? b === crystal && len < here.R * 4 : (b.craft ? !sysId && inShip && (b === target || len < (b.minor ? 4e5 : 3e6)) : b.body ? b.body === here && len < 4e5 : bodies.includes(b) && inShip && (!b.def.small || b === target || b.R / len > 4e-4)) && !(b === here && len < b.R * 2.2) && !(sysId && b === here && len > 0.05 * LY)) && (z > 0 || b === goal);
     if (show && b !== goal && !cry && !b.mark && b !== here) { const o = here.pos.subtract(camAbs), t = dot(o, d) / len; if (t > 0 && t < len && o.lengthSquared() - t * t < here.R * here.R) show = false; }
     if (show && !cry && b.name === 'Moon' && b !== goal && len > 5e10) show = false;
-    if (!show) { L.el.style.display = 'none'; continue; }
+    if (!show) { L.hide(); continue; }
     let x = w / 2 + dot(d, R) / z * f, y = h / 2 - dot(d, U) / z * f;
     if (z <= 0 || x < 30 || x > w - 190 || y < 80 || y > h - 140) {
-      if (b !== goal) { L.el.style.display = 'none'; continue; }
+      if (b !== goal) { L.hide(); continue; }
       let dx = dot(d, R), dy = -dot(d, U); const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m; const k = Math.min((w / 2 - 250) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 150) / Math.max(1e-3, Math.abs(dy))); x = w / 2 + dx * k; y = h / 2 + dy * k;
     }
-    L.el.style.display = ''; L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body || b.galaxy ? 0 : b.R)))}`; if (L.el.textContent !== text) L.el.textContent = text; L.el.classList.toggle('goal', b === goal);
+    if (L.off) { L.off = false; L.el.style.display = ''; } L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body || b.galaxy ? 0 : b.R)))}`; if (L.el.textContent !== text) L.el.textContent = text; L.el.classList.toggle('goal', b === goal);
   }
   movers.label((p) => { const d = p.subtract(camAbs), z = dot(d, Fw); if (z <= 0) return null; const o = home.pos.subtract(camAbs), n = d.length(), t = dot(o, d) / n; if (t > 0 && t < n && o.lengthSquared() - t * t < home.R * home.R) return null; const x = w / 2 + dot(d, R) / z * f, y = h / 2 - dot(d, U) / z * f; return x < 30 || x > w - 230 || y < 60 || y > h - 120 ? null : [x, y]; }, !sysId && !ship.dead && !(warp > 0) && !ride);
   const pos = inShip ? ship.pos : player.pos, off = pos.subtract(here.pos), out = off.length(), hh = out - radiusOf(here, off.scale(1 / out)), a = here.air(hh), far = hh > here.R * 1.2;
   drawnMark = mark.on ? mark.name : null;
   updatePlaces(here, pos, hh, { w, h, f, Fw, U, R });
   if (frame % (Q.lite ? 12 : 6) === 0) drawMini(here, pos, hh);
-  $('life').textContent = `${life.seen.size}/${SPECIES.length - 1}`;
-  $('place').textContent = far ? (sysId ? deepPlace(hh) : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : '');
+  if (inShip) $('reticle').firstElementChild.style.transform = `translate(${ship.sx * 55}px,${ship.sy * 55}px)`; swing();
+  // The texts: about 16 times a second, at once when you do something else.
+  const now = performance.now(), key = `${mode}${ship.landed}${ship.dead}${!!ship.nav}${ship.auto}${!!car?.on}${!!ride}${warp > 0}${ship.warn}${here.name}`; if (key === hudKey && now - hudAt < 60) return; hudKey = key; hudAt = now;
+  write('life', `${life.seen.size}/${SPECIES.length - 1}`);
+  write('place', far ? (sysId ? deepPlace(hh) : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : ''));
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
-  const wx = here === home && !far ? weather.air(hh) : null; $('env').textContent = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) $('env').textContent += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) $('env').textContent += ` · ${sea.text}`; }
-  $('crystals').textContent = `${crystals.filter((c) => c.taken).length}/${crystals.length}`;
-  const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); $('alt').textContent = car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : ''); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
+  const wx = here === home && !far ? weather.air(hh) : null; let env = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) env += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) env += ` · ${sea.text}`; } write('env', env);
+  write('crystals', `${crystals.filter((c) => c.taken).length}/${crystals.length}`);
+  const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); write('alt', car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : '')); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
-    const sp = sysId ? ship.vel.length() : shown(ship), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive && (ship.drive.t < CHARGE || sp < 0.1 * LY)) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); $('alt').textContent = warp ? 'Inside the event horizon' : ship.rock > 0 ? `${fmt(ship.rock)} under ground` : ship.deep > 0 ? `${fmt(ship.deep)} deep` : here.landable && ship.h < 1e9 ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : sysId ? (ship.h > 0.05 * LY && deep.near?.inside < 9 && Math.hypot(...deepAt()) > 3e4 ? `${fmt(Vector3.Distance(deep.near.galaxy.pos, ship.pos))} from the middle of ${the(deep.near.galaxy)}` : `${fmt(ship.h)} from ${the(here)}`) : `${fmt(ship.h)} away`;
-    $('thr').style.width = Math.abs(ship.throttle) * 100 + '%'; $('reticle').firstElementChild.style.transform = `translate(${ship.sx * 55}px,${ship.sy * 55}px)`;
+    const sp = sysId ? ship.vel.length() : shown(ship), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive && (ship.drive.t < CHARGE || sp < 0.1 * LY)) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); write('alt', warp ? 'Inside the event horizon' : ship.rock > 0 ? `${fmt(ship.rock)} under ground` : ship.deep > 0 ? `${fmt(ship.deep)} deep` : here.landable && ship.h < 1e9 ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : sysId ? (ship.h > 0.05 * LY && deep.near?.inside < 9 && Math.hypot(...deepAt()) > 3e4 ? `${fmt(Vector3.Distance(deep.near.galaxy.pos, ship.pos))} from the middle of ${the(deep.near.galaxy)}` : `${fmt(ship.h)} from ${the(here)}`) : `${fmt(ship.h)} away`);
+    $('thr').style.width = Math.abs(ship.throttle) * 100 + '%';
     $('hull').style.width = ship.hull * 100 + '%'; $('hull').style.background = ship.hull < 0.5 ? '#ff5a3c' : '#8fd6a0';
     let info = `${ship.rock > 0 ? `${earthInside(ship.rock).layer} · ${dot(ship.vel, off) > 1 ? '' : `${fmt(home.R * 2 - ship.rock)} to the other side · `}` : ship.dig ? 'Digger on · ' : ''}${ship.deep > 0 ? `${seaZone(ship.deep)}${ship.landed ? '' : ` · floor ${fmt(Math.max(0, ship.alt - GEAR))} below`} · ` : ''}${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.coast && ship.rock > 0) info += ' · Engines off, falling'; else if (ship.coast && ship.deep > 0) info += ' · Engines off, floating up'; else if (ship.coast) { const R = Math.max(here.R * 0.9, out), G = pullOf(here, off.scale(1 / out), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
     if (!sysId && ship.ref === null && !ship.drive) info += ` · Around the Sun at ${fmtV(sunSpeed(ship))}`;
-    if (here.def.type === 'hole' && ship.h < here.R * 40) info += ` · Time runs ${(1 / Math.sqrt(Math.max(1e-4, 1 - here.R / Math.max(here.R * 1.0001, here.R + ship.h)))).toFixed(2)}× slower`; $('hullText').textContent = info;
+    if (here.def.type === 'hole' && ship.h < here.R * 40) info += ` · Time runs ${(1 / Math.sqrt(Math.max(1e-4, 1 - here.R / Math.max(here.R * 1.0001, here.R + ship.h)))).toFixed(2)}× slower`; write('hullText', info);
   }
   const warn = ship.warn && inShip ? { star: 'Hull overheating. Turn away from the star', burn: 'Hull overheating. Slow down', crush: 'Pressure too high. Climb now', sea: 'The water is crushing the hull. Go up', melt: 'The hull is melting. Turn safety on with X', venus: 'Heat is soaking into the hull' }[ship.warn] : '';
   const ask = ship.dead || warp ? '' : warn || (inShip ? (ship.landed ? (target === mark ? `F to fly to ${mark.name}, E to get out` : ship.onBed ? 'W to go' : home === here && home.ground(off.scale(1 / out)).liquid ? 'E to get out, W to take off, C to dive' : 'Click or press E to get out, W to take off') : ship.nav ? `Flying to ${the(ship.nav)}. S to cancel` : ship.rock > 0 ? '' : ship.auto ? 'Landing. W to cancel' : ship.deep > 0 ? 'E to rest on the sea floor, Space to go up' : here.landable && ship.alt < here.R * 4 ? (target === mark ? `F to fly to ${mark.name}, E to land` : 'E to land') : `F to fly to ${the(target)}, R for warp`) : ride ? (ride.t.stop && !ride.t.stop.shut ? `E to get off at ${ride.t.stop.h.name}` : trains.coming(ride.t) ? `Next stop: ${trains.coming(ride.t)}` : '') : car?.on ? (Math.abs(car.speed) < 3 || car.alt > 4 ? (car.alt > 4 ? 'E to jump out' : 'E to get out') : '') : player.planet === home && (doorNow = frame % 6 ? doorNow : trains.door(player.pos.subtract(home.pos))) ? `E to get on the ${doorNow.t.tram ? 'tram' : 'train'}${trains.coming(doorNow.t) ? ` to ${trains.coming(doorNow.t)}` : ''}` : car && nearCar() ? `E to get on the ${car.T.name.toLowerCase()}` : Vector3.Distance(player.pos, ship.pos) < 10 ? 'Click or press E to board' : (stopNow = frame % 6 ? stopNow : nearStop()) ? (stopNow.below ? `E to go ${stopNow.s.out ? 'down' : 'up'} to the street` : `E to go ${stopNow.s.out ? 'up' : 'down'} to ${stopNow.s.name}`) : '');
-  touch.set(ship.dead ? 'dead' : inShip ? (ship.landed ? 'landed' : 'fly') : ride ? 'ride' : car?.on ? (car.T.kind === 'ground' ? 'drive' : car.T.kind === 'plane' ? 'plane' : 'hover') : 'foot'); if (touch.on) touch.prompt($('prompt'), ask); else $('prompt').textContent = ask;
+  touch.set(ship.dead ? 'dead' : inShip ? (ship.landed ? 'landed' : 'fly') : ride ? 'ride' : car?.on ? (car.T.kind === 'ground' ? 'drive' : car.T.kind === 'plane' ? 'plane' : 'hover') : 'foot'); if (touch.on) touch.prompt($('prompt'), ask); else write('prompt', ask);
   $('prompt').classList.toggle('bad', !!warn);
   const set = inShip ? (ship.rock > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,Z Engines off,M Map,H Keys' : ship.deep > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,E Rest on floor,Z Engines off,M Map,H Keys' : ship.landed ? 'W Take off,E Get out,F Fly to place,M Map,H Keys' : 'W S Speed,A D Turn,B Brake,Shift Boost,R Warp,Q What is that,N Digger,E Land,Z Engines off,M Map,T Time,H Keys') : car?.on ? { ground: `W S Go,A D Steer,Shift Faster,Space ${car.T.hop ? 'Hop' : 'Brake'}`, plane: 'W S Power,A D Turn,Space Nose up,C Nose down', hover: 'Space Up,C Down,W S Move,A D Turn' }[car.T.kind] + ',E Get out,G Vehicles,H Keys' : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
   if (set !== helpFor) { helpFor = set; if (helpUntil < 1e12 && helpUntil - performance.now() < 1e8) helpUntil = performance.now() + 14000; $('help').replaceChildren(...set.split(',').map((q) => { const w = q.split(' '), n = q.startsWith('W S') || q.startsWith('A D') ? 2 : 1, d = document.createElement('div'); for (const c of w.slice(0, n)) { const e = document.createElement('kbd'); e.textContent = c; d.append(e); } d.append(w.slice(n).join(' ')); return d; })); }
-  $('help').classList.toggle('off', performance.now() > helpUntil); $('help').classList.toggle('all', helpUntil - performance.now() > 1e8); $('back').textContent = inShip ? '' : [car && !car.on && carGap() > 25 && carGap() < 1e6 ? `${car.T.name} ${fmt(carGap())}` : '', Vector3.Distance(player.pos, ship.pos) > 40 ? `Ship ${fmt(Vector3.Distance(player.pos, ship.pos))}` : ''].filter(Boolean).join(' · ');
+  $('help').classList.toggle('off', performance.now() > helpUntil); $('help').classList.toggle('all', helpUntil - performance.now() > 1e8); write('back', inShip ? '' : [car && !car.on && carGap() > 25 && carGap() < 1e6 ? `${car.T.name} ${fmt(carGap())}` : '', Vector3.Distance(player.pos, ship.pos) > 40 ? `Ship ${fmt(Vector3.Distance(player.pos, ship.pos))}` : ''].filter(Boolean).join(' · '));
 }
 
 /** Colour of sunlight after it crosses the air to height h (km), matching the planet shader. */

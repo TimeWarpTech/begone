@@ -3,7 +3,7 @@ import { AU, C } from './bodies.js';
 
 /** What the player chose. `space` is for the long ways between planets. */
 export const units = { speed: 'auto', dist: 'km', space: 'au', temp: 'c' };
-const SPEED = { ms: [1, 'm/s'], kmh: [3.6, 'km/h'], mph: [2.2369363, 'mph'], kn: [1.9438445, 'knots'] }, MILE = 1609.344, FOOT = 0.3048, NMI = 1852, num = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d || 0).toLocaleString('en', { minimumFractionDigits: d, maximumFractionDigits: d });
+const SPEED = { ms: [1, 'm/s'], kmh: [3.6, 'km/h'], mph: [2.2369363, 'mph'], kn: [1.9438445, 'knots'] }, MILE = 1609.344, FOOT = 0.3048, NMI = 1852, forms = {}, num = (v, d = 0) => (forms[d] ??= new Intl.NumberFormat('en', { minimumFractionDigits: d, maximumFractionDigits: d })).format(Math.round(v * 10 ** d) / 10 ** d || 0);
 const LY = 9.4607304725808e15, big = (x) => (x < 1e6 ? num(x, x < 100 ? 2 : 0) : x < 1e9 ? `${num(x / 1e6, x < 1e8 ? 2 : 0)} million` : `${num(x / 1e9, 2)} billion`);
 export function fmt(m) {
   if (m >= 0.05 * LY) return `${big(m / LY)} ly`; // between the stars every other unit is too small

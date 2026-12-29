@@ -30,7 +30,7 @@ export class Tunnels {
   }
   async _add(list, stops, k) {
     const fresh = []; for (const q of list) if (!this.list.has(q.key)) { const T = { key: q.key, meshes: [], segs: [], tiles: new Set() }; this.list.set(q.key, T); try { await this._build(T, q); fresh.push(T); } catch (e) { this.list.delete(q.key); throw e; } }
-    if (stops) this._stops(stops, k); for (const T of fresh) if (T.segs.length && this.list.has(T.key)) this._widths(T); for (const T of fresh) if (T.segs.length && this.list.has(T.key)) { await new Promise((ok) => setTimeout(ok)); this._mesh(T); T.open = T.segs.filter((s) => s.open); if (T.open.length) this.dirty = true; }
+    if (stops) this._stops(stops, k); for (const T of fresh) if (T.segs.length && this.list.has(T.key)) { await new Promise((ok) => setTimeout(ok)); this._widths(T); } for (const T of fresh) if (T.segs.length && this.list.has(T.key)) { await new Promise((ok) => setTimeout(ok)); this._mesh(T); T.open = T.segs.filter((s) => s.open); if (T.open.length) this.dirty = true; }
   }
   /** Loads the tunnels around one spot, for starting there. */
   around(d) { const p = this._spot(d); if (!p) return null; const x = Math.floor(p[0] / EXT), y = Math.floor(p[1] / EXT); return this.asked.has(x * N + y) ? null : this._find(x, y); }
@@ -92,8 +92,10 @@ export class Tunnels {
     const { unit } = T, parts = []; let G = null; const start = (p) => { G = { x: p.x, y: p.y, C: p.d.map((v) => v * p.h), pos: [], nor: [], col: [], uv: [], idx: [] }; parts.push(G); };
     const quad = (v, n, c, k, l, y) => { const o = G.pos.length / 3; v.forEach(([d, r], i) => { G.pos.push(d[0] * r - G.C[0], d[1] * r - G.C[1], d[2] * r - G.C[2]); G.nor.push(...n); G.col.push(...c, l[i]); G.uv.push(-2 - k[i], y ? y[i] : -1); }); const P = (i, j) => G.pos[(o + i) * 3 + j], A = [0, 1, 2].map((j) => P(0, j) - P(1, j)), B = [0, 1, 2].map((j) => P(2, j) - P(1, j)), s = (A[1] * B[2] - A[2] * B[1]) * n[0] + (A[2] * B[0] - A[0] * B[2]) * n[1] + (A[0] * B[1] - A[1] * B[0]) * n[2]; if (s >= 0) G.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); else G.idx.push(o, o + 2, o + 1, o, o + 3, o + 2); };
     const inOther = (x, y, lo, hi, me) => (this.grid.get(Math.floor(x / CELL) * 2e6 + Math.floor(y / CELL)) ?? []).some((s) => { if (s.road === me.road && Math.abs(s.i - me.i) < 4) return false; const { t, e } = this._near(s, x, y); return e < this._half(s, t) - 0.35 / unit && this._crosses(s, t, lo, hi); });
+    // Can this piece be seen from the street, through an entrance close by?
+    const lit = (q) => { for (const z of [-1, 1]) for (let i = 1; i <= 20; i++) { const o = T.segs[q + i * z]; if (o?.road !== T.segs[q].road) break; if (o.open) return true; } return false; };
     let count = 0; for (let q = 0; q < T.segs.length; q++) { const s = T.segs[q];
-      if (!G || ++count > 60 || Math.hypot(s.a.x - G.x, s.a.y - G.y) * unit > 450) { start(s.a); count = 0; } if (s.open) G.open = true; const { a, b, open } = s, prev = s.i > 1 ? T.segs[q - 1] : null, next = s.i < s.road.s.length - 1 ? T.segs[q + 1] : null;
+      if (!G || ++count > 60 || Math.hypot(s.a.x - G.x, s.a.y - G.y) * unit > 450) { start(s.a); count = 0; } if (s.open) G.open = true; if (s.open || lit(q)) G.seen = true; const { a, b, open } = s, prev = s.i > 1 ? T.segs[q - 1] : null, next = s.i < s.road.s.length - 1 ? T.segs[q + 1] : null;
       // At every point the road is cut square to its average direction, so curves have no gaps.
       const cross = (p, o) => { let x = s.dx, y = s.dy; if (o) { x += o.dx; y += o.dy; const l = Math.hypot(x, y) || 1; x /= l; y /= l; } return [-y, x]; }, ca = cross(a, prev), cb = cross(b, next), at = (p, c, w) => dirAt(p.x + c[0] * w, p.y + c[1] * w), up = a.d, m = Math.hypot(up[0], up[2]), E = [-up[2] / m, 0, up[0] / m], F = [-up[1] * up[0] / m, m, -up[1] * up[2] / m], vec = (x, y, k = 1) => [0, 1, 2].map((j) => (E[j] * x - F[j] * y) * k);
       const inA = open ? 0 : prev?.open ? 0.45 : 1, inB = open ? 0 : next?.open ? 0.45 : 1, k = [inA, inA, inB, inB], la = s.i % 2 ? 0.95 : 0.5, lb = s.i % 2 ? 0.5 : 0.95, l = [la, la, lb, lb], wa = s.wa, wb = s.wb, rim = 0.4 / unit, dn = up.map((v) => -v);
@@ -111,7 +113,7 @@ export class Tunnels {
       for (const [p, c, o, z, w] of [[a, ca, prev, -1, wa], [b, cb, next, 1, wb]]) if (!open && o?.open) { const t = p.g + 0.9, n = 8; for (let i = 0; i < n; i++) { // in strips, leaving out what would hang in another lane
           const u = -w - rim + (w + rim) * 2 * i / n, v = u + (w + rim) * 2 / n, m = (u + v) / 2; if (inOther(p.x + c[0] * m, p.y + c[1] * m, p.h + HIGH, t, s)) continue; const A = at(p, c, u), B = at(p, c, v); quad([[A, p.h + HIGH - 0.02], [A, t], [B, t], [B, p.h + HIGH - 0.02]], vec(s.dx, s.dy, z), RIM, [0, 0, 0, 0], [1, 1, 1, 1]); quad([[A, p.g - 1], [A, t], [B, t], [B, p.g - 1]], vec(s.dx, s.dy, -z), RIM, [0, 0, 0, 0], [1, 1, 1, 1]); } }
     }
-    T.meshes = parts.map((q) => { const m = new Mesh('tunnel', this.scene), v = new VertexData(); v.positions = new Float32Array(q.pos); v.normals = new Float32Array(q.nor); v.colors = new Float32Array(q.col); v.uvs = new Float32Array(q.uv); v.indices = new Uint32Array(q.idx); v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.city.near; m.C = new Vector3(...q.C); m.open = !!q.open; m.setEnabled(false); return m; });
+    T.meshes = parts.map((q) => { const m = new Mesh('tunnel', this.scene), v = new VertexData(); v.positions = new Float32Array(q.pos); v.normals = new Float32Array(q.nor); v.colors = new Float32Array(q.col); v.uvs = new Float32Array(q.uv); v.indices = new Uint32Array(q.idx); v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.city.near; m.C = new Vector3(...q.C); m.open = !!q.open; m.seen = !!q.seen; m.setEnabled(false); return m; });
   }
   _track(s, quad, at, up, vec, k, l) {
     const { a, b } = s, n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) * s.unit / 0.65)), flat = (u, v, h, c, y) => quad([[at(a, v), a.h + h], [at(a, u), a.h + h], [at(b, u), b.h + h], [at(b, v), b.h + h]], up, c, k, l, y);
@@ -154,7 +156,7 @@ export class Tunnels {
     // From the street only the ramps close by can be seen: further away the ground has no opening.
     for (const T of this.list.values()) {
       if (!p || sunk > 0 && !T.near) { if (T.shown) { T.shown = false; for (const m of T.meshes) m.setEnabled(false); } continue; } T.shown = true;
-      for (const m of T.meshes) { const q = this.tmp.copyFrom(m.C).addInPlace(this.earth.pos).subtractInPlace(focus), l = q.length(), show = l < (sunk < 0 ? 1000 : m.open ? 620 : 420); if (m.isEnabled(false) !== show) m.setEnabled(show); if (show && !m.position.equals(q)) m.position.copyFrom(q); }
+      for (const m of T.meshes) { const q = this.tmp.copyFrom(m.C).addInPlace(this.earth.pos).subtractInPlace(focus), l = q.length(), show = (sunk < 0 || m.seen) && l < (sunk < 0 ? 1000 : m.open ? 620 : 420); if (m.isEnabled(false) !== show) m.setEnabled(show); if (show && !m.position.equals(q)) m.position.copyFrom(q); }
     }
   }
   hide() { for (const T of this.list.values()) if (T.shown) for (const m of T.meshes) m.setEnabled(false); for (const T of this.list.values()) T.shown = false; }

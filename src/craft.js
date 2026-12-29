@@ -56,6 +56,6 @@ export class Craft {
   update(focus, on, look) {
     if (on && this.sats.list.length && (this.look_ = (this.look_ ?? 0) + 1) % 30 === 0) this.close(focus);
     for (const c of this.list) { const at = c.pos.subtract(focus), d = at.length(), show = on && World.craft && d < 60000 && (!c.minor || !!c.sat); c.node.setEnabled(show); if (!show) continue; const up = c.pos.subtract(this.earth.pos).normalize(); c.node.position = at; c.node.rotationQuaternion = look(Vector3.Cross(up, new Vector3(0.1, 1, 0.05)), up); }
-    for (const s of this.sites) { const at = s.pos.subtract(focus), show = on && at.length() < 6000; s.node.setEnabled(show); if (show) { s.node.position = at; const n = s.body.ground(s.dir).n; s.node.rotationQuaternion = look(Vector3.Cross(n, new Vector3(0.2, 1, 0.1)), n); } }
+    for (const s of this.sites) { if (!on || Vector3.Distance(s.body.pos, focus) > s.body.R * 1.1) { s.node.setEnabled(false); continue; } const at = s.pos.subtract(focus), show = on && at.length() < 6000; s.node.setEnabled(show); if (show) { s.node.position = at; const n = s.body.ground(s.dir).n; s.node.rotationQuaternion = look(Vector3.Cross(n, new Vector3(0.2, 1, 0.1)), n); } }
   }
 }

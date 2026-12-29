@@ -16,6 +16,9 @@ export { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.
 export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
 export { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
+export { Geometry } from '@babylonjs/core/Meshes/geometry.js';
+export { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo.js';
+export { PerfCounter } from '@babylonjs/core/Misc/perfCounter.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';

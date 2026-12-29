@@ -1,4 +1,5 @@
-import { Mesh, Vector3, MeshBuilder, VertexData } from './babylon.js';
+import { Mesh, Vector3, MeshBuilder } from './babylon.js';
+import { solid } from './solid.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
 import { Q, World } from './quality.js';
@@ -119,8 +120,7 @@ export class Planet {
   }
   _fill(n, d) {
     const old = n.mesh && { mesh: n.mesh, props: n.props }; n.props = null; n.pruned = undefined; n.dem = d.dem;
-    const m = new Mesh('tile', this.scene), vd = new VertexData();
-    vd.positions = d.pos; vd.normals = d.nor; vd.colors = d.col; vd.indices = INDEX; vd.applyToMesh(m);
+    const e = d.rad, m = solid('tile', this.scene, { pos: d.pos, nor: d.nor, col: d.col, idx: INDEX, box: [-e, -e, -e, e, e, e] });
     m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); // culled in _walk, which is much cheaper
     n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
     if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
@@ -154,10 +154,10 @@ export class Planet {
     for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
   }
 
-  _hide(n) { n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
+  _hide(n) { if (n.hid && !n.kids) return; n.hid = true; n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
 
   _walk(n, cam, up, focus) {
-    if (!n.mesh) return;
+    if (!n.mesh) return; n.hid = false;
     const dist = Vector3.Distance(cam, n.C), edge = Math.max(0, dist - n.rad);
     // Tiles beyond the horizon are skipped, allowing for mountains that rise above it.
     const ang = Math.acos(Math.min(1, Math.max(-1, Vector3.Dot(up, n.dir)))) - n.rad / this.R;

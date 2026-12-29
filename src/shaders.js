@@ -680,7 +680,17 @@ export const live = new Set(); // every material that needs the camera uniforms
 export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
   const m = new ShaderMaterial(name, scene, { vertex: name, fragment: name }, { attributes: o.attributes ?? ['position'], uniforms: [...UNI, ...uniforms], samplers, defines: o.defines ?? [], needAlphaBlending: !!o.blend });
   if (o.blend) { m.alphaMode = { add: Constants.ALPHA_ONEONE, pre: Constants.ALPHA_PREMULTIPLIED, mix: Constants.ALPHA_COMBINE }[o.blend]; m.disableDepthWrite = true; }
-  m.transparencyMode = o.blend ? Material.MATERIAL_ALPHABLEND : Material.MATERIAL_OPAQUE; m.backFaceCulling = false; live.add(m); return m;
+  m.transparencyMode = o.blend ? Material.MATERIAL_ALPHABLEND : Material.MATERIAL_OPAQUE; m.backFaceCulling = false; live.add(m); quickReady(m, scene); return m;
+}
+/** The library builds the full list of shader settings again for every object in every frame. Here that happens only when a setting, the fog or a picture has changed. */
+function quickReady(m, scene) {
+  const full = m.isReady; let frame = -1, key = '', count = 0, fine = false;
+  m.isReady = function (mesh, inst, sub) {
+    const f = scene.getFrameId();
+    if (f !== frame) { frame = f; const k = m.options.defines.join() + (scene.fogEnabled ? scene.fogMode : 0); if (k !== key) { key = k; count++; } fine = true; for (const n in m._textures) if (!m._textures[n].isReady()) { fine = false; break; } }
+    const w = fine && sub?._drawWrapper; if (w && w.sure === count && w.effect && w._wasPreviouslyReady && w._wasPreviouslyUsingInstances === !!inst) return true;
+    const ok = full.call(this, mesh, inst, sub); if (ok && sub?._drawWrapper) sub._drawWrapper.sure = count; return ok;
+  };
 }
 const v3 = (a) => new Vector3(...a), cache = {};
 // Pictures of planets arrive only when you get close enough to see them, small ones first. Until then a planet has its average colour.

@@ -39,7 +39,7 @@ export class City {
       // A few milliseconds of work in each frame. The old houses stay until all new ones are there.
       const fresh = []; let t0 = performance.now(); for (const q of d.meshes) {
         if (fresh.length && performance.now() - t0 > 3) { await breath(); t0 = performance.now(); if (this.tiles.get(k) !== t || t.level > level) { fresh.forEach((m) => m.dispose()); return; } }
-        const m = solid('city', this.scene, q); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); fresh.push(m);
+        const m = solid('city', this.scene, q); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.flock = true; m.box = q.box; m.setEnabled(false); fresh.push(m);
       }
       if (d.foot && performance.now() - t0 > 2) { await breath(); if (this.tiles.get(k) !== t || t.level > level) { fresh.forEach((m) => m.dispose()); return; } }
       this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;

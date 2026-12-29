@@ -3,13 +3,14 @@ import { ShopSigns, Signs } from './signs.js';
 import { Vehicle, TYPES } from './vehicles.js';
 import { Volcanoes } from './volcano.js';
 import { SpaceMap } from './spacemap.js';
+import { Flocks } from './flock.js';
 import { lang, onSpeak, put, speak, tr } from './i18n.js';
 import '@fontsource/bangers/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-800.css';
 import { PerfCounter,
   Engine, Scene, FreeCamera, Vector3, Vector4, Quaternion, Matrix, Color3, Color4, DirectionalLight, HemisphericLight, SpotLight,
-  ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, TransformNode, Effect,
+  ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, InstancedMesh, TransformNode, Effect,
 } from './babylon.js';
 import { SOL, AU, C } from './bodies.js';
 import { Cosmos, EDGE as EDGE_LY, LY, WARP_MAX } from './cosmos.js';
@@ -75,7 +76,10 @@ if (saved.quality !== 'auto' && !NAMES.includes(saved.quality) && !(saved.qualit
 const scene = new Scene(engine);
 // Thousands of tiles and forests wait in memory. Only those switched on are looked at each frame.
 PerfCounter.Enabled = false; // nobody reads the library's own statistics
-const awake = { data: [], length: 0 }; scene.getActiveMeshCandidates = () => { let n = 0; for (const m of scene.meshes) if (m.isEnabled(false)) awake.data[n++] = m; awake.length = n; return awake; };
+const awake = { data: [], length: 0 }, flocks = new Flocks(scene), lit = new Set();
+{ const add = scene.addMesh, set = Mesh.prototype.setEnabled; scene.addMesh = function (m, all) { add.call(this, m, all); if (m.isEnabled(false)) lit.add(m); }; scene.onMeshRemovedObservable.add((m) => lit.delete(m)); for (const m of scene.meshes) if (m.isEnabled(false)) lit.add(m);
+  for (const K of [Mesh, InstancedMesh]) K.prototype.setEnabled = function (on) { if (this.isEnabled(false) === on) return; set.call(this, on); if (!on) lit.delete(this); else if (!this.isDisposed()) lit.add(this); }; }
+scene.getActiveMeshCandidates = () => { flocks.begin(); let n = 0; for (const m of lit) if (m.flock && !(import.meta.env.DEV && flocks.plain && m.count)) { if (m.count) flocks.add(m); } else awake.data[n++] = m; awake.length = n; flocks.end(awake); return awake; };
 scene.clearColor = new Color4(0, 0, 0, 1); scene.skipPointerMovePicking = true; scene.autoClear = true;
 const camera = new FreeCamera('cam', Vector3.Zero(), scene);
 camera.rotationQuaternion = new Quaternion(); camera.minZ = 0.1; camera.maxZ = FAR; camera.fov = 1;
@@ -1341,4 +1345,4 @@ addEventListener('resize', () => { engine.resize(); applyQuality(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on) pause(); }); // a call or another app
 status('Shaping the ground', 0.7);
 const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; if (goOn) resume(); else loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { flocks, lit, cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };

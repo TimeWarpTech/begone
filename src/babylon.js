@@ -20,6 +20,7 @@ export { Geometry } from '@babylonjs/core/Meshes/geometry.js';
 export { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo.js';
 export { PerfCounter } from '@babylonjs/core/Misc/perfCounter.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+export { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 export { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';

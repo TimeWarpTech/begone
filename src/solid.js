@@ -2,7 +2,7 @@
 import { BoundingInfo, Geometry, Mesh, Vector3, VertexBuffer } from './babylon.js';
 
 export function solid(name, scene, { pos, nor, col, uv, idx, box }) {
-  const m = new Mesh(name, scene), g = new Geometry(Geometry.RandomId(), scene);
+  const m = new Mesh(name, scene); m.count = idx.length; const g = new Geometry(Geometry.RandomId(), scene);
   g.useBoundingInfoFromGeometry = true; g._boundingInfo = new BoundingInfo(new Vector3(box[0], box[1], box[2]), new Vector3(box[3], box[4], box[5]));
   g.setVerticesData(VertexBuffer.PositionKind, pos); if (nor) g.setVerticesData(VertexBuffer.NormalKind, nor); if (uv) g.setVerticesData(VertexBuffer.UVKind, uv); if (col) g.setVerticesData(VertexBuffer.ColorKind, col);
   g.setIndices(idx, pos.length / 3); g.applyToMesh(m); g.clearCachedData(); return m;

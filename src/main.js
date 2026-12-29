@@ -981,7 +981,7 @@ function setMark(p) {
 // The map of space, and jumping straight to anything on either map.
 let picked = null; const spaceMap = new SpaceMap($('live'), (b, sys) => { picked = { b, sys }; mapInfo(); });
 function mapKind(kind) {
-  $('tip').hidden = true;
+  $('tip').hidden = true; flatMap.seen = null;
   if (kind !== 'space') { opts.map = kind; keep(); flatMap.kind = kind; flatMap.space = null; } else { picked = null; spaceMap.sel = null; spaceMap.set({ systems, craft: craft.list.filter((c) => !c.minor), me: { sys: sysId, pos: mode === 'ship' ? ship.pos : player.pos }, spin: clock.spin }); flatMap.space = spaceMap; spaceMap.fit(sysId); }
   if (flatMap.kind === 'photo') flatMap.z = Math.min(flatMap.z, 14.5); document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('find').hidden = kind === 'space'; mapInfo();
 }
@@ -1006,8 +1006,8 @@ function drawMini(here, pos, hh) {
 const SPOT = { Sun: '#ffd34d', Earth: '#4f9be0', Moon: '#cfcfcf', Mars: '#d0653a', Venus: '#e9cf97', Jupiter: '#d9b48c', Saturn: '#e6cf9a', Neptune: '#4a6fe0', Nova: '#ffb27a' };
 function openMap() {
   $('closelive').textContent = started ? 'Close map' : 'Back'; $('fastlive').textContent = started ? 'Fast travel' : 'Start here'; $('mecentre').hidden = !started;
-  if (!started) { show('live'); flatMap.me = null; mapKind(opts.map); if (mark.on) flatMap.centre(mark.lon, mark.lat, 4); else flatMap.centre(10, 25, Math.max(1.5, Math.log2($('live').clientWidth / 256) - 0.1)); mapInfo(); return; }
-  pause(); show('live'); if (sysId || Vector3.Distance(mode === 'ship' ? ship.pos : player.pos, home.pos) > home.R * 8) { mapKind('space'); return; } mapKind(opts.map); flatMap.me = whereAmI(); if (flatMap.me && mark.on) flatMap.fit(flatMap.me, mark); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, clamp(7.5 - Math.log2(1 + Math.max(0, ship.h) / 2e5), 2, 7.5)); mapInfo();
+  if (!started) { show('live'); flatMap.rest(true); flatMap.me = null; mapKind(opts.map); if (mark.on) flatMap.centre(mark.lon, mark.lat, 4); else flatMap.centre(10, 25, Math.max(1.5, Math.log2($('live').clientWidth / 256) - 0.1)); mapInfo(); return; }
+  pause(); show('live'); flatMap.rest(true); if (sysId || Vector3.Distance(mode === 'ship' ? ship.pos : player.pos, home.pos) > home.R * 8) { mapKind('space'); return; } mapKind(opts.map); flatMap.me = whereAmI(); if (flatMap.me && mark.on) flatMap.fit(flatMap.me, mark); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, clamp(7.5 - Math.log2(1 + Math.max(0, ship.h) / 2e5), 2, 7.5)); mapInfo();
 }
 $('find').onchange = () => { const t = $('find').value.trim().toLowerCase(); if (!t) return; const c = places.cities.find((q) => q[0].toLowerCase() === t) ?? places.cities.find((q) => q[0].toLowerCase().startsWith(t)) ?? places.cities.find((q) => q[0].toLowerCase().includes(t)); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); }; $('choose').onclick = openMap;
 $('zin').onclick = () => flatMap.step(1); $('zout').onclick = () => flatMap.step(-1); $('mecentre').onclick = () => { if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 9); };

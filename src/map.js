@@ -8,16 +8,23 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (u) => u - Math.f
 export function laid(g, pic, x, y, s, l, t, r, b) {
   const P = pic.width; for (const k of [-1, 0, 1]) { const X = x + k * s, a = Math.max(l, X), c = Math.min(r, X + s), d = Math.max(t, y), e = Math.min(b, y + s); if (c > a && e > d) g.drawImage(pic, (a - X) / s * P, (d - y) / s * P, (c - a) / s * P, (e - d) / s * P, a, d, c - a, e - d); }
 }
-/** The flat map of the Earth: drag to move, wheel to zoom, click to mark. */
+/** The flat map of the Earth: drag to move, wheel to zoom, click to mark. The mouse is always the select pointer; while it is not on the map, the pointer waits in the middle. */
 export class FlatMap {
   constructor(canvas, places, on) {
     Object.assign(this, { c: canvas, g: canvas.getContext('2d'), places, on, kind: 'street', space: null, art: new Map(), u: 0.5, v: 0.5, z: 4, tiles: new Map(), me: null, ship: null, mark: null });
     let from = null, moved = false; this.worker = new Worker(new URL('./mapWorker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data: d }) => { const t = this.art.get(d.k); if (!t) return; if (d.error) { setTimeout(() => { this.art.delete(d.k); if (this.c.clientWidth) this.later(); }, 3000); return; } t.image = d.image; t.names = d.names; t.ok = true; this.later(); };
     canvas.onpointerdown = (e) => { from = [e.clientX, e.clientY, this.u, this.v]; moved = false; canvas.setPointerCapture(e.pointerId); this.over?.(null); };
-    canvas.onpointermove = (e) => { this.last = [e.offsetX, e.offsetY]; if (!from) { this.over?.(this.space ? null : this.pick(e.offsetX, e.offsetY), e); return; } const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 5) moved = true; canvas.classList.toggle('drag', moved); if (moved && this.space) { this.space.pan(e.clientX - (from[4] ?? from[0]), e.clientY - (from[5] ?? from[1])); from[4] = e.clientX; from[5] = e.clientY; } else if (moved) { const s = this.span(); this.u = wrap(from[2] - dx / s); this.v = clamp(from[3] - dy / s, 0.02, 0.98); this.draw(); } };
-    canvas.onpointerup = (e) => { if (from && !moved) this.click(e); from = null; canvas.classList.remove('drag'); }; canvas.onpointercancel = () => { from = null; canvas.classList.remove('drag'); }; canvas.onpointerleave = () => this.over?.(null);
+    this.aim = document.getElementById('aim'); this.rest(true);
+    canvas.onpointermove = (e) => { if (this.resting) this.rest(false); this.last = [e.offsetX, e.offsetY]; if (!from) { this.over?.(this.space ? null : this.pick(e.offsetX, e.offsetY), e); return; } const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 5) moved = true; if (moved && this.space) { this.space.pan(e.clientX - (from[4] ?? from[0]), e.clientY - (from[5] ?? from[1])); from[4] = e.clientX; from[5] = e.clientY; } else if (moved) { const s = this.span(); this.u = wrap(from[2] - dx / s); this.v = clamp(from[3] - dy / s, 0.02, 0.98); this.draw(); } };
+    canvas.onpointerup = (e) => { if (from && !moved) this.click(e); from = null; }; canvas.onpointercancel = () => { from = null; }; canvas.onpointerleave = () => { this.over?.(null); this.rest(true); };
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(-clamp(e.deltaY, -120, 120) / 240, e.offsetX, e.offsetY); if (!this.space) this.over?.(this.pick(e.offsetX, e.offsetY), e); }, { passive: false });
+  }
+  /** Shows the select pointer in the middle of the map, or gives it back to the mouse. */
+  rest(on) { this.resting = on; this.seen = null; this.aim.hidden = !on; this.c.classList.toggle('rest', on); if (on) this._aim(); }
+  _aim() {
+    if (!this.resting || !this.c.clientWidth) return; const k = `${this.u} ${this.v} ${this.z} ${this.c.clientWidth} ${this.c.clientHeight} ${!!this.space}`; if (k === this.seen) return; this.seen = k;
+    const r = this.c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; this.aim.style.left = `${x}px`; this.aim.style.top = `${y}px`; this.over?.(this.space ? null : this.pick(r.width / 2, r.height / 2), { clientX: x, clientY: y });
   }
   span() { return 256 * 2 ** this.z; }
   zoom(dz, x = this.c.clientWidth / 2, y = this.c.clientHeight / 2) {
@@ -55,7 +62,7 @@ export class FlatMap {
   }
   later() { if (this.queued) return; this.queued = true; requestAnimationFrame(() => { this.queued = false; this.draw(); }); }
   draw() {
-    if (this.space) { this.space.draw(); return; }
+    if (this.space) { this.space.draw(); this._aim(); return; }
     const { c, g } = this, W = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
     g.setTransform(r, 0, 0, r, 0, 0); const s = this.span(), lo = Math.floor(this.z), street = this.kind === 'street', names = []; g.fillStyle = street ? '#a9d9f5' : '#0b2036'; g.fillRect(0, 0, W, H);
     // Country shapes first, so the map still works without a connection.
@@ -82,5 +89,6 @@ export class FlatMap {
     if (this.me && this.mark) { const a = this.xy(this.me.lon, this.me.lat), b = this.xy(this.mark.lon, this.mark.lat); g.setLineDash([7, 6]); g.strokeStyle = '#ffb454'; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]); }
     if (this.mark) { const [x, y] = this.xy(this.mark.lon, this.mark.lat); g.fillStyle = '#ffb454'; g.strokeStyle = '#1c1204'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 17, 9, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#1c1204'; g.beginPath(); g.arc(x, y - 18, 3.2, 0, 7); g.fill(); }
     if (this.me) { const [x, y] = this.xy(this.me.lon, this.me.lat); g.save(); g.translate(x, y); g.rotate(this.me.turn); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); text('You', x + 13, y, '#7dffe0'); }
+    this._aim();
   }
 }

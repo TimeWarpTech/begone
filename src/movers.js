@@ -87,7 +87,7 @@ export class Movers {
       // Not on the way somewhere: it asks once you have stayed around one place for a moment.
       this.wait -= dt; this.calm = this.last && Vector3.Distance(this.last, d) * this.home.R < 2500 * Math.max(dt, 0.016) ? this.calm + dt : 0; (this.last ??= new Vector3()).copyFrom(d);
       const moved = !this.asked || Vector3.Distance(this.asked, d) * this.home.R > REACH * 1852 * 0.4; if (World.planes && !this.busy && this.calm > 0.6 && (this.wait <= 0 || moved && this.wait < EVERY * this.slow - 6)) { this.busy = true; this.wait = EVERY * this.slow; this.asked = d.clone(); this._planes(d).catch(() => { this.wait = 90; }).finally(() => { this.busy = false; }); }
-      const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (World.ships && lon > 5 && lon < 32 && lat > 52 && lat < 67) { if ((this.seaWait -= dt) <= 0 && this.calm > 0.6) { this.seaWait = 60; this._ships(d).catch(() => { this.seaWait = 120; }); } }
+      const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (World.ships && lon > 5 && lon < 32 && lat > 52 && lat < 67) { if ((this.seaWait -= dt) <= 0 && this.calm > 0.6) { this.seaWait = 60; this._ships(d).catch(() => { this.seaWait = 120; }); } } else if (!World.ships) this.seaWait = Math.min(this.seaWait, 4); // switched on again: ask soon
     }
     let lamps = 0; this.planes = this.ships = 0; const T = performance.now() / 1000, lamp = (p, e, r, g, b) => { if (lamps >= LAMPS) return; const s = Math.max(0.28, e * 0.0017); Matrix.ScalingToRef(s, s, s, this.m); this.m.setTranslationFromFloats(p.x, p.y, p.z); this.m.copyToArray(this.at, lamps * 16); this.col.set([r, g, b, 1], lamps++ * 4); };
     for (const q of this.list.values()) {

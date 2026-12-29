@@ -154,7 +154,8 @@ export class Planet {
     for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
   }
 
-  _hide(n) { if (n.hid && !n.kids) return; n.hid = true; n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
+  /** Switches a tile and all below it off. What is off already is only looked at now and then, to throw it away after a while. */
+  _hide(n) { if (n.hid && (!n.kids || this.frame + n.i + n.j & 15)) return; n.hid = true; n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
 
   _walk(n, cam, up, focus) {
     if (!n.mesh) return; n.hid = false;

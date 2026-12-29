@@ -1,4 +1,4 @@
-import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
+import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture, Texture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
 import { basisOf, turned, toWorld } from './turned.js';
@@ -87,7 +87,7 @@ export class Hole extends Body {
 /** The star field and galaxies, painted once into a cube map that the black hole can bend. */
 export class DeepSky {
   constructor(scene) {
-    const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uBand']); src.material.disableDepthWrite = true; src.alwaysSelectAsActiveMesh = true; this.src = src;
+    const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uBand', 'uHere', 'uFrom'], ['uMap']); src.material.setTexture('uMap', tex(scene)); src.material.setFloat('uHere', 0); this.scene = scene; src.material.disableDepthWrite = true; src.alwaysSelectAsActiveMesh = true; this.src = src;
     this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
     this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uStars'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
     fetch('/tex/stars.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this._stars(scene, b)).catch((e) => console.warn('Stars', e));
@@ -103,12 +103,14 @@ export class DeepSky {
     s.alphaIndex = 0; s.material = shader(scene, 'stars0', ['uTurn', 'uUp', 'uLimit', 'uAir', 'uPx', 'uDim'], [], { blend: 'add', attributes: ['position', 'uv', 'color'] }); s.setEnabled(false);
   }
   /** `mode` 0: the sky of home, with its stars. 1: far from home, `Cosmos` draws the stars there. `list`: more to paint, for a black hole to bend. */
-  set(mode, list = [], band = 1) { this.mode = mode; this.bake.setFloat('uBand', band); this.probe.renderList = [this.src, ...list]; this.wait = 6; this.src.setEnabled(true); }
+  set(mode, list = [], band = 1) { this.mode = mode; this.fixed = !list.length; this.again = () => this.set(mode, list, band); this.bake.setFloat('uBand', band); this.probe.renderList = [this.src, ...list]; this.wait = 6; this.src.setEnabled(true); }
+  /** Fetches the picture of the Milky Way the first time it can be seen, and paints the sky again with it. */
+  _picture() { if (this.asked) return; this.asked = true; const t = new Texture('/tex/milkyway.jpg', this.scene, true, true, Texture.BILINEAR_SAMPLINGMODE, () => { t.wrapV = Texture.CLAMP_ADDRESSMODE; this.bake.setTexture('uMap', t); this.bake.setFloat('uHere', 1); this.again(); }, () => { t.dispose(); setTimeout(() => { this.asked = false; }, 20000); }); }
   /** `dim`: how much of the Milky Way shows. `s`: what the eye sees of the stars: { limit, air, up, px, dim }. */
   update(camPos, dim, stars, s) {
-    this.mesh.material.setMatrix('uStars', stars); this.mesh.setEnabled(dim > 0.002 || this.wait > 0);
+    if (dim > 0.002) this._picture(); this.mesh.material.setMatrix('uStars', stars); this.mesh.setEnabled(dim > 0.002 || this.wait > 0);
     const S = this.stars, on = !!s && !this.mode && s.limit > -1.6 && s.dim > 0.01; if (S) { S.setEnabled(on); if (on) { const m = S.material; S.position.copyFrom(camPos); m.setMatrix('uTurn', stars.transpose()); m.setVector3('uUp', s.up); m.setFloat('uLimit', s.limit); m.setFloat('uAir', s.air); m.setFloat('uPx', s.px); m.setFloat('uDim', s.dim); } }
-    if (this.wait > 0) { this.src.position.copyFrom(camPos); this.probe.position = camPos.clone(); }
+    if (this.wait > 0) { const at = this.fixed ? Vector3.Zero() : camPos.clone(); this.src.position.copyFrom(at); this.probe.position = at; this.bake.setVector3('uFrom', at); } // around the origin, where numbers are exact
     // Paint once, but only after the shader has finished compiling.
     if (this.wait > 0 && this.bake.isReady(this.src)) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) this.src.setEnabled(false); } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); }
 }

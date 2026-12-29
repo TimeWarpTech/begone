@@ -64,6 +64,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Parked cars stand only where OpenStreetMap says that parking is allowed: along streets and in car parks. The cars themselves are made up, and streets without parking data stay empty (`src/parked.js`).
 - The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).
 - The sky is the real one: 8,920 stars at their true places, the Milky Way, the Sun, the Moon with its true shape, and low, middle and high clouds from the live numbers, at the height where the air turns to cloud. Moonlight, red evenings, a rainbow when sun and rain meet, a ring around the Sun in ice clouds. Climb and the blue thins out until you see space.
+- The Milky Way is NASA's map made from 1.7 billion measured stars, with its real dark clouds and the two Magellanic Clouds. The colours are made paler, because the eye sees hardly any colour in the dark.
 - How many stars you see is worked out from all light in the sky together (`src/nightsky.js`): dusk, the Moon and the cities. Over Tokyo that is a few dozen, in the desert thousands, and at a full Moon the Milky Way is gone. Venus comes first in the evening, then the brightest stars, then the rest. City light comes from NASA's picture of the Earth at night (`tools/pack-glow.mjs`), with its strength set by eye to known values of big cities. The options can switch it off.
 - The sea ice is the real one, measured every day by satellites, at both poles. Where the sea is half covered, half of it is broken plates of ice, and you can walk, drive and land on them. The shape of each plate is invented. The ice drifts with the live current and 2 % of the live wind, and takes you, your ship and your vehicles along. The maps show it too.
 - Real ocean currents carry boats and swimmers. In the Gulf Stream off Florida that is more than 1 m/s.
@@ -110,6 +111,10 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 Animals are placed by region in a simplified way. Other planets turn in step with the Earth's day. The warp drive is invented: nothing real is faster than light. How a galaxy looks from close by is drawn from its type, and which of its sides is nearer is often a guess. Past the galaxy surveys, about 400 million light years from here, galaxies are made up.
 
+## License
+
+The code of Be Gone has the MIT license, see `LICENSE`. That covers only the code. Maps, pictures, data and fonts come from others and keep their own licenses, listed below.
+
 ## Credits
 
 - Satellite orbits: CelesTrak, https://celestrak.org
@@ -123,6 +128,8 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Sea ice: NASA GIBS, GHRSST MUR25 sea ice concentration, new every day, https://earthdata.nasa.gov/gibs
 - Ocean currents: Open-Meteo, as above
 - Stars: [HYG database](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0. `public/tex/stars.bin` is made from it and has the same licence.
+- Milky Way: [Deep Star Maps 2020](https://science.nasa.gov/svs/deep-star-maps-2020/), NASA's Scientific Visualization Studio, with star data from ESA/Gaia/DPAC, Hipparcos and Tycho. `public/tex/milkyway.jpg` is made from it with `tools/pack-milkyway.mjs`.
+- City light in the sky: NASA's picture of the Earth at night
 - Galaxies: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0. `public/data/cosmos.bin` and `cosmos.json` are made from it and from the HYG database and have the same licence.
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL

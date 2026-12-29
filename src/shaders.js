@@ -639,26 +639,14 @@ void main(){
 }`;
 
 // ---------- deep sky ----------
-const SKY = `
-uniform float uBand;
-vec3 stars(vec3 d){
-  vec3 c = vec3(0.);
-  for (int k = 0; k < 3; k++) {
-    float S = k == 0 ? 42. : k == 1 ? 90. : 170.; vec3 q = d * S, i = floor(q);
-    float h = h13(i + float(k) * 71.); float need = k == 0 ? .955 : k == 1 ? .94 : .9; if (h < need) continue;
-    vec3 o = i + .3 + .4 * vec3(h13(i + 11.), h13(i + 23.), h13(i + 37.)); float r = length(normalize(o) - d) * 1400.;
-    float mag = pow(h13(i + 5.), k == 0 ? 3. : 5.); float t = h13(i + 91.);
-    c += exp(-r * r * mix(2.2, .9, mag)) * mix(.22, k == 0 ? 3.4 : 1.4, mag) * mix(vec3(1., .72, .5), vec3(.65, .8, 1.), t);
-  } return c;
-}
-`;
 Effect.ShadersStore.skybakeVertexShader = VERT;
-Effect.ShadersStore.skybakeFragmentShader = HEAD + SKY + `
+// The Milky Way as NASA made it from 1.7 billion measured stars. Until the picture is here, a plain faint band.
+Effect.ShadersStore.skybakeFragmentShader = HEAD + `uniform sampler2D uMap; uniform float uBand, uHere; uniform vec3 uFrom;
 void main(){
-  vec3 d = normalize(vW - uCam), pole = vec3(-.8677, .4560, -.1980); float s = dot(d, pole), band = exp(-s*s*22.), w = fbm(d * 3. + 5.), n = fbm(d * 5. + w * 1.6), fine = fbm(d * 19.);
-  float core = pow(max(0., dot(d, vec3(-.0549, -.4838, -.8734))), 3.), dust = smoothstep(.42, .66, fbm(d * 8. + 11.)) * exp(-s*s*90.);
-  vec3 c = mix(vec3(.16,.19,.27), vec3(.42,.31,.2), core) * band * (.25 + 1.1 * n * fine * 2.) * (.4 + core * .75) * (1. - dust * .88);
-  c += vec3(.0006,.0009,.0016) + stars(d) * .1 * band; gl_FragColor = vec4(c * uBand, 1.);
+  vec3 d = normalize(vW - uFrom), c; float s = dot(d, vec3(-.8677, .4560, -.1980));
+  if (uHere > .5) { c = texture2D(uMap, vec2(.5 - atan(d.z, d.x) / 6.28318531, .5 + asin(clamp(d.y, -1., 1.)) / 3.14159265)).rgb; c = max(vec3(0.), pow(c, vec3(2.2)) - .014); c = mix(vec3(dot(c, vec3(.3, .5, .2))) * vec3(.96, 1., 1.06), c, .5) * .5; }
+  else c = vec3(.012, .013, .016) * exp(-s*s*22.);
+  gl_FragColor = vec4((c + vec3(.0006,.0009,.0016)) * uBand, 1.);
 }`;
 // The real stars, each a point of its own. uv = corner, color = tint and magnitude. uLimit = the faintest star that shows, uPx = the size of a pixel. What cannot be seen is not drawn at all.
 Effect.ShadersStore.stars0VertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; attribute vec4 color; uniform mat4 world, viewProjection, uTurn; uniform vec3 uUp; uniform float uTime, uLimit, uAir, uPx, uDim; varying vec2 vU; varying vec3 vC, vW; varying float vFD;

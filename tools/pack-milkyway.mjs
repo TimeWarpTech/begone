@@ -1,0 +1,18 @@
+// Makes the picture of the Milky Way from NASA's Deep Star Maps 2020, the version without the bright stars, in celestial coordinates:
+// https://science.nasa.gov/svs/deep-star-maps-2020/ (milkyway_2020_4k.exr)
+// node tools/pack-milkyway.mjs <milkyway_2020_4k.exr> <out.bmp>   then make public/tex/milkyway.jpg from it, 2048 x 1024
+import { readFileSync, writeFileSync } from 'fs'; import { inflateSync } from 'zlib';
+const b = readFileSync(process.argv[2]); let p = 8; const str = () => { const s = p; while (b[p]) p++; return b.toString('latin1', s, p++); }; let names = [], w = 0, h = 0, pack = -1;
+for (;;) { const name = str(); if (!name) break; str(); const n = b.readInt32LE(p); p += 4; const at = p; if (name === 'channels') { while (b[p]) { names.push(str()); if (b.readInt32LE(p) !== 1) throw new Error('Not half floats'); p += 16; } } else if (name === 'compression') pack = b[p]; else if (name === 'dataWindow') { w = b.readInt32LE(p + 8) + 1; h = b.readInt32LE(p + 12) + 1; } p = at + n; }
+if (pack !== 3) throw new Error('Only ZIP with 16 lines per block'); const rows = 16, line = w * names.length * 2, rgb = new Float32Array(w * h * 3), half = (v) => { const e = (v >> 10) & 31, m = v & 1023, s = v & 32768 ? -1 : 1; return e === 0 ? s * m * 2 ** -24 : e === 31 ? 0 : s * (1 + m / 1024) * 2 ** (e - 15); };
+for (let i = 0; i < Math.ceil(h / rows); i++) {
+  const o = Number(b.readBigUInt64LE(p + i * 8)), y0 = b.readInt32LE(o), n = b.readInt32LE(o + 4), full = Math.min(rows, h - y0) * line, raw = b.subarray(o + 8, o + 8 + n); let d = raw;
+  if (n < full) { const z = inflateSync(raw); for (let k = 1; k < z.length; k++) z[k] = z[k - 1] + z[k] - 128; d = Buffer.alloc(full); const m = (full + 1) >> 1; for (let k = 0; k < full; k++) d[k] = k & 1 ? z[m + (k >> 1)] : z[k >> 1]; }
+  for (let y = 0; y * line < full; y++) names.forEach((c, k) => { const q = 'RGB'.indexOf(c); if (q >= 0) for (let x = 0; x < w; x++) rgb[((y0 + y) * w + x) * 3 + q] = half(d.readUInt16LE(y * line + (k * w + x) * 2)); });
+}
+// Half the size, as the mean of each square: single faint stars melt into the glow the eye sees.
+const W = 2048, H = 1024, s = w / W, out = new Float32Array(W * H * 3), soft = (step, n) => { const o = Float32Array.from(out); for (let i = 0; i < out.length; i++) { const x = Math.floor(i / 3), at = (d) => { const y = Math.floor(x / W), q = step === 1 ? y * W + (x % W + d + W) % W : Math.min(H - 1, Math.max(0, y + d)) * W + x % W; return o[q * 3 + i % 3]; }; out[i] = n ? (at(-1) + 2 * at(0) + at(1)) / 4 : o[i]; } }; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) { let t = 0; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) t += rgb[((y * s + j) * w + x * s + i) * 3 + c]; out[(y * W + x) * 3 + c] = t / s / s; }
+soft(1, 1); soft(W, 1); soft(1, 1); soft(W, 1);
+const l = Array.from({ length: W * H }, (_, i) => (out[i * 3] + out[i * 3 + 1] + out[i * 3 + 2]) / 3).sort((a, c) => a - c), at = (q) => l[Math.floor(q * (l.length - 1))]; console.log(w, h, names.join(''), 'light at 1 % 50 % 90 % 99 % 99.9 % most:', [0.01, 0.5, 0.9, 0.99, 0.999, 1].map((q) => at(q).toFixed(4)).join(' '));
+const top = at(0.99999), row = W * 3, bmp = Buffer.alloc(54 + row * H); bmp.write('BM'); bmp.writeUInt32LE(bmp.length, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14); bmp.writeInt32LE(W, 18); bmp.writeInt32LE(H, 22); bmp.writeUInt16LE(1, 26); bmp.writeUInt16LE(24, 28); bmp.writeUInt32LE(row * H, 34); console.log('white is', top.toFixed(4));
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) bmp[54 + (H - 1 - y) * row + x * 3 + 2 - c] = Math.round(255 * Math.min(1, Math.max(0, out[(y * W + x) * 3 + c] / top)) ** (1 / 2.2)); writeFileSync(process.argv[3], bmp);

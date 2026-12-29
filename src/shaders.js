@@ -1,5 +1,4 @@
 import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from './babylon.js';
-import { GALAXY_DIR } from './bodies.js';
 
 export const FAR = 1e14;
 const LOGC = 2 / Math.log2(FAR + 1), F = (x) => { const s = String(x); return /[.e]/.test(s) ? s : s + '.'; };
@@ -639,7 +638,7 @@ void main(){
 
 // ---------- deep sky ----------
 const SKY = `
-uniform float uNova;
+uniform float uBand;
 vec3 stars(vec3 d){
   vec3 c = vec3(0.);
   for (int k = 0; k < 3; k++) {
@@ -650,28 +649,14 @@ vec3 stars(vec3 d){
     c += exp(-r * r * mix(2.2, .9, mag)) * mix(.22, k == 0 ? 3.4 : 1.4, mag) * mix(vec3(1., .72, .5), vec3(.65, .8, 1.), t);
   } return c;
 }
-vec3 spiral(vec3 d, vec3 g, float size, float tilt){
-  vec3 x = normalize(cross(vec3(0.,1.,0.), g)), y = cross(g, x); float z = dot(d, g); if (z < .3) return vec3(0.);
-  vec2 p = vec2(dot(d, x), dot(d, y)) / z / size; float ca = cos(.6), sa = sin(.6); p = mat2(ca, -sa, sa, ca) * p; float r0 = length(p); p.y /= tilt; float r = length(p); if (r > 1.6) return vec3(0.);
-  float a = atan(p.y, p.x), arm = .5 + .5 * cos(2. * a - log(r + .03) * 6.5), n = fbm(vec3(p * 7., 2.)), n2 = fbm(vec3(p * 22., 5.));
-  float dsk = exp(-r * 3.1) * smoothstep(1.5, .5, r); float dust = smoothstep(.45, .7, n2) * smoothstep(.05, .3, r);
-  vec3 c = mix(vec3(.55, .7, 1.25), vec3(1.2, .85, .55), exp(-r * 4.)) * dsk * (.22 + 1.7 * pow(arm, 2.2) * (.35 + n)) * (1. - dust * .6);
-  c += vec3(1.3, .4, .55) * smoothstep(.66, .78, n2) * arm * dsk * .8; return c * 1.5 + vec3(1.3, 1., .7) * exp(-r0 * r0 * 90. - r0 * 6.) * 1.5;
-}`;
+`;
 Effect.ShadersStore.skybakeVertexShader = VERT;
 Effect.ShadersStore.skybakeFragmentShader = HEAD + SKY + `
 void main(){
-  vec3 d = normalize(vW), pole = uNova < .5 ? vec3(-.8677, .4560, -.1980) : normalize(vec3(.35, .62, -.7)); float s = dot(d, pole), band = exp(-s*s*22.), w = fbm(d * 3. + 5.), n = fbm(d * 5. + w * 1.6), fine = fbm(d * 19.);
-  float core = pow(max(0., dot(d, uNova < .5 ? vec3(-.0549, -.4838, -.8734) : normalize(cross(pole, vec3(.2, 1., .3))))), 3.), dust = smoothstep(.42, .66, fbm(d * 8. + 11.)) * exp(-s*s*90.);
-  vec3 c; float own = 1.;
-  if (uNova < .5) {
-    c = mix(vec3(.16,.19,.27), vec3(.42,.31,.2), core) * band * (.25 + 1.1 * n * fine * 2.) * (.4 + core * .75) * (1. - dust * .88);
-    c += vec3(.0006,.0009,.0016) + stars(d) * .1 * band; vec3 g = spiral(d, normalize(vec3(${GALAXY_DIR.map(F).join()})), .34, .42); own = dot(c, vec3(1.)) / (dot(c + g, vec3(1.)) + 1e-6); c += g;
-  } else {
-    vec3 neb = mix(vec3(.05,.12,.34), vec3(.42,.13,.32), smoothstep(.35, .65, w)); c = neb * pow(n, 2.2) * (band * 1.5 + .22) * (1. - dust * .6) * 1.3;
-    c += spiral(d, normalize(vec3(-.55, .3, -.6)), .55, .3) + spiral(d, normalize(vec3(.8, -.25, -.5)), .1, .8) * .6 + stars(d) * (.7 + band);
-  }
-  gl_FragColor = vec4(c, own); gl_FragDepthEXT = .999; // alpha: the part of the light that is real sky and not the invented galaxy
+  vec3 d = normalize(vW - uCam), pole = vec3(-.8677, .4560, -.1980); float s = dot(d, pole), band = exp(-s*s*22.), w = fbm(d * 3. + 5.), n = fbm(d * 5. + w * 1.6), fine = fbm(d * 19.);
+  float core = pow(max(0., dot(d, vec3(-.0549, -.4838, -.8734))), 3.), dust = smoothstep(.42, .66, fbm(d * 8. + 11.)) * exp(-s*s*90.);
+  vec3 c = mix(vec3(.16,.19,.27), vec3(.42,.31,.2), core) * band * (.25 + 1.1 * n * fine * 2.) * (.4 + core * .75) * (1. - dust * .88);
+  c += vec3(.0006,.0009,.0016) + stars(d) * .1 * band; gl_FragColor = vec4(c * uBand, 1.);
 }`;
 // The real stars, painted into the same picture. uv = corner, color = tint and size.
 Effect.ShadersStore.starsVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; attribute vec4 color; uniform mat4 world, viewProjection; varying vec2 vU; varying vec3 vC, vW; varying float vFD;

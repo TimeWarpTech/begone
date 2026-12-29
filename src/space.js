@@ -56,6 +56,8 @@ export class Giant extends Body {
 // Solar interior: fraction of the radius, temperature (K), pressure (Pa).
 const INSIDE = [[0, 1.57e7, 2.5e16], [0.25, 8e6, 6e15], [0.5, 3.9e6, 2e14], [0.71, 2.2e6, 6e12], [0.9, 6e5, 7e10], [0.99, 5e4, 1e8], [1, 5772, 1e4]];
 export class Star extends Body {
+  /** Makes it another star. */
+  become(def) { Object.assign(this, { def, name: def.name, R: def.R, gravity: def.gravity, facts: def.facts, depth: def.R * 0.2 }); this.mesh.scaling.setAll(def.R * 8.2); this.colour = new Vector3(...def.tint); }
   air(h) {
     const f = 1 + h / this.R; if (f >= 1) return none; let i = 0; while (i < INSIDE.length - 2 && f > INSIDE[i + 1][0]) i++;
     const a = INSIDE[i], b = INSIDE[i + 1], t = Math.max(0, (f - a[0]) / (b[0] - a[0])), mix = (k) => Math.exp(Math.log(a[k]) + (Math.log(b[k]) - Math.log(a[k])) * t); return { T: mix(1), P: mix(2), rho: 0 };
@@ -68,23 +70,24 @@ export class Star extends Body {
   }
   update(ctx) {
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
-    this.mesh.position = at; this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000);
-    const tint = ctx.tint ?? Vector3.OneReadOnly, white = Math.min(1, ((ctx.eye ?? 1) - 1) / 5); // in a total eclipse the crown of the Sun is white
-    this.mesh.material.setVector3('uTint', tint.scale(ctx.eye ?? 1).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(r > this.R); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 / r) ** 0.35));
+    const k = Math.min(1, 2e13 / r); if (k < 1) at.copyFrom(ctx.cam.subtract(ctx.focus).subtractInPlace(cam.scale(k))); // far out it is drawn closer and smaller, which looks the same
+    this.mesh.position = at; this.mesh.scaling.setAll(this.R * 8.2 * k); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000 * k); this.mesh.setEnabled(!!this.active && this.R / r > 1e-6);
+    const tint = this.colour ?? ctx.tint ?? Vector3.OneReadOnly, white = Math.min(1, ((ctx.eye ?? 1) - 1) / 5); // in a total eclipse the crown of the Sun is white
+    this.mesh.material.setVector3('uTint', tint.scale(ctx.eye ?? 1).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * k * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(!!this.active && r > this.R && this.fade !== 0); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * (this.fade ?? 1) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 * Math.sqrt(this.def.lum ?? 1) / r) ** 0.35));
   }
 }
 
 const EDGE = 45;
 export class Hole extends Body {
-  constructor(scene, def, sky) { super(scene, def); this.depth = def.R; this.mesh = this.proxy(def.R * EDGE * 1.02); this.mesh.alphaIndex = 0; const m = this.mesh.material = shader(scene, 'hole', ['uRel', 'uDist', 'uEdge', 'uStars'], ['uSky']); m.setFloat('uEdge', EDGE); m.setTexture('uSky', sky.cube); this.inner(this.mesh); }
-  update(ctx) { const cam = ctx.cam.subtract(this.pos), r = cam.length(); this.mesh.setEnabled(this.R / r > 0.0004 && !(ctx.veil > 0.5)); // the invented black hole does not show in the real sky of the Earth
-    this.mesh.position = this.pos.subtract(ctx.focus); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000); this.mesh.material.setMatrix('uStars', ctx.stars); }
+  constructor(scene, def, sky) { super(scene, def); this.depth = def.R; this.mesh = this.proxy(def.R * EDGE * 1.02); this.become = (d) => Object.assign(this, { def: d, name: d.name, R: d.R, gravity: d.gravity, facts: d.facts, depth: d.R }); this.mesh.alphaIndex = 0; const m = this.mesh.material = shader(scene, 'hole', ['uRel', 'uDist', 'uEdge', 'uStars'], ['uSky']); m.setFloat('uEdge', EDGE); m.setTexture('uSky', sky.cube); this.inner(this.mesh); }
+  update(ctx) { const cam = ctx.cam.subtract(this.pos), r = cam.length(); const k = Math.min(1, 2e13 / (r + this.R * EDGE)); this.mesh.setEnabled(this.R / r > 0.0004); // the largest ones are drawn closer and smaller, which looks the same
+    this.mesh.scaling.setAll(this.R * EDGE * 1.02 * k); this.mesh.position = ctx.cam.subtract(ctx.focus).subtractInPlace(cam.scale(k)); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000 * k); this.mesh.material.setMatrix('uStars', ctx.stars); }
 }
 
 /** The star field and galaxies, painted once into a cube map that the black hole can bend. */
 export class DeepSky {
   constructor(scene) {
-    const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uNova']); src.alwaysSelectAsActiveMesh = true; this.src = src;
+    const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uBand']); src.material.disableDepthWrite = true; src.alwaysSelectAsActiveMesh = true; this.src = src;
     this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
     this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uStars', 'uAir'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
     fetch('/tex/stars.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this._stars(scene, b)).catch((e) => console.warn('Stars', e));
@@ -97,11 +100,13 @@ export class DeepSky {
       for (let q = 0; q < 4; q++) { const p = i * 4 + q; for (let a = 0; a < 3; a++) { pos[p * 3 + a] = v.getInt16(o + a * 2, true) / 32767; col[p * 4 + a] = c[a] * k; } col[p * 4 + 3] = size; uv[p * 2] = q & 1 ? 1 : -1; uv[p * 2 + 1] = q & 2 ? 1 : -1; } idx.set([0, 1, 2, 2, 1, 3].map((a) => a + i * 4), i * 6);
     }
     const s = this.stars = new Mesh('stars', scene), d = new VertexData(); d.positions = pos; d.uvs = uv; d.colors = col; d.indices = idx; d.applyToMesh(s); s.alwaysSelectAsActiveMesh = true; s.isPickable = false; s.hasVertexAlpha = false;
-    s.material = shader(scene, 'stars', [], [], { blend: 'pre', attributes: ['position', 'uv', 'color'] }); s.material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF; this.probe.renderList.push(s); this.set(this.nova);
+    s.material = shader(scene, 'stars', [], [], { blend: 'pre', attributes: ['position', 'uv', 'color'] }); s.material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF; this.set(this.mode);
   }
-  set(nova) { this.nova = nova; this.stars?.setEnabled(!nova); this.bake.setFloat('uNova', nova); this.wait = 6; this.src.setEnabled(true); }
+  /** `mode` 0: the sky of home. 1: only the band of the Milky Way, the stars are drawn one by one. `list`: more to paint, for a black hole to bend. */
+  set(mode, list = [], band = 1) { this.mode = mode; this.stars?.setEnabled(!mode); this.bake.setFloat('uBand', band); this.probe.renderList = [this.src, ...(this.stars && !mode ? [this.stars] : []), ...list]; this.wait = 6; this.src.setEnabled(true); }
   update(camPos, dim, stars, air = 0) {
     this.mesh.material.setMatrix('uStars', stars);
+    if (this.wait > 0) { this.src.position.copyFrom(camPos); this.stars?.position.copyFrom(camPos); this.probe.position = camPos.clone(); }
     // Paint once, but only after the shader has finished compiling.
     if (this.wait > 0 && this.bake.isReady(this.src) && (!this.stars?.isEnabled() || this.stars.material.isReady(this.stars))) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) { this.src.setEnabled(false); this.stars?.setEnabled(false); } } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); this.mesh.material.setFloat('uAir', air); }
 }

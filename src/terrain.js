@@ -1,6 +1,5 @@
 // Terrain shared by the page (physics) and the workers (meshes). Everything is in metres.
 import { makeNoise, smooth } from './noise.js';
-import { WORLDS } from './worlds.js';
 
 const FACES = [
   [[1,0,0],[0,0,1],[0,1,0]], [[-1,0,0],[0,0,-1],[0,1,0]], [[0,1,0],[1,0,0],[0,0,1]],
@@ -140,14 +139,6 @@ export function makeTerrain(def, data) {
     const tall = Math.min(2600, R * 0.012), S = []; for (let s = Math.min(420000, R * 0.45); s > 24 && S.length < 9; s *= 0.32) S.push(s);
     height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * tall + detail(X, Y, Z, Math.min(60000, R * 0.12), w, tall * 0.16, 0.95, 0) + craters(X, Y, Z, S, 0.72, w); };
     if (!def.map) { const c = [1, 3, 5].map((i) => (parseInt(def.rock.slice(i, i + 2), 16) / 255) ** 2.2 * 1.3); color = (h, s, x, y, z) => { const k = 0.85 + 0.3 * n.n3(x * 7, y * 7, z * 7); return c.map((v) => v * k); }; }
-  } else {
-    const wd = WORLDS.find((q) => q.name === def.world), VS = 58, airless = !wd.atmo;
-    height = (x, y, z, w = 5) => {
-      const X = x * R, Y = y * R, Z = z * R, b = wd.height(x, y, z, n) * VS;
-      const m = smooth(-0.25, 0.45, n.n3(x * 9 + 4, y * 9, z * 9)), coast = wd.liquid ? 0.06 + 0.94 * smooth(0, 900, b) : 1;
-      return b + detail(X, Y, Z, 42000, w, (120 + 1500 * m * m) * coast, 1.03, m * 0.85) + (airless ? craters(X, Y, Z, [30000, 9000, 2500, 700, 200, 60], 0.75, w) : 0);
-    };
-    color = (h, s, x, y, z) => wd.color(h / VS, s, x, y, z, n);
   }
   const wet = !!def.liquid;
   const lim = (h) => (!wet || h >= 0 ? h : h < -2.5e5 ? 0 : isDry(h) ? h + DRY : h < -5e4 ? -28 : 0), sea = (h) => h <= 0 && !isDry(h);
@@ -171,12 +162,7 @@ export function makeTerrain(def, data) {
         return lat > 48 || h > 1300 ? [['pine', wood], ['rock', 0.03]] : [['round', wood * 0.65], ['pine', wood * 0.2], ['rock', 0.02]];
       };
     }
-    if (def.terrain !== 'nova') return () => [['rock', def.terrain === 'venus' ? 0.12 : 0.09]];
-    const wd = WORLDS.find((q) => q.name === def.world);
-    return (x, y, z, h) => {
-      const wood = 0.3 + 0.7 * smooth(-0.3, 0.4, n.n3(x * R / 900, y * R / 900, z * R / 900));
-      return wd.props.filter((p) => h > p.min * 4 && h < p.max * 58).map((p) => [p.kind, p.n / 170 * (p.kind === 'rock' ? 0.7 : wood)]);
-    };
+    return () => [['rock', def.terrain === 'venus' ? 0.12 : 0.09]];
   })();
 
   const maxLevel = Math.max(1, Math.round(Math.log2(R * Math.PI / 2 / GRID / 2.4)));

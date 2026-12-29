@@ -1,4 +1,3 @@
-import { WORLDS } from './worlds.js';
 import { SMALL_WORLDS } from './smallworlds.js';
 
 export const AU = 1.495978707e11, C = 299792458;
@@ -64,27 +63,4 @@ export const SOL = [
     facts: 'The fastest winds in the solar system, over 2,000 km/h.' },
   ...SMALL_WORLDS,
   { name: 'Sun', type: 'sun', R: 695700000, gravity: 274, facts: '5,500 °C at the surface, 15 million °C in the core. Your shield lets you fly inside; with safety off you melt.' },
-  { name: 'Black hole', type: 'hole', R: 1.27e10, gravity: 3.54e6, facts: 'It has the mass of Sagittarius A*, 4.3 million Suns. Its gravity bends light around it.' },
 ];
-
-// The six original worlds, now 5,000 times wider, orbiting a star in the second galaxy.
-const NOVA_T = { Verdia: 291, Luna: 230, Rustara: 312, Glacius: 238, Infernis: 640, Xenia: 285 };
-const NOVA_POS = { Verdia: [0, 0, 1.2e11], Luna: [1.1e8, 2.5e7, 1.2e11 - 1.6e8], Rustara: [1.5e11, 4e9, 7e10], Glacius: [-2.4e11, -5e9, 1.6e11], Infernis: [-5e10, 1e9, -4.5e10], Xenia: [1.1e11, -6e9, -1.7e11] };
-export const NOVA = [
-  ...WORLDS.map((w) => {
-    const t = w.atmo?.color, R = w.R * 5000, name = w.name === 'Luna' ? 'Selene' : w.name;
-    return {
-      name, type: 'rock', R, pos: NOVA_POS[w.name], gravity: w.gravity * 0.55, terrain: 'nova', world: w.name, seed: w.seed, rock: w.rock, gain: 1, sat: 1,
-      liquid: w.liquid ? (w.liquid.glow ? 2 : 1) : 0, liquidColor: w.liquid?.color, glint: '#ffffff', surfaceT: [NOVA_T[w.name], NOVA_T[w.name]],
-      air: t && exp(101325 * w.atmo.density, 8500, NOVA_T[w.name], 0.029),
-      atmo: t && { ray: t.map((c) => c * 0.03 * w.atmo.density), HR: 8.5, mie: w.atmo.fog.map((c) => c * 0.006), ext: [0.006, 0.006, 0.006], HM: 2, g: 0.7, top: 95, amb: t.map((c) => 0.12 + c * 0.25) },
-      facts: 'An uncharted world in the second galaxy.',
-    };
-  }),
-  { name: 'Colossus', type: 'giant', R: 92000000, pos: [-3.4e11, 2e10, -2.2e11], gravity: 20, map: 'jupiter', deep: [0.3, 0.14, 0.12], ring: { inner: 124000000, outer: 220000000, tilt: 20 }, glint: '#ffd9b0',
-    air: giantAir(150, 30000, 1.5, 0.0022), atmo: { ray: [0.002, 0.0015, 0.003], HR: 30, top: 260 }, facts: 'A ringed giant larger than Jupiter.' },
-  { name: 'Nova', type: 'sun', R: 800000000, gravity: 200, facts: 'The star of the second galaxy.' },
-  { name: 'Black hole', type: 'hole', R: 1.27e10, pos: [5.5e11, 6e10, 1.2e12], gravity: 0, facts: 'The way back to the solar system.' },
-];
-/** Direction of the bright spiral galaxy in the solar system sky. The black hole sits in front of it. */
-export const GALAXY_DIR = [0.62, 0.2, 0.76];

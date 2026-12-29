@@ -4,7 +4,9 @@ import { AU, C } from './bodies.js';
 /** What the player chose. `space` is for the long ways between planets. */
 export const units = { speed: 'auto', dist: 'km', space: 'au', temp: 'c' };
 const SPEED = { ms: [1, 'm/s'], kmh: [3.6, 'km/h'], mph: [2.2369363, 'mph'], kn: [1.9438445, 'knots'] }, MILE = 1609.344, FOOT = 0.3048, NMI = 1852, num = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d || 0).toLocaleString('en', { minimumFractionDigits: d, maximumFractionDigits: d });
+const LY = 9.4607304725808e15, big = (x) => (x < 1e6 ? num(x, x < 100 ? 2 : 0) : x < 1e9 ? `${num(x / 1e6, x < 1e8 ? 2 : 0)} million` : `${num(x / 1e9, 2)} billion`);
 export function fmt(m) {
+  if (m >= 0.05 * LY) return `${big(m / LY)} ly`; // between the stars every other unit is too small
   if (units.space === 'light' && m >= 1e9) { const s = m / C; return s < 60 ? `${num(s, 1)} light seconds` : s < 3600 ? `${num(s / 60, 1)} light minutes` : `${num(s / 3600, 1)} light hours`; }
   if (units.space === 'au' && m >= 0.1 * AU) return `${(m / AU).toFixed(2)} AU`;
   const [unit, name] = units.dist === 'mi' ? [MILE, 'mi'] : units.dist === 'nmi' ? [NMI, 'nmi'] : [1000, 'km'], small = units.dist === 'mi' ? 1000 * FOOT : unit;
@@ -15,7 +17,8 @@ export const tall = (m, d = 0) => (units.dist === 'mi' ? `${num(m / FOOT, d)} ft
 /** `auto` is what is used when the player made no choice: cars show km/h, the ship m/s. */
 export const speedUnit = (auto = 'ms') => SPEED[units.speed] ?? SPEED[auto];
 export function fmtV(v, d = 0) {
-  if (v >= 0.01 * C) return `${(v / C).toFixed(v < 10 * C ? 2 : 0)} × light speed`; if (units.speed === 'auto' && v >= 1000) return `${v < 1e5 ? num(v / 1000, 1) : num(v / 1000)} km/s`;
+  if (v >= 0.1 * LY) return `${big(v / LY)} ly/s`;
+  if (v >= 0.01 * C) return `${v < 10 * C ? (v / C).toFixed(2) : num(v / C)} × light speed`; if (units.speed === 'auto' && v >= 1000) return `${v < 1e5 ? num(v / 1000, 1) : num(v / 1000)} km/s`;
   const [k, name] = speedUnit(), x = v * k; return x < 1e6 ? `${num(x, d)} ${name}` : `${num(x / 1e6, 1)} million ${name}`;
 }
 export const degC = (k) => (units.temp === 'k' ? `${num(k)} K` : units.temp === 'f' ? `${num((k - 273.15) * 1.8 + 32)} °F` : `${num(k - 273.15)} °C`);

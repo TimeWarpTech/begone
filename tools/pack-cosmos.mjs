@@ -1,0 +1,39 @@
+// Packs the real stars and galaxies with their distances: node tools/pack-cosmos.mjs <hyg.csv> <NGC.csv> <addendum.csv>
+// Stars: HYG database (CC BY-SA 4.0). Galaxies: OpenNGC (CC BY-SA 4.0). public/data/cosmos.* are made from them and have the same licence.
+import { readFileSync, writeFileSync } from 'node:fs'; import { gzipSync } from 'node:zlib';
+const [, , hygF, ngcF, addF] = process.argv, PC = 3.26156, RAD = Math.PI / 180;
+const csv = (f, sep) => { const rows = readFileSync(f, 'utf8').trim().split(/\r?\n/).map((l) => { const o = []; let c = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { o.push(c); c = ''; } else c += ch; } o.push(c); return o; }), head = rows.shift(); return rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? '']))); };
+
+// ---------- stars: x, pole, y in light years (float32), absolute magnitude x 100 (int16), colour index x 90 + 45 (uint8), spare ----------
+const GREEK = { Alp: 'Alpha', Bet: 'Beta', Gam: 'Gamma', Del: 'Delta', Eps: 'Epsilon', Zet: 'Zeta', Eta: 'Eta', The: 'Theta', Iot: 'Iota', Kap: 'Kappa', Lam: 'Lambda', Mu: 'Mu', Nu: 'Nu', Xi: 'Xi', Omi: 'Omicron', Pi: 'Pi', Rho: 'Rho', Sig: 'Sigma', Tau: 'Tau', Ups: 'Upsilon', Phi: 'Phi', Chi: 'Chi', Psi: 'Psi', Ome: 'Omega' };
+const stars = csv(hygF, ',').filter((s) => s.proper !== 'Sol' && (+s.mag < 6.6 || +s.dist < 12 || s.proper)).sort((a, b) => a.mag - b.mag);
+const sb = Buffer.alloc(stars.length * 16), names = {}; let unknown = 0;
+stars.forEach((s, i) => {
+  let d = +s.dist, M = +s.absmag; const n = Math.hypot(+s.x, +s.y, +s.z) || 1; if (d >= 1e5) { unknown++; d = 600; M = +s.mag - 5 * Math.log10(d / 10); } // too far to measure: about 2,000 light years
+  [+s.x, +s.z, +s.y].forEach((v, k) => sb.writeFloatLE(v / n * d * PC, i * 16 + k * 4)); sb.writeInt16LE(Math.round(M * 100), i * 16 + 12); sb.writeUInt8(Math.max(0, Math.min(255, Math.round((s.ci === '' ? 0.6 : +s.ci) * 90 + 45))), i * 16 + 14); sb.writeUInt8(+s.dist >= 1e5 ? 1 : 0, i * 16 + 15);
+  const b = s.bayer.split('-'); names[i] = s.proper || (b[0] && GREEK[b[0]] ? `${GREEK[b[0]]}${b[1] ? ' ' + b[1] : ''} ${s.con}` : s.flam ? `${s.flam} ${s.con}` : s.gl || (s.hip ? `HIP ${s.hip}` : `HD ${s.hd}`));
+});
+
+// ---------- galaxies ----------
+// Measured distances in million light years, where the speed says little because they are close or in a group.
+const NEAR = { NGC0224: 2.5, NGC0221: 2.49, NGC0205: 2.69, NGC0598: 2.73, 'ESO056-115': 0.163, NGC0292: 0.2, NGC0147: 2.53, NGC0185: 2.05, NGC6822: 1.63, IC0010: 2.2, IC1613: 2.38, NGC3109: 4.35, NGC0055: 6.5, NGC0300: 6.07, NGC0253: 11.4, NGC0247: 11.1, NGC7793: 12.7, NGC3031: 11.8, NGC3034: 11.9, NGC3077: 12.5, NGC2403: 10.4, NGC2976: 11.6, IC2574: 13.1, IC0342: 10.7, NGC5128: 12.4, NGC5236: 14.7, NGC4945: 11.7, NGC5102: 11.1, NGC5253: 11.4, NGC4736: 15.2, NGC4826: 17.3, NGC4449: 12.5, NGC4244: 14.1, NGC4214: 9.5, NGC5194: 28, NGC5195: 28, NGC5457: 20.9, NGC5055: 29, NGC4258: 24.7, NGC4594: 31, NGC6946: 25.2, NGC0628: 32, NGC2903: 30, NGC3521: 35, NGC3627: 31, NGC3623: 35, NGC3628: 35, NGC3351: 33, NGC3368: 34, NGC3379: 35, NGC1068: 47, NGC1291: 33, NGC1313: 13.9, NGC1569: 11, NGC1705: 16.6, NGC2366: 10.4, NGC4395: 14, NGC4631: 24, NGC4656: 24, NGC4490: 25, NGC4565: 39, NGC4236: 14.5, NGC5474: 22, NGC5585: 28, NGC6503: 20, NGC7331: 45, NGC0891: 32, NGC0925: 30, NGC1023: 34, NGC2683: 31, NGC2841: 46, NGC4038: 72, NGC4039: 72, NGC1316: 62, NGC1365: 56, NGC1399: 65, NGC4486: 53.5, NGC4406: 56, NGC4374: 55, NGC4472: 53, NGC4649: 57, NGC4552: 50, NGC4569: 54, NGC4579: 62, NGC4501: 62, NGC4548: 52, NGC4254: 47, NGC4321: 55, NGC4303: 52, NGC4192: 45, NGC4382: 60, NGC4438: 52, NGC4435: 52, NGC4419: 55, NGC4216: 45, IC3258: 54, NGC1300: 61, NGC4622: 111, NGC2207: 81, NGC4889: 308, NGC4874: 320, NGC1275: 237, NGC6872: 212, NGC5866: 50, NGC5907: 54 };
+const TYPE = (h) => (/^E/.test(h) ? 0 : /^S0|^SB0|^SAB0/.test(h) ? 1 : /^S.*m|^I/.test(h) ? 6 : /^SB|^SAB/.test(h) ? (/c|d/.test(h) ? 5 : 3) : /^S/.test(h) ? (/c|d/.test(h) ? 4 : 2) : 2), TINT = [0.95, 0.85, 0.65, 0.6, 0.45, 0.45, 0.3];
+const rows = [...csv(ngcF, ';'), ...csv(addF, ';')].filter((g) => /^G(Pair|Trpl|Group)?$/.test(g.Type) && +g.MajAx > 0 && (NEAR[g.Name] || g.RadVel || g.Redshift)), out = [], known = {};
+const hms = (t, k) => { const m = t.replace(/^[+-]/, '').split(':').map(Number); return (t[0] === '-' ? -1 : 1) * (m[0] + m[1] / 60 + m[2] / 3600) * k; };
+for (const g of rows) {
+  const ra = hms(g.RA, 15) * RAD, de = hms(g.Dec, 1) * RAD, p = [Math.cos(de) * Math.cos(ra), Math.cos(de) * Math.sin(ra), Math.sin(de)], v = g.RadVel ? +g.RadVel : +g.Redshift * 299792, z = v / 299792;
+  // The Sun moves with 300 km/s towards galactic longitude 90. The rest is the growth of space: 70 km/s for every 3.26 million light years.
+  const toward = p[0] * 0.4941 + p[1] * -0.4448 + p[2] * 0.7470, c = v + 300 * toward, d = NEAR[g.Name] ?? Math.max(14, z > 0.03 ? 299792 / 70 * (z - 0.275 * z * z) * PC : c / 70 * PC); if (!(d < 4000)) continue;
+  const r = +g.MajAx / 2 / 60 * RAD * d * 1000, m = g['V-Mag'] ? +g['V-Mag'] : g['B-Mag'] ? +g['B-Mag'] - 0.8 : g['K-Mag'] ? +g['K-Mag'] + 3 : 14.5, M = m - 5 * Math.log10(d * 1e6 / PC / 10), t = TYPE(g.Hubble);
+  // How it is tilted: from the shape we see and the angle on the sky. Which side is nearer is mostly unknown, so that is a guess.
+  const q = Math.min(1, (+g.MinAx || +g.MajAx) / +g.MajAx), ci = Math.sqrt(Math.max(0, (q * q - 0.03) / 0.97)), si = Math.sqrt(1 - ci * ci), pa = (+g.PosAng || 0) * RAD, east = [-Math.sin(ra), Math.cos(ra), 0], north = [-Math.sin(de) * Math.cos(ra), -Math.sin(de) * Math.sin(ra), Math.cos(de)], side = out.length % 2 ? 1 : -1;
+  const minor = east.map((e, k) => e * Math.cos(pa) - north[k] * Math.sin(pa)), n = p.map((e, k) => -e * ci + minor[k] * si * side);
+  const id = /^(NGC|IC)(\d+)/.exec(g.Name), common = g.Name === 'NGC4486' ? '' : g['Common names'].split(',')[0].trim(), key = out.length; if (common || g.M) known[key] = [common || `Messier ${+g.M}`, g.M ? +g.M : 0]; else if (!id) known[key] = [g.Name, 0];
+  out.push({ g, p: [p[0] * d, p[2] * d, p[1] * d], r, n: [n[0], n[2], n[1]], q, t, M, id: id ? +id[2] * (id[1] === 'IC' ? -1 : 1) : 0, d, m });
+}
+const gb = Buffer.alloc(out.length * 24); out.forEach((o, i) => { const a = i * 24; o.p.forEach((v, k) => gb.writeFloatLE(v, a + k * 4)); gb.writeFloatLE(o.r, a + 12); o.n.forEach((v, k) => gb.writeInt8(Math.round(v * 127), a + 16 + k)); gb.writeUInt8(o.t, a + 19); gb.writeInt8(Math.max(-127, Math.round(o.M * 5)), a + 20); gb.writeUInt8(Math.round(o.q * 255), a + 21); gb.writeInt16LE(o.id, a + 22); });
+const head = Buffer.alloc(8); head.writeUInt32LE(stars.length, 0); head.writeUInt32LE(out.length, 4); const bin = Buffer.concat([head, sb, gb]); writeFileSync('public/data/cosmos.bin', bin); const js = JSON.stringify({ stars: stars.map((_, i) => names[i]), galaxies: known }); writeFileSync('public/data/cosmos.json', js);
+console.log(stars.length, 'stars,', unknown, 'without a known distance;', out.length, 'galaxies;', (gzipSync(bin).length / 1000).toFixed(), '+', (gzipSync(js).length / 1000).toFixed(), 'KB packed');
+for (const n of ['NGC0224', 'NGC5194', 'NGC4486', 'NGC4594', 'NGC4889', 'NGC7319', 'NGC1300']) { const o = out.find((q) => q.g.Name === n); if (o) console.log(n, o.d.toFixed(1), 'Mly, radius', o.r.toFixed(0), 'kly, M', o.M.toFixed(1), 'type', o.t); }
+for (const n of ['Sirius', 'Rigil Kentaurus', 'Proxima Centauri', 'Betelgeuse', 'Polaris', 'Vega', 'Deneb']) { const i = stars.findIndex((s) => s.proper === n); if (i >= 0) console.log(n, (+stars[i].dist * PC).toFixed(1), 'ly, M', stars[i].absmag); }
+const ds = out.map((o) => o.d).sort((a, b) => a - b); console.log('distances, Mly:', [0.1, 0.5, 0.9, 0.99].map((k) => ds[Math.floor(k * ds.length)].toFixed(0)).join(' '), 'at the 14 floor', ds.filter((d) => d === 14).length);

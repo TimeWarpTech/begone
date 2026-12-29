@@ -23,15 +23,8 @@ const QUADS = {
   Llama: { L: 1.2, W: 0.55, B: 0.65, H: 0.8, t: 0.14, neck: [0.9, 0.15], head: [0.26, 0.8], col: '#e8dcc6', ears: [0.2, '#cfc0a4'], speed: 1 },
   Tiger: { L: 1.8, W: 0.55, B: 0.65, H: 0.7, t: 0.18, neck: [0.3, 0.8], head: [0.38, 0.5], col: '#e0852f', stripes: '#241a14', speed: 1.1 },
   Dog: { L: 0.8, W: 0.28, B: 0.32, H: 0.38, t: 0.08, neck: [0.2, 0.5], head: [0.2, 0.8], col: '#a87a4a', ears: [0.12, '#7a5430'], speed: 2 },
-  // The second galaxy
-  Strider: { L: 2.6, W: 1, B: 1, H: 3.4, t: 0.22, neck: [2.2, 0.5], head: [0.5, 1.2], col: '#3fa79a', spots: '#f2c14e', glow: 1, speed: 1.6 },
-  Mossback: { L: 2.8, W: 2, B: 1.2, H: 0.6, t: 0.4, neck: [0.4, 1.2], head: [0.6, 0.5], col: '#5d8a3c', hump: 1.2, spots: '#b7e06a', speed: 0.5 },
-  'Dune crawler': { L: 2.4, W: 1.1, B: 0.7, H: 0.8, t: 0.14, neck: [0.2, 1.3], head: [0.5, 0.7], col: '#b5622f', six: 1, horns: 0.7, spots: '#6b2f16', speed: 1.8 },
-  'Frost yak': { L: 2.4, W: 1.4, B: 1.5, H: 0.7, t: 0.3, neck: [0.3, 1], head: [0.6, 0.6], col: '#dcebf5', horns: 0.9, mane: '#9fc3dc', speed: 0.8 },
-  Emberling: { L: 1.2, W: 0.6, B: 0.6, H: 0.5, t: 0.14, neck: [0.4, 0.6], head: [0.4, 0.7], col: '#3a2320', spots: '#ff7a2a', six: 1, speed: 2.2 },
-  Glimmerfoot: { L: 1.4, W: 0.6, B: 0.7, H: 1.3, t: 0.12, neck: [1, 0.2], head: [0.4, 0.8], col: '#b05fd0', spots: '#6ff0dc', ears: [0.5, '#6ff0dc'], speed: 1.7 },
 };
-const OTHERS = ['Kangaroo', 'Penguin', 'Whale', 'Dolphin', 'Bird', 'Human', 'Verdian', 'Xenian', 'Sky jelly', 'Flying saucer'];
+const OTHERS = ['Kangaroo', 'Penguin', 'Whale', 'Dolphin', 'Bird', 'Human'];
 export const SPECIES = [...Object.keys(QUADS), ...OTHERS];
 
 /** Which animals live at a spot. Real ranges on Earth, simplified. */
@@ -49,9 +42,9 @@ function whoLives(body, s) {
     if (c === 'North America') return lat > 55 ? ['Reindeer', 'Brown bear'] : lat < 25 ? ['Horse', 'Cow'] : ['Bison', 'Deer', 'Horse', 'Brown bear'];
     return lat > 60 ? ['Reindeer', 'Brown bear'] : ['Deer', 'Cow', 'Sheep', 'Horse'];
   }
-  return { Verdia: ['Strider', 'Mossback', 'Verdian'], Xenia: ['Glimmerfoot', 'Xenian', 'Sky jelly'], Rustara: ['Dune crawler'], Glacius: ['Frost yak'], Infernis: ['Emberling'] }[body.name] ?? [];
+  return []; // nobody has found life anywhere else yet
 }
-const HERD = { Lion: [2, 4], Tiger: [1, 1], 'Brown bear': [1, 2], 'Polar bear': [1, 2], Dog: [1, 2], Whale: [1, 2], Dolphin: [3, 6], Penguin: [8, 14], Human: [3, 6], Verdian: [2, 4], Xenian: [2, 4], 'Sky jelly': [4, 8] };
+const HERD = { Lion: [2, 4], Tiger: [1, 1], 'Brown bear': [1, 2], 'Polar bear': [1, 2], Dog: [1, 2], Whale: [1, 2], Dolphin: [3, 6], Penguin: [8, 14], Human: [3, 6] };
 
 function templates(scene) {
   const paint = mat(scene, 'fur', '#ffffff', { spec: 0.03 }), cache = {};
@@ -78,7 +71,7 @@ function templates(scene) {
     const x = q.W * 0.3, f = q.L * 0.32, legs = [[-x, f, 0], [x, f, Math.PI], [-x, -f, Math.PI], [x, -f, 0]]; if (q.six) legs.push([-x * 1.1, 0, 1.5], [x * 1.1, 0, 4.6]);
     return { body: done(p), leg: legOf(q.H + q.B * 0.12, q.t, face), legs, H: q.H + q.B * 0.12, speed: q.speed, r: q.L * 0.6 };
   }
-  // Standing on two legs: people, and the inhabitants of the second galaxy.
+  // Standing on two legs: people.
   function biped({ skin, top, trousers, hs = 0.3, H = 0.85, tall = 0.62, eye = '#1b1b1b', es = 0.05, hair, alien }) {
     const s = H + tall, p = [rod(tall, 0.34, 0.46, 0, H + tall / 2, 0, top), rod(0.14, 0.13, 0.13, 0, s + 0.05, 0, skin), ball(hs * (alien ? 1.15 : 0.9), hs * 1.15, hs, 0, s + 0.1 + hs * 0.55, 0, skin), ...eyes(es, hs * 0.22, s + 0.14 + hs * 0.55, hs * 0.46, eye)];
     for (const q of [-1, 1]) p.push(rod(0.62, 0.09, 0.13, q * 0.3, H + tall * 0.55, 0, top, 0, q * 0.12), ball(0.11, 0.13, 0.11, q * 0.34, H + tall * 0.02, 0, skin));
@@ -87,22 +80,18 @@ function templates(scene) {
   }
   const make = {
     Human: () => biped({ ...pick([{ top: '#c8503a', hair: '#3a2a1e' }, { top: '#3a6ea8', hair: '#1c1613' }, { top: '#e0b13e', hair: '#7a4a22' }, { top: '#4c8a5a', hair: '#26201c' }]), skin: pick(['#f0c8a4', '#c68a5e', '#8a5a3c', '#5e3b28']), trousers: '#36404e' }),
-    Verdian: () => biped({ skin: '#6fc07a', top: '#2f5a6e', trousers: '#27424e', hs: 0.5, H: 0.95, tall: 0.6, eye: '#ffe37a', es: 0.14, alien: true }),
-    Xenian: () => biped({ skin: '#a98be6', top: '#efe6f6', trousers: '#6d4aa0', hs: 0.46, H: 1.3, tall: 0.75, eye: '#58ffe0', es: 0.13, alien: true }),
     Kangaroo: () => { const c = '#a8744a'; return { body: done([ball(0.55, 0.95, 0.65, 0, 0.95, -0.05, c), ball(0.36, 0.6, 0.4, 0, 1.4, 0.12, c), ball(0.26, 0.28, 0.42, 0, 1.75, 0.28, c), ball(0.08, 0.34, 0.06, -0.09, 2, 0.16, c), ball(0.08, 0.34, 0.06, 0.09, 2, 0.16, c), rod(1.3, 0.24, 0.05, 0, 0.4, -0.75, c, -1.15), rod(0.4, 0.05, 0.09, -0.18, 1.25, 0.35, c, 1), rod(0.4, 0.05, 0.09, 0.18, 1.25, 0.35, c, 1), ...eyes(0.045, 0.1, 1.8, 0.38)]), leg: done([rod(0.6, 0.12, 0.26, 0, -0.3, 0, c), ball(0.13, 0.1, 0.5, 0, -0.62, 0.15, c)]), legs: [[-0.2, 0, 0], [0.2, 0, 0]], H: 0.66, speed: 3.2, r: 0.5, hop: 0.9 }; },
     Penguin: () => ({ body: done([ball(0.42, 0.85, 0.4, 0, 0.5, 0, '#1f2530'), ball(0.34, 0.72, 0.3, 0, 0.47, 0.08, '#f5f3ec'), ball(0.27, 0.27, 0.28, 0, 0.98, 0.02, '#1f2530'), rod(0.16, 0.06, 0.01, 0, 0.97, 0.2, '#e58f2f', 1.57), ball(0.06, 0.5, 0.18, -0.23, 0.55, 0, '#1f2530'), ball(0.06, 0.5, 0.18, 0.23, 0.55, 0, '#1f2530'), ball(0.1, 0.14, 0.05, -0.11, 0.98, 0.1, '#f2c14e'), ball(0.1, 0.14, 0.05, 0.11, 0.98, 0.1, '#f2c14e')]), leg: done([ball(0.13, 0.07, 0.22, 0, -0.07, 0.06, '#e58f2f')]), legs: [[-0.1, 0, 0], [0.1, 0, Math.PI]], H: 0.1, speed: 0.5, r: 0.25, waddle: 0.14 }),
     Whale: () => ({ body: done([ball(4, 3.6, 13, 0, 0, 0, '#3f5468'), ball(3.4, 2.4, 9, 0, -0.75, 1.5, '#b9c4cc'), ball(1.4, 1.2, 6, 0, 0.1, -7, '#3f5468'), ball(5.4, 0.35, 1.8, 0, 0.2, -9.8, '#3f5468'), ball(3.4, 0.3, 1.2, -2.6, -1, 2.6, '#3f5468'), ball(3.4, 0.3, 1.2, 2.6, -1, 2.6, '#3f5468')]), legs: [], H: 0, speed: 2.5, r: 6, swim: 3.4 }),
     Dolphin: () => ({ body: done([ball(0.6, 0.65, 2.2, 0, 0, 0, '#6f8698'), ball(0.45, 0.4, 1.7, 0, -0.12, 0.1, '#dbe3e8'), ball(0.2, 0.18, 0.6, 0, -0.05, 1.2, '#6f8698'), ball(0.08, 0.5, 0.4, 0, 0.42, -0.15, '#6f8698'), ball(0.8, 0.08, 0.3, 0, 0, -1.15, '#6f8698')]), legs: [], H: 0, speed: 6, r: 1, swim: 1.9 }),
     Bird: () => ({ body: done([ball(0.16, 0.16, 0.55, 0, 0, 0, '#e9ebee'), rod(0.12, 0.05, 0.01, 0, 0, 0.32, '#e0a03a', 1.57)]), leg: done([ball(0.75, 0.03, 0.22, 0.38, 0, 0, '#c9ced6')]), legs: [[0, 0, 0], [0, 0, Math.PI]], H: 0, speed: 9, r: 0.3, fly: 1 }),
-    'Sky jelly': () => ({ body: done([ball(1.8, 1.1, 1.8, 0, 0, 0, '#e58be0'), ball(1.3, 0.7, 1.3, 0, 0.12, 0, '#ffd2fb'), ...[0, 1, 2, 3, 4, 5].map((i) => rod(1.8, 0.02, 0.09, Math.cos(i * 1.05) * 0.5, -1.1, Math.sin(i * 1.05) * 0.5, '#7ff0e0'))]), legs: [], H: 0, speed: 0.6, r: 1, float: 1 }),
-    'Flying saucer': () => ({ body: done([ball(13, 2, 13, 0, 0, 0, '#9aa6b4'), ball(5.4, 3.4, 5.4, 0, 0.9, 0, '#8ff0ff'), ball(7, 0.9, 7, 0, -0.8, 0, '#4c5664'), ...Array.from({ length: 10 }, (_, i) => ball(0.8, 0.5, 0.8, Math.cos(i * 0.628) * 5.7, -0.35, Math.sin(i * 0.628) * 5.7, i % 2 ? '#ffe37a' : '#7dffb0'))]), legs: [], H: 0, speed: 60, r: 7 }),
   };
   return (name) => { const many = name === 'Human' ? name + Math.floor(Math.random() * 6) : name; return cache[many] ??= QUADS[name] ? quad(QUADS[name]) : make[name](); };
 }
 
 /** Herds that appear around you near the ground, wander, and run off when you rush at them. */
 export class Life {
-  constructor(scene, on) { this.scene = scene; this.on = on; this.t = templates(scene); this.groups = []; this.wait = 0; this.saucerWait = 14; this.seen = new Set(on.saved); this.time = 0; }
+  constructor(scene, on) { this.scene = scene; this.on = on; this.t = templates(scene); this.groups = []; this.wait = 0; this.seen = new Set([...(on.saved ?? [])].filter((n) => SPECIES.includes(n))); this.time = 0; }
 
   _one(name, body, dir) {
     const t = this.t(name), root = new TransformNode(name, this.scene), b = t.body.createInstance('b'); b.parent = root; b.isPickable = false; if (t.swim) b.layerMask = 0x1fffffff; root.rotationQuaternion = new Quaternion();
@@ -118,7 +107,7 @@ export class Life {
   _drop(G) { for (const a of G.all) a.root.dispose(); }
 
   _populate(s) {
-    const { body, up } = s, herds = this.groups.filter((g) => !['Bird', 'Flying saucer'].includes(g.name)), want = s.playerRun ? 3 : 4;
+    const { body, up } = s, herds = this.groups.filter((g) => g.name !== 'Bird'), want = s.playerRun ? 3 : 4;
     if (herds.length < want) {
       const a = rnd(-1.1, 1.1), f = s.forward.scale(Math.cos(a)).add(Vector3.Cross(up, s.forward).scale(Math.sin(a))), first = !herds.length, d = up.add(f.scale((first ? rnd(28, 45) : rnd(60, 190)) / body.R)).normalize(), g = body.ground(d);
       const names = whoLives(body, { ...s.place(d), sea: g.liquid, depth: g.liquid ? 30 : 0, h: g.r - body.R }), name = names.length && pick(names); if (name) { const [lo, hi] = HERD[name] ?? [3, 6]; this.spawn(name, body, d, Math.round(rnd(lo, hi))); }
@@ -128,19 +117,14 @@ export class Life {
 
   update(dt, s) {
     this.time += dt; const { body, focus, up } = s, near = body.landable && s.alt < 700 && s.on;
-    this.groups = this.groups.filter((G) => { const far = Vector3.Distance(G.centre, up) * body.R; if (near && G.body === body && far < (G.name === 'Flying saucer' ? 4000 : 420) && !G.over) return true; this._drop(G); return false; });
+    this.groups = this.groups.filter((G) => { const far = Vector3.Distance(G.centre, up) * body.R; if (near && G.body === body && far < 420 && !G.over) return true; this._drop(G); return false; });
     if (!near) return;
     if ((this.wait -= dt) <= 0) { this.wait = 0.5; this._populate(s); }
-    if (s.nova && (this.saucerWait -= dt) <= 0) { this.saucerWait = rnd(35, 70); const G = this.spawn('Flying saucer', body, up, 1); if (G) { G.alt = rnd(30, 60); G.f = flat(s.forward, up).normalize(); G.side = Vector3.Cross(up, G.f); } }
     for (const G of this.groups) {
       G.t += dt; let i = 0;
       for (const a of G.all) {
         const { t } = a; i++; let bob = 0, tilt = null;
-        if (G.name === 'Flying saucer') {
-          // Glides in, hangs still to look at you, then leaves in a blink.
-          const x = G.t < 5 ? (1 - G.t / 5) ** 2 * 2600 : G.t < 14 ? 0 : -((G.t - 14) ** 3) * 260; if (G.t > 18) G.over = true;
-          a.dir = up.add(G.f.scale(75 / body.R)).add(G.side.scale(x / body.R)).normalize(); a.r = body.ground(a.dir).r; a.alt = G.alt + Math.sin(G.t * 1.6) * 1.5 + Math.max(0, G.t - 14) ** 3 * 60; a.head = tangentOf(new Vector3(Math.cos(G.t), 0.1, Math.sin(G.t)), a.dir);
-        } else if (t.fly) {
+        if (t.fly) {
           const w = this.time * 0.32 + i * 0.35, R = 26 + (i % 3) * 9, e = tangentOf(new Vector3(0.3, 1, 0.2), up), f = Vector3.Cross(up, e); a.dir = G.centre.add(e.scale(Math.cos(w) * R / body.R)).add(f.scale(Math.sin(w) * R / body.R)).normalize(); a.head = tangentOf(f.scale(Math.cos(w)).subtract(e.scale(Math.sin(w))), a.dir); if (!(i + s.frame & 15)) a.r = Math.max(body.R, body.ground(a.dir).r); a.alt += (G.alt + (i % 4) * 2.2 - a.alt) * Math.min(1, dt);
           for (const { l, ph } of a.legs) l.rotation.z = (ph ? -1 : 1) * Math.sin(this.time * 9 + i) * 0.55 * (ph ? -1 : 1);
         } else {

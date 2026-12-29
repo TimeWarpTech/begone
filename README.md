@@ -1,6 +1,6 @@
 # Be Gone
 
-A 3D space game in the browser, built with Babylon.js. Start anywhere on the real Earth, fly to any planet at its real size and distance, and go through the black hole to a second galaxy.
+A 3D space game in the browser, built with Babylon.js. Start anywhere on the real Earth, fly to any planet at its real size and distance, and on to the real stars and galaxies: if you can see it, you can go there.
 
     npm install
     npm run dev
@@ -38,7 +38,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Planet sizes, distances and air.
 - The ship can dive in the sea (`src/ocean.js`). The sea floor has its real depth, light fades as it does in clear sea water, and pressure and warmth follow the depth. Small bumps and the look of the floor are invented.
 - With the digger on (N) the ship can go through the Earth and come out on the other side (`src/deep.js`). Layers, pressure, gravity and density come from the PREM model, temperatures are estimates. The digger and its shield are invented: no real machine can do this.
-- Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up. The second galaxy's worlds have invented values.
+- Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up.
 - Planets, dwarf planets, asteroids, Halley's comet and moons stand where they really are at this moment, on their real tilted orbits (`src/orbits.js`, checked against JPL Horizons: planets within 0.2°, our Moon within 0.04°, other moons within about 0.5°, Phobos 1°, Miranda 2.5°). Far planets shine as points of light with their real brightness.
 - The space map shows the real paths and about 2,100 of the brightest asteroids and icy worlds from JPL's database, each at its real place. Only the distances are squeezed.
 - Surfaces of the moons and Pluto are NASA maps. Parts that no spacecraft has photographed have the average colour. Mercury and Venus have their real heights (`tools/usgs-dem.mjs`), measured by MESSENGER every 3.7 km and by Magellan every 9 km; only smaller hills and craters are invented. 8 % of Venus was never measured and is filled in smoothly. Hills and craters of the small worlds are invented, and so is the shape of small asteroids: here they are round.
@@ -47,7 +47,8 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Jupiter, Saturn, Uranus and Neptune are flat like the real ones, because they spin so fast: Saturn is 10% wider than tall. Their gravity uses the measured mass and bulge, so it is weaker at the equator than at the poles.
 - The ship keeps the speed of the world it leaves (`src/frame.js`). Away from everything it goes around the Sun by itself, and the autopilot matches the speed of the place it flies to. High above a planet the ground turns below you.
 - Sunlight gets weaker with distance and stronger near the Sun. The drop is softened, because eyes get used to dim light (real sunlight at Pluto is about 1,200 times weaker). Worlds hide the Sun from each other (`src/shade.js`): eclipses of the Sun and Moon happen at their real date and place, and moons throw their shadow on Jupiter. The map lists the eclipses of the next five years (`src/eclipses.js`, worked out by the game itself) and takes you to a good city at the right minute. The weather of another date is unknown, so there the sky is clear.
-- Not real yet: the black hole is invented.
+- Outside the solar system there are about 10,400 real stars and 10,250 real galaxies at their real distance, with their real size, colour and brightness (`src/cosmos.js`, packed by `tools/pack-cosmos.mjs`). The nearest galaxies use measured distances, the others follow from their speed. Point at one and press Q for its name. The space map zooms out from the planets to the edge of what can be seen (`src/cosmosmap.js`).
+- Black holes stand in the middle of the large galaxies. About ten have their measured mass, the others are guessed from their galaxy. Light bends around them as it really does, and nothing comes back out.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.
 - Names of shops, cafes, schools and hotels hang on the nearest wall of the right building, on the mapped floor.
@@ -93,7 +94,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 - Options has four pages (Q and E switch between them, left and right change a line, `src/settings.js`):
   - Graphics: Automatic, Low, Medium, High, Ultra or your own mix of resolution, anti-aliasing, textures, ground, objects, city distance, shadows, sky and water, glow, frame limit, field of view, brightness, contrast, sharpening and film effects. Automatic, the normal choice, starts from a guess about your computer and then adapts while you play.
-  - World: switches for cars, parked cars, trains, trams, planes, ships, satellites, trees, animals, rain and storms, polar lights, volcanoes, meteors, aliens and signs.
+  - World: switches for cars, parked cars, trains, trams, planes, ships, satellites, trees, animals, rain and storms, polar lights, volcanoes, meteors and signs.
   - Game: performance display (off, simple, full), small map, places, names, key hints and units.
   - Sound and controls.
 - Planet pictures and the exact ground of Mars and the Moon load only when you go there. Far trees are simple shapes, and hidden things cost almost nothing.
@@ -102,7 +103,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 ## Not real
 
-Animals are placed by region in a simplified way. Other planets turn in step with the Earth's day. The second galaxy is invented.
+Animals are placed by region in a simplified way. Other planets turn in step with the Earth's day. The warp drive is invented: nothing real is faster than light. How a galaxy looks from close by is drawn from its type, and which of its sides is nearer is often a guess. Past the galaxy surveys, about 400 million light years from here, galaxies are made up.
 
 ## Credits
 
@@ -117,6 +118,7 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 - Sea ice: NASA GIBS, GHRSST MUR25 sea ice concentration, new every day, https://earthdata.nasa.gov/gibs
 - Ocean currents: Open-Meteo, as above
 - Stars: [HYG database](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0. `public/tex/stars.bin` is made from it and has the same licence.
+- Galaxies: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0. `public/data/cosmos.bin` and `cosmos.json` are made from it and from the HYG database and have the same licence.
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - Street details and roof shapes: the same data, asked from [overpass.private.coffee](https://overpass.private.coffee) and [VK Maps](https://maps.vk.com/osm/tools/overpass/), two shared servers open to any project. Each piece of the map is asked once and kept in the browser for 90 days. If the game gets many players, run your own Overpass server and put it in `src/detail.js`.

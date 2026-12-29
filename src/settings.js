@@ -53,7 +53,6 @@ const WORLD = [
   ]],
   ['Space and more', [
     ['meteors', 'Meteors', 'Real: shooting stars at night, as many as there really are on this date. Action: rocks fall around you and cross your way in space, much more than in real life. They can damage your ship.', 'Graphics card: low', [['Off', 0], ['Real', 1], ['Action', 2]]],
-    ['aliens', 'Aliens', 'Life on other worlds, and flying saucers.', 'Processor: low'],
     ['signs', 'Street and shop signs', 'The real names of streets, stops and shops.', 'Graphics card: low'],
   ]],
 ];

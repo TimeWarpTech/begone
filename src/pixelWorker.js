@@ -20,12 +20,18 @@ async function mend(a, tpl, z, x, y) {
 // ---------- land that falls dry at low tide ----------
 const Reader = PBF.PbfReader ?? PBF.default; let source = null; const shores = new Map(), sc = new OffscreenCanvas(256, 256), sg = sc.getContext('2d', { willReadFrequently: true });
 const link = () => (source ??= fetch('https://tiles.openfreemap.org/planet', { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));
+/** The layers of one map square. Several steps need the same square, so the last ones are kept. */
+const squares = new Map();
+function square(z, x, y) {
+  const k = z + '/' + x + '/' + y; let p = squares.get(k); if (p) { squares.delete(k); squares.set(k, p); return p; }
+  p = (async () => { const r = await fetch((await link()).replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(r.status); return new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers; })();
+  p.catch(() => squares.delete(k)); squares.set(k, p); if (squares.size > 24) squares.delete(squares.keys().next().value); return p;
+}
 /** Where OpenStreetMap has mud flats, salt marsh (red) and beaches (green) in one tile. */
 function shore(z, x, y) {
   const n = 2 ** z; x = (x % n + n) % n; const k = z + '/' + x + '/' + y; let p = shores.get(k); if (p) return p;
   p = (async () => {
-    const r = await fetch((await link()).replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(r.status);
-    const l = new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers.landcover; if (!l) return null; sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 256, 256); let any = false;
+    const l = (await square(z, x, y))?.landcover; if (!l) return null; sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 256, 256); let any = false;
     for (let i = 0; i < l.length; i++) { const f = l.feature(i), c = f.properties.class, beach = f.properties.subclass === 'beach'; if (c !== 'wetland' && !beach) continue; any = true; sg.fillStyle = beach ? '#0f0' : '#f00'; const s = 256 / f.extent; sg.beginPath(); for (const q of f.loadGeometry()) { q.forEach((v, j) => (j ? sg.lineTo(v.x * s, v.y * s) : sg.moveTo(v.x * s, v.y * s))); sg.closePath(); } sg.fill('evenodd'); }
     if (!any) return null; const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] < 128 ? 0 : d[i * 4] > 127 ? 1 : 2; return o;
   })(); p.catch(() => shores.delete(k)); shores.set(k, p); if (shores.size > 60) shores.delete(shores.keys().next().value); return p;
@@ -35,7 +41,7 @@ const towns = new Map();
 function town(z, x, y) {
   const n = 2 ** z; x = (x % n + n) % n; const k = z + '/' + x + '/' + y; let p = towns.get(k); if (p) return p; const Z = Math.max(13, z), f = 2 ** (Z - z), S = 256 / f;
   p = (async () => {
-    const all = await Promise.all(Array.from({ length: f * f }, async (_, i) => { const r = await fetch((await link()).replace('{z}', Z).replace('{x}', x * f + i % f).replace('{y}', y * f + Math.floor(i / f)), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(r.status); return new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers; }));
+    const all = await Promise.all(Array.from({ length: f * f }, (_, i) => square(Z, x * f + i % f, y * f + Math.floor(i / f))));
     sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 256, 256); sg.fillStyle = sg.strokeStyle = '#fff'; sg.lineJoin = 'round'; sg.lineWidth = z > 12 ? 5 : 3;
     all.forEach((l, i) => { for (const b of [l?.building, l?.transportation]) if (b) for (let j = 0; j < b.length; j++) { const q = b.feature(j); if (b === l.transportation && q.properties.class !== 'pier') continue; const s = S / q.extent, X = i % f * S, Y = Math.floor(i / f) * S; sg.beginPath(); for (const g of q.loadGeometry()) g.forEach((v, w) => (w ? sg.lineTo(X + v.x * s, Y + v.y * s) : sg.moveTo(X + v.x * s, Y + v.y * s))); if (q.type === 3) sg.fill('evenodd'); sg.stroke(); } });
     const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] > 100 ? 1 : 0; return o;
@@ -78,8 +84,7 @@ const rails = new Map();
 function tracks(z, x, y) {
   const n = 2 ** z; x = (x % n + n) % n; if (y < 0 || y >= n) return Promise.resolve([]); const k = z + '/' + x + '/' + y; let p = rails.get(k); if (p) return p;
   p = (async () => {
-    const r = await fetch((await link()).replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(12000) }); if (r.status === 404 || r.status === 204) return []; if (!r.ok) throw new Error(r.status);
-    const l = new VectorTile(new Reader(new Uint8Array(await r.arrayBuffer()))).layers.transportation, out = []; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i), P = f.properties; if (f.type !== 2 || P.class !== 'rail' && P.class !== 'transit' || P.brunnel === 'tunnel' || ['tram', 'funicular'].includes(P.subclass)) continue; for (const g of f.loadGeometry()) for (const q of cutLine(g)) out.push(Object.assign(q.p.map((v) => [v.x / 16 - 0.5, v.y / 16 - 0.5]), { bridge: P.brunnel === 'bridge' || P.layer > 0 })); } return out;
+    const l = (await square(z, x, y))?.transportation, out = []; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i), P = f.properties; if (f.type !== 2 || P.class !== 'rail' && P.class !== 'transit' || P.brunnel === 'tunnel' || ['tram', 'funicular'].includes(P.subclass)) continue; for (const g of f.loadGeometry()) for (const q of cutLine(g)) out.push(Object.assign(q.p.map((v) => [v.x / 16 - 0.5, v.y / 16 - 0.5]), { bridge: P.brunnel === 'bridge' || P.layer > 0 })); } return out;
   })(); p.catch(() => rails.delete(k)); rails.set(k, p); if (rails.size > 60) rails.delete(rails.keys().next().value); return p;
 }
 const move = (l, x, y) => Object.assign(l.map(([u, v]) => [u + x, v + y]), { bridge: l.bridge });

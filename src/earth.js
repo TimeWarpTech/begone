@@ -4,14 +4,19 @@ import { faceDir, tileKey, TZ_MAX, zoomFor, lonLatOf, mercator } from './terrain
 
 const ELEV = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const PHOTO = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`;
-const decode = asker(new Worker(new URL('./pixelWorker.js', import.meta.url), { type: 'module' }));
+const helper = () => asker(new Worker(new URL('./pixelWorker.js', import.meta.url), { type: 'module' })), decode = helper();
+// Photos and heights have their own helpers, so neither waits for the other.
+const shapers = Array.from({ length: (navigator.hardwareConcurrency || 4) >= 6 ? 2 : 1 }, () => ({ ask: helper(), n: 0 })), line = [];
+/** Asks for the heights of one tile. What you need right now goes to the front of the line. */
+const shape = (m, first) => new Promise((ok, no) => { line[first ? 'unshift' : 'push']({ m, ok, no }); next(); });
+function next() { while (line.length) { const w = shapers.reduce((a, b) => (b.n < a.n ? b : a)); if (w.n >= 7) return; const q = line.shift(); w.n++; w.ask(q.m).then(q.ok, q.no).finally(() => { w.n--; next(); }); } }
 
 /** Real elevation, fetched as it is needed and shared with the terrain workers. */
 export class Elevation {
   constructor(pool, store) { this.pool = pool; this.store = store; this.wait = new Map(); this.used = new Map(); this.failed = new Set(); this.n = 0; }
-  _get(z, x, y) {
-    const k = tileKey(z, x, y); this.used.set(k, ++this.n); if (this.store.has(k) || this.failed.has(k)) return null; if (this.wait.has(k)) return this.wait.get(k);
-    const p = decode({ tile: { tpl: ELEV, z, x, y } }).then(({ a, flat }) => {
+  _get(z, x, y, first) {
+    const k = tileKey(z, x, y); this.used.set(k, ++this.n); if (this.store.has(k) || this.failed.has(k)) return null; if (this.wait.has(k)) { if (first) { const i = line.findIndex((q) => q.m.key === k); if (i > 0) line.unshift(line.splice(i, 1)[0]); } return this.wait.get(k); }
+    const p = shape({ key: k, tile: { tpl: ELEV, z, x, y } }, first).then(({ a, flat }) => {
       if (flat) a.flat = flat; this.store.set(k, a); this.pool.tile('earth', k, a, flat); this._trim();
     }).catch(() => { this.failed.add(k); setTimeout(() => this.failed.delete(k), 20000); }).finally(() => this.wait.delete(k));
     this.wait.set(k, p); return p;
@@ -28,6 +33,10 @@ export class Elevation {
     for (let a = 0; a <= 2; a++) for (let b = 0; b <= 2; b++) dirs.push(faceDir(f, (i + a / 2) / S * 2 - 1, (j + b / 2) / S * 2 - 1));
     const p = [...(z ? this._around(dirs, z) : []), ...(props ? this._around(dirs, TZ_MAX) : [])]; return p.length ? Promise.all(p) : null;
   }
+  /** Asks for every coarser level around one spot at once. Otherwise the ground would ask for them one after another while it gets sharper. */
+  ahead(d) { for (let z = 6; z < TZ_MAX; z++) { const n = 2 ** z, [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84) return; const [u, v] = mercator(lon, lat), x = Math.round(u * n), y = Math.round(v * n); for (const a of [-1, 0]) for (const b of [-1, 0]) if (y + b >= 0 && y + b < n) this._get(z, ((x + a) % n + n) % n, y + b, true); } }
+  /** Loads the full detail within `m` metres of a spot, before anything else. */
+  spot(d, m) { const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84.5) return null; const [u, v] = mercator(lon, lat), n = 2 ** TZ_MAX, U = u * n, V = v * n, r = m / (40075017 * Math.cos(lat * Math.PI / 180) / n), p = []; for (let x = Math.floor(U - r); x <= Math.floor(U + r); x++) for (let y = Math.max(0, Math.floor(V - r)); y <= Math.min(n - 1, Math.floor(V + r)); y++) p.push(this._get(TZ_MAX, (x % n + n) % n, y, true)); return Promise.all(p); }
   /** Loads the full detail around one direction, for choosing a landing spot. */
   region(d, tiles = 1) { const [lon, lat] = lonLatOf(d.x, d.y, d.z), [u, v] = mercator(lon, Math.max(-84, Math.min(84, lat))), n = 2 ** TZ_MAX, p = []; for (let a = -tiles; a <= tiles; a++) for (let b = -tiles; b <= tiles; b++) p.push(this._get(TZ_MAX, ((Math.floor(u * n) + a) % n + n) % n, Math.min(n - 1, Math.max(0, Math.floor(v * n) + b)))); return Promise.all(p); }
 }

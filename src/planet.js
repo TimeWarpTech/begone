@@ -19,21 +19,24 @@ export class TilePool {
   constructor() {
     this.workers = Array.from({ length: Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)) }, () => {
       const w = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' }); w.load = 0;
-      w.onmessage = ({ data }) => { w.load--; const cb = this.jobs.get(data.id); this.jobs.delete(data.id); cb(data); };
+      w.city = false; w.onmessage = ({ data }) => { w.load--; w.city = false; const cb = this.jobs.get(data.id); this.jobs.delete(data.id); this._next(); cb(data); };
       w.onerror = (e) => console.error('tile worker', e.message);
       return w;
     });
-    this.jobs = new Map(); this.id = 0;
+    this.jobs = new Map(); this.id = 0; this.ground = []; this.cities = [];
   }
   add(def, data) { const d = { ...def }; delete d.air; if (data?.tiles) data = { ...data, tiles: undefined }; for (const w of this.workers) w.postMessage({ def: d, data }); }
   /** Shares (or drops) one live elevation tile with every worker. */
   tile(name, key, data, flat) { for (const w of this.workers) w.postMessage({ tileFor: name, key, data, flat }); }
   /** Gives every worker a sharper elevation map of one world. */
   dem(name, dem) { for (const w of this.workers) w.postMessage({ demFor: name, dem }); }
-  get free() { return this.jobs.size < this.workers.length * 3; }
-  run(job, cb) {
-    const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a)), id = ++this.id;
-    w.load++; this.jobs.set(id, cb); w.postMessage({ id, ...job });
+  get free() { return this.ground.length < this.workers.length * 2; }
+  run(job, cb) { const id = ++this.id; this.jobs.set(id, cb); (job.city ? this.cities : this.ground).push({ id, ...job }); this._next(); }
+  /** Ground comes first. Houses take much longer, so some workers always stay free for the ground, and nothing ever waits behind houses. */
+  _next() {
+    const W = this.workers, give = (w, job) => { w.load++; w.postMessage(job); };
+    while (this.ground.length) { const w = W.filter((q) => !q.city && q.load < 2).sort((a, b) => a.load - b.load)[0]; if (!w) break; give(w, this.ground.shift()); }
+    while (this.cities.length && W.filter((q) => q.city).length < Math.max(1, W.length - (this.ground.length ? 2 : 1))) { const w = W.find((q) => !q.load); if (!w) break; w.city = true; give(w, this.cities.shift()); }
   }
 }
 
@@ -45,7 +48,7 @@ export class Planet {
     Object.assign(this, { scene, def, pool, name: def.name, R: def.R, gravity: def.gravity, landable: true, facts: def.facts });
     this.pos = new Vector3(...def.pos);
     this.sun = this.pos.scale(-1).normalize();
-    this.terrain = makeTerrain(def, data); pool.add(def, data);
+    this.terrain = makeTerrain(def, data); pool.add(def, data); this.trash = [];
     this.material = terrainMaterial(scene, def); this.farMaterial = terrainMaterial(scene, def, true); this.materials = [this.material, this.farMaterial];
     if (def.atmo) {
       this.sky = MeshBuilder.CreateSphere('sky-' + def.name, { diameter: 2, segments: 48 }, scene);
@@ -118,10 +121,14 @@ export class Planet {
 
   _drop(n) {
     if (n.kids) n.kids.forEach((k) => this._drop(k)); n.kids = null; n.dead = true;
-    n.mesh?.dispose(); n.props?.forEach((p) => this.discard(p)); this.live.delete(n);
+    this.live.delete(n); if (!n.mesh) return; n.mesh.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); this.trash.push(n);
   }
 
+  /** Throwing away hundreds of tiles at once would stop the picture, so it is spread out. */
+  _clean() { const t = performance.now(); while (this.trash.length && performance.now() - t < 1.5) { const n = this.trash.pop(); n.mesh.dispose(); n.props?.forEach((p) => this.discard(p)); } }
+
   update(ctx) {
+    this._clean();
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), up = cam.scale(1 / r), h = r - this.R;
     this.camH = h; this.frame = (this.frame ?? 0) + 1; this.propTiles.length = 0; this.wanted = [];
     for (const m of this.materials) { setAir(m, this, up, h); m.setVector3('uCenter', this.pos.subtract(ctx.focus)); }

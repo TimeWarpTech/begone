@@ -13,7 +13,7 @@ export class FlatMap {
   constructor(canvas, places, on) {
     Object.assign(this, { c: canvas, g: canvas.getContext('2d'), places, on, kind: 'street', space: null, art: new Map(), u: 0.5, v: 0.5, z: 4, tiles: new Map(), me: null, ship: null, mark: null });
     let from = null, moved = false; this.worker = new Worker(new URL('./mapWorker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data: d }) => { const t = this.art.get(d.k); if (!t) return; if (d.error) { setTimeout(() => this.art.delete(d.k), 4000); return; } t.image = d.image; t.names = d.names; t.ok = true; this.later(); };
+    this.worker.onmessage = ({ data: d }) => { const t = this.art.get(d.k); if (!t) return; if (d.error) { setTimeout(() => { this.art.delete(d.k); if (this.c.clientWidth) this.later(); }, 3000); return; } t.image = d.image; t.names = d.names; t.ok = true; this.later(); };
     canvas.onpointerdown = (e) => { from = [e.clientX, e.clientY, this.u, this.v]; moved = false; canvas.setPointerCapture(e.pointerId); this.over?.(null); };
     canvas.onpointermove = (e) => { this.last = [e.offsetX, e.offsetY]; if (!from) { this.over?.(this.space ? null : this.pick(e.offsetX, e.offsetY), e); return; } const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (Math.hypot(dx, dy) > 5) moved = true; canvas.classList.toggle('drag', moved); if (moved && this.space) { this.space.pan(e.clientX - (from[4] ?? from[0]), e.clientY - (from[5] ?? from[1])); from[4] = e.clientX; from[5] = e.clientY; } else if (moved) { const s = this.span(); this.u = wrap(from[2] - dx / s); this.v = clamp(from[3] - dy / s, 0.02, 0.98); this.draw(); } };
     canvas.onpointerup = (e) => { if (from && !moved) this.click(e); from = null; canvas.classList.remove('drag'); }; canvas.onpointercancel = () => { from = null; canvas.classList.remove('drag'); }; canvas.onpointerleave = () => this.over?.(null);
@@ -45,7 +45,7 @@ export class FlatMap {
   }
   _tile(z, x, y) {
     const k = `${z}/${x}/${y}`; let t = this.tiles.get(k); if (t) { this.tiles.delete(k); this.tiles.set(k, t); return t; }
-    t = new Image(); t.crossOrigin = 'anonymous'; t.onload = () => { t.ok = true; this.later(); }; t.onerror = () => setTimeout(() => this.tiles.delete(k), 4000); t.src = TILE(z, x, y); this.tiles.set(k, t);
+    t = new Image(); t.crossOrigin = 'anonymous'; t.onload = () => { t.ok = true; this.later(); }; t.onerror = () => setTimeout(() => { this.tiles.delete(k); if (this.c.clientWidth) this.later(); }, 3000); t.src = TILE(z, x, y); this.tiles.set(k, t);
     if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value); return t;
   }
   /** A street-map picture drawn by the worker. */

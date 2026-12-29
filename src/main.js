@@ -49,7 +49,9 @@ const tangent = (v, up) => { const t = flat(v, up); return t.lengthSquared() < 1
 const lonLat = (lon, lat) => { const a = lon * Math.PI / 180, b = lat * Math.PI / 180; return new Vector3(Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)); };
 
 const canvas = $('c');
-const engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', doNotHandleContextLost: true });
+/** Something went wrong while loading: says so on the loading screen, where a black page would say nothing. */
+const trouble = (t) => { $('splash').classList.remove('off', 'ready'); $('loadtext').textContent = t; };
+let engine; try { engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', doNotHandleContextLost: true }); } catch (e) { trouble('The 3D graphics did not start. Close other heavy tabs, then reload the page.'); throw e; }
 const saved = JSON.parse(localStorage.getItem('begone') ?? '{}'), NAMES = ['low', 'medium', 'high'], best = guess(engine); saved.quality = { fast: 'low', normal: 'auto', sharp: 'high' }[saved.quality] ?? saved.quality ?? 'auto';
 { const i = saved.quality === 'auto' ? Math.min(best, saved.auto ?? best) : NAMES.indexOf(saved.quality); use(i); Q.street = i ? 1024 : 512; Q.sky = i > 1 ? 2048 : 1024; }
 const scene = new Scene(engine);
@@ -94,6 +96,8 @@ const hourAt = (lon) => solarHour(lon, sunFrom());
 /** The direction with the most to look at: the biggest rise or drop a few km away. */
 const scenic = (p, d) => { const e = tangent(UP, d), f = Vector3.Cross(d, e), h0 = p.terrain.height(d.x, d.y, d.z); let best = e, top = -1; for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, v = e.scale(Math.cos(a)).add(f.scale(Math.sin(a))); let s = 0; for (const m of [700, 2000, 5000, 10000]) { const q = d.add(v.scale(m / p.R)).normalize(); s = Math.max(s, Math.abs(p.terrain.height(q.x, q.y, q.z) - h0) / (m + 2500)); } if (s > top) { top = s; best = v; } } return best; };
 let origin = [...STARTS].sort((a, b) => Math.abs(hourAt(a[1]) - 10) - Math.abs(hourAt(b[1]) - 10))[0];
+// After the graphics card stopped, the game goes on where you were.
+try { const b = JSON.parse(sessionStorage.getItem('begone.back')); sessionStorage.removeItem('begone.back'); if (b && isFinite(b[1]) && isFinite(b[2])) origin = b; } catch { /* a fresh start then */ }
 for (const d of NOVA) d.pos ??= [0, 0, 0];
 const sky = new DeepSky(scene), pool = new TilePool();
 const make = (d) => (d.type === 'rock' ? new Planet(scene, d, pool, dems[d.dem]) : d.type === 'giant' ? new Giant(scene, d, ringTex) : d.type === 'sun' ? new Star(scene, d) : new Hole(scene, d, sky));
@@ -110,7 +114,8 @@ const standOn = (P, d, r, walks) => { const g = P.ground(d); if (P !== home) ret
 /** Buildings push things out of their walls, but not something driving underneath them. */
 const walls = (local, r, lo, hi, w) => { const d = local.normalizeToNew(), t = tunnels.at(d, r); return t && (t.g - r > 0.4 || !t.seg.road.open) && r < t.g + 0.5 ? null : city.push(d, lo, hi, w); };
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
-status(`Flying to ${origin[0]}`, 0.35); await within(elevation.region(START), 9000); await within(Promise.all([city.around(START), tunnels.around(START)]), 7000);
+status(`Flying to ${origin[0]}`, 0.35); elevation.ahead(START); await within(elevation.spot(START, 2600), 9000);
+let settled = false; within(Promise.all([city.around(START), tunnels.around(START)]).catch(() => 0), 7000).then(() => { settled = true; }); // goes on while the ground takes shape
 systems[0].forEach((b) => b.setActive(true));
 
 // ---------- ship, player, crystals ----------
@@ -837,10 +842,10 @@ function step(dt) {
 }
 
 /** Loads the pictures and the exact ground of the worlds you are near, and frees those far behind. */
-const sharp = new Set(['earth']), needs = new Map();
+const sharp = new Set(['earth']), needs = new Map(); let opened = false; // the big pictures wait until the menu is there
 async function exact(b) { const n = b.def.dem; if (!n || sharp.has(n)) return; sharp.add(n); try { const d = await dem(n); b.refine(d); for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r; } catch { setTimeout(() => sharp.delete(n), 8000); } }
 function nearMaps() {
-  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.big ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
+  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.big && opened ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
   for (const [n, l] of needs) if (l !== 0.5) wantMap(scene, n, l); // 0.5: keep what is there
 }
 function floaters(focus, body, thick) {
@@ -864,6 +869,13 @@ function applyQuality() {
 }
 function setQuality() { governor.top = best; governor.level = Math.min(best, opts.auto ?? best); governor.extra = 1; governor.locked = false; governor.rest(); applyQuality(); }
 const keep = () => localStorage.setItem('begone', JSON.stringify(opts)); setQuality();
+// A graphics card that is too full, or a computer that slept, throws away everything that was drawn. The page then stays black for ever, so the game starts again at the same place, with less detail if it happens often.
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); engine.stopRenderLoop(); let past = []; try { past = JSON.parse(sessionStorage.getItem('begone.lost')) ?? []; } catch { /* first time */ } past = past.filter((t) => Date.now() - t < 6e5).concat(Date.now()); sessionStorage.setItem('begone.lost', JSON.stringify(past));
+  const me = whereAmI(); if (me) sessionStorage.setItem('begone.back', JSON.stringify([placeName(), me.lon, me.lat])); if (past.length > 1) { opts.quality = 'low'; keep(); }
+  if (past.length > 3) { trouble('The graphics card keeps stopping. Close other heavy tabs, then reload the page.'); return; } trouble(past.length > 1 ? 'The graphics card stopped. Starting again with less detail' : 'The graphics card stopped. Starting again where you were'); setTimeout(() => location.reload(), 1500);
+});
+const placeName = () => (places.near(whereAmI().lon, whereAmI().lat, 60, 1)[0]?.name ?? 'your place');
 // ---------- menu ----------
 let view = 'ground', dive = null, spin = 0;
 /** Where the camera is while a menu is open: above the turning Earth, around the ship in the hangar, or diving down to the player. */
@@ -1032,8 +1044,11 @@ function openSpot(d0, f, tries = 160) {
 }
 /** Puts the ship, the player and the Earth crystal at a real place, once its ground has loaded. */
 async function travel(s) {
-  if ($('play').disabled) return; dropCar(); player.chute = false; ship.coast = false; volcanoes.told.clear(); $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show(root()); view = 'ground'; home.hold = false;
-  const near = lonLat(s[1], s[2]); await within(elevation.region(near), 9000); status(`Building ${s[0]}`, 0.5); await within(Promise.all([city.around(near), tunnels.around(near)]), 8000); status('Shaping the ground', 0.7);
+  if ($('play').disabled) return; try { await trip(s); } catch (e) { console.error(e); $('splash').classList.add('off'); $('play').disabled = false; begin(); say('The trip did not work. Try again.'); }
+}
+async function trip(s) {
+  dropCar(); player.chute = false; ship.coast = false; volcanoes.told.clear(); $('play').disabled = true; $('splash').classList.remove('off'); status(`Flying to ${s[0]}`, 0.15); show(root()); view = 'ground'; home.hold = false;
+  const near = lonLat(s[1], s[2]); elevation.ahead(near); await within(elevation.spot(near, 2600), 9000); status(`Building ${s[0]}`, 0.5);
   if (sysId) { bodies.forEach((b) => b.setActive(false)); sysId = 0; bodies = systems[0]; bodies.forEach((b) => b.setActive(true)); sky.set(0); }
   if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); }
   const c = crystals.find((q) => q.planet === home); if (!c.taken) { c.dir = home.findSpot(near, 2500 / home.R, Math.random, 3); c.r = home.ground(c.dir).r; c.node.rotationQuaternion = look(tangent(FWD, c.dir), c.dir); }
@@ -1045,20 +1060,22 @@ async function travel(s) {
   if (wet || sight) { mode = 'ship'; astro.root.setEnabled(false); }
   else { mode = 'foot'; astro.root.setEnabled(true); const f = ship.pos.add(rot(new Vector3(5, 0, -11), ship.q)).subtract(home.pos).normalize(); Object.assign(player, { planet: home, up: f, pos: home.pos.add(f.scale(home.ground(f).r)), v: Vector3.Zero(), vr: 0, heading: rot(FWD, ship.q), face: rot(FWD, ship.q), pitch: 0.06, grounded: true }); }
   cockpit = false; warp = 0; camQ = ship.q.clone(); blend = 1; camAbs = ship.pos.clone(); home.finest = 0;
+  const built = within(Promise.all([city.around(near), tunnels.around(near)]).catch(() => 0), 8000); // only now, or the houses would be thrown away as too far
   const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); while (home.finest < home.terrain.maxLevel - 1 && performance.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 100));
   while (mode === 'foot' && !streets.known(ship.pos.subtract(home.pos).normalize()) && performance.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 100));
-  if (mode === 'foot') clearSpot();
+  await built; if (mode === 'foot') clearSpot();
   $('splash').classList.add('off'); $('play').disabled = false; started = false; begin();
 }
 const test = { speed: 1 }; // fast-forward used by automated tests
-let drawnAt = 0, countN = 0, countT = 0;
+const told = new Set(); let drawnAt = 0, countN = 0, countT = 0;
 engine.runRenderLoop(() => {
   // Behind an open menu 30 pictures a second are plenty.
   const now = performance.now(), gap = now - drawnAt; if (started && !playing && !dive && gap < 30) return; drawnAt = now;
   if (playing && !document.hidden) { if (opts.quality === 'auto') governor.frame(gap); } else governor.rest();
   countN++; if (now - countT > 500) { $('fps').textContent = opts.fps ? `${Math.round(countN / (now - countT) * 1000)} fps` : ''; countN = 0; countT = now; }
-  for (let i = 0; i < test.speed; i++) step(Math.min(0.05, engine.getDeltaTime() / 1000)); scene.render(); });
+  // One mistake in one frame must not stop the picture.
+  try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, engine.getDeltaTime() / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } scene.render(); });
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
-const ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1) { clearInterval(ready); clearSpot(); $('play').disabled = false; loaded(); } }, 100);
+const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; clearSpot(); $('play').disabled = false; loaded(); } }, 100);
 if (import.meta.env.DEV) window.__game = { ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

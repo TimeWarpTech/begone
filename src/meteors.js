@@ -1,13 +1,16 @@
 import { Vector3, MeshBuilder, Quaternion } from './babylon.js';
 import { shader } from './shaders.js';
 import { mat } from './models.js';
+import { fromStars } from './clock.js';
 
 const dot = Vector3.Dot, rnd = (a, b) => a + Math.random() * (b - a);
 const side = (up) => { const v = new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), t = v.subtract(up.scale(dot(v, up))); return t.lengthSquared() < 1e-6 ? side(up) : t.normalize(); };
 const aimQ = (f) => { const z = f.normalizeToNew(), x = Vector3.Cross(Math.abs(z.y) < 0.9 ? Vector3.Up() : Vector3.Right(), z).normalize(); return Quaternion.RotationQuaternionFromAxis(x, Vector3.Cross(z, x), z); };
 
-// Yearly showers: day of the year, how many days they last, and shooting stars per hour at their best under a dark sky (International Meteor Organization).
-const SHOWERS = [[2.6, 0.6, 110], [111.5, 1.5, 18], [125, 4, 50], [210, 6, 25], [223.5, 2.5, 100], [293.5, 5, 20], [320.5, 2, 12], [346.8, 1.6, 150], [355.5, 1, 10]];
+// Yearly showers (International Meteor Organization): day of the year, how many days they last, shooting stars per hour at their best under a dark sky with their point right above you,
+// the point among the stars they all come from (right ascension, declination) and their speed in km/s.
+const SHOWERS = [[2.6, 0.6, 110, 230, 49, 41], [111.5, 1.5, 18, 271, 34, 49], [125, 4, 50, 338, -1, 66], [210, 6, 25, 340, -16, 41], [223.5, 2.5, 100, 48, 58, 59], [293.5, 5, 20, 95, 16, 66], [320.5, 2, 12, 152, 22, 71], [346.8, 1.6, 150, 112, 33, 35], [355.5, 1, 10, 217, 76, 33]];
+const RAD = Math.PI / 180, FAINT = 2.2; // for each magnitude fainter there are this many times more
 /**
  * Random meteors, at realistic speeds.
  * burn: shooting star that dies high up. fall: reaches the ground. rock: tumbles past the ship in space. dive: comet falling into a star.
@@ -29,7 +32,10 @@ export class Meteors {
   spawn(kind, s) {
     const g = this.free.pop(); if (!g) return null;
     const { body, focus, up, vel } = s, m = { kind, g, t: 0, body, glow: 0, spin: side(up), hit: false };
-    if (kind === 'burn' || kind === 'fall') {
+    if (kind === 'burn' && s.from) { // a real one: it glows between about 115 and 80 km, for less than a second
+      const v = s.from.speed, w = s.from.way, high = 85 + v * 0.45, low = Math.max(76, high - rnd(10, 24)), a = Math.sqrt(Math.random()) * 190e3, d = focus.subtract(body.pos).add(side(up).scale(a)).normalize(), steep = Math.max(0.12, dot(w, d));
+      m.real = true; m.mag = s.from.mag; m.speed = v * 1000; m.vel = w.scale(-m.speed); m.life = Math.min(2.5, (high - low) / v / steep); m.end = body.pos.add(d.scale(body.R + low * 1000)); m.pos = m.end.subtract(m.vel.scale(m.life)); m.size = 0.01;
+    } else if (kind === 'burn' || kind === 'fall') {
       const near = kind === 'fall' ? rnd(250, 2600) : rnd(15000, 90000), d = focus.subtract(body.pos).add(side(up).scale(near)).normalize(), slant = d.scale(1).add(side(d).scale(rnd(0.4, 1.3))).normalize();
       m.end = body.pos.add(d.scale(kind === 'fall' ? body.ground(d).r : body.R + rnd(38000, 60000))); m.speed = rnd(12000, 21000); m.vel = slant.scale(-m.speed);
       m.life = kind === 'fall' ? 4.2 : rnd(1.1, 2.4); m.pos = m.end.subtract(m.vel.scale(m.life)); m.size = kind === 'fall' ? rnd(2, 5) : 0.4;
@@ -49,9 +55,15 @@ export class Meteors {
   turn(at, way) { for (const m of this.items) { m.pos = at(m.pos); m.vel = way(m.vel); if (m.end) m.end = at(m.end); } for (const b of this.blasts) b.pos = at(b.pos); }
   shift(body, d) { for (const m of this.items) if (m.body === body) { m.pos = m.pos.add(d); if (m.end) m.end = m.end.add(d); } for (const b of this.blasts) b.pos = b.pos.add(d); }
 
-  /** How many shooting stars an eye sees in an hour right now: a few from everywhere, and more on the nights of the yearly showers. */
-  rate(t, sinSun) { if (sinSun > -0.1) return 0; const d = new Date(t), day = (t - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5; let n = 7; for (const [at, wide, top] of SHOWERS) { let q = Math.abs(day - at); q = Math.min(q, 365 - q); n += top * 0.6 * Math.exp(-((q / wide) ** 2)); } return n; }
-  _real(dt, s) { if (!s.air || s.body.name !== 'Earth' || s.h > 70000) return; const n = this.rate(s.time, s.sinSun); if (Math.random() < n / 3600 * dt * Math.min(60, s.pace)) this.spawn('burn', s); }
+  /** Where shooting stars come from right now and how many an eye sees in an hour: a few from everywhere, and more on the nights of the yearly showers. `limit`: the faintest star that shows. */
+  rates(t, up, limit) {
+    const d = new Date(t), day = (t - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5, dim = FAINT ** (Math.min(limit, 6.5) - 6.5), out = [{ n: 10 * dim }];
+    for (const [at, wide, top, ra, dec, speed] of SHOWERS) { let q = Math.abs(day - at); q = Math.min(q, 365.25 - q); if (q > wide * 3) continue; const c = Math.cos(dec * RAD), way = new Vector3(...fromStars([c * Math.cos(ra * RAD), Math.sin(dec * RAD), c * Math.sin(ra * RAD)])), high = dot(way, up); if (high > 0.03) out.push({ n: top * Math.exp(-((q / wide) ** 2)) * high * dim, way, speed }); } return out;
+  }
+  _real(dt, s) {
+    if (!s.air || s.body.name !== 'Earth' || s.h > 70000 || s.limit < -2) return; if ((this.look = (this.look ?? 0) - dt) <= 0 || Math.abs(s.time - this.at) > 6e5) { this.look = 5; this.at = s.time; this.now = this.rates(s.time, s.up, s.limit); }
+    for (const q of this.now) if (Math.random() < q.n / 3600 * dt * Math.min(60, s.pace)) { const way = q.way ?? side(s.up).scale(rnd(0.3, 1.5)).add(s.up).normalize(); this.spawn('burn', { ...s, from: { way, speed: q.speed ?? rnd(18, 60), mag: Math.max(-6, Math.min(s.limit, 6) + Math.log(Math.random()) / Math.log(FAINT)) } }); }
+  }
   _choose(s) {
     if (s.body.def.type === 'sun') return s.h > 0 && s.h < s.body.R * 14 ? 'dive' : null;
     if (s.body.landable && s.h < 70000) return s.air && Math.random() < 0.72 ? 'burn' : 'fall';
@@ -75,11 +87,13 @@ export class Meteors {
       }
       if (gone || m.t > 1e8) { for (const q of [rock, trail, glow]) q.setEnabled(false); this.free.push(m.g); return false; }
       const at = m.pos.subtract(s.focus), dist = Vector3.Distance(m.pos, s.cam), dive = m.kind === 'dive';
-      const h = m.pos.subtract(m.body.pos).length() - m.body.R, hot = m.landed || m.kind === 'rock' ? 0 : dive ? 1 : s.air ? Math.min(1, Math.max(0, (105000 - h) / 25000)) * (m.kind === 'burn' ? Math.min(1, (m.life - m.t) * 4) : 1) : 0;
+      const h = m.pos.subtract(m.body.pos).length() - m.body.R, hot = m.landed || m.kind === 'rock' ? 0 : dive ? 1 : s.air ? Math.min(1, Math.max(0, (105000 - h) / 25000)) * (m.kind === 'burn' ? Math.min(1, (m.life - m.t) * 4) : 1) : 0, force = m.real ? Math.min(3, 0.62 * 10 ** (-0.2 * (m.mag - 1))) * Math.min(1, m.t * 9, (m.life - m.t) * 12) : 0;
       rock.setEnabled(m.kind !== 'burn' && dist < 60000); rock.position = at; rock.scaling.setAll(m.size); rock.rotationQuaternion = Quaternion.RotationAxis(m.spin, m.landed ? m.life : m.t * 0.9);
       const cool = m.landed ? Math.max(0, 1 - (m.t - m.life) / 25) : hot; rock.material.emissiveColor.set(cool * 1.2, cool * 0.35, cool * 0.05);
       trail.setEnabled(hot > 0.01); glow.setEnabled(hot > 0.01);
-      if (hot > 0.01) {
+      if (m.real) { // a thin line, and only the brightest ones have a glow
+        const show = force > 0.02, dir = m.vel.normalizeToNew(), len = m.speed * Math.min(0.3, m.t + 0.02), wide = dist * (0.0017 + 0.0015 * force); trail.setEnabled(show); glow.setEnabled(show && m.mag < 1); if (show) { trail.scaling.set(wide, wide, len); trail.rotationQuaternion = aimQ(dir); trail.position = at.subtract(dir.scale(len * 0.46)); trail.material.setFloat('uAmt', force * 1.7); glow.position = at; glow.rotationQuaternion = s.q; glow.scaling.setAll(dist * 0.02 * (1 - m.mag * 0.5)); glow.material.setFloat('uAmt', Math.min(1.3, force)); }
+      } else if (hot > 0.01) {
         const dir = m.vel.normalizeToNew(), len = dive ? m.body.R * 0.45 : m.speed * 0.5, wide = dive ? m.body.R * 0.03 : Math.max(m.size * 6, dist * 0.004); trail.scaling.set(wide, wide, len); trail.rotationQuaternion = aimQ(dir); trail.position = at.subtract(dir.scale(len * 0.46)); trail.material.setFloat('uAmt', hot * 1.7);
         glow.position = at; glow.rotationQuaternion = s.q; glow.scaling.setAll(dive ? m.body.R * 0.5 : dist * (m.kind === 'fall' ? 0.35 : 0.14)); glow.material.setFloat('uAmt', hot * 1.3);
       }

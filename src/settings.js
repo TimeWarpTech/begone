@@ -49,6 +49,7 @@ const WORLD = [
     ['trees', 'Trees and plants', 'Forests, parks and the trees in the streets.', 'Graphics card: high'],
     ['life', 'Animals', 'Animals that live in the place where you are.', 'Processor: low'],
     ['rain', 'Rain, snow and storms', 'What falls from the sky right now in the real place. The clouds stay.', 'Graphics card: low'],
+    ['tides', 'Tides', 'The Moon and the Sun raise and lower the sea, as at the real coast. Off keeps the sea at its middle height.', ''],
     ['aurora', 'Northern and southern lights', 'Only seen when they are really there.', 'Graphics card: medium'],
     ['cityGlow', 'City light in the night sky', 'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.', ''],
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],

@@ -882,7 +882,7 @@ function updateHud() {
   write('life', `${life.seen.size}/${SPECIES.length - 1}`);
   write('place', far ? (sysId ? deepPlace(hh) : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : ''));
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
-  const wx = here === home && !far ? weather.air(hh) : null; let env = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) env += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) env += ` · ${sea.text}`; } write('env', env);
+  const wx = here === home && !far ? weather.air(hh) : null; let env = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) env += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && shore(d)) { env += ` · ${sea.text}`; tideNews(hh); } } write('env', env);
   write('crystals', `${crystals.filter((c) => c.taken).length}/${crystals.length}`);
   const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); write('alt', car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : '')); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
@@ -903,6 +903,17 @@ function updateHud() {
 }
 
 /** Colour of sunlight after it crosses the air to height h (km), matching the planet shader. */
+let shoreAt = null, isShore = false;
+/** Is there sea here or within 250 m? */
+function shore(d) {
+  if (shoreAt && Vector3.DistanceSquared(d, shoreAt) < (25 / home.R) ** 2) return isShore; shoreAt = d.clone(); const e = tangent(UP, d), n = Vector3.Cross(d, e), wet = (q) => { const h = home.terrain.height(q.x, q.y, q.z); return tidal(h) >= 0 || home.ground(q).liquid; };
+  return isShore = wet(d) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => wet(d.add(e.scale(a * 250 / home.R)).addInPlace(n.scale(b * 250 / home.R)).normalize()));
+}
+let tideTold = 0; // the Moon is only explained once per visit, where the sea moves a lot
+function tideNews(h) {
+  const q = sea.tide; if (tideTold || !q?.moon || q.swing < 2 || h > 300 || !playing || Math.abs(sea.gap[0]) > 0.05) return; tideTold = 1; const spring = q.moon.kind === 'spring', much = tall(q.swing, 1);
+  say(spring ? 'Spring tide' : 'Neap tide', spring ? `${q.moon.moon === 'full Moon' ? 'Full' : 'New'} Moon: the Moon and the Sun pull together. The sea moves ${much} up and down here` : `Half Moon: the Moon and the Sun pull against each other. The sea moves ${much} up and down here`, 8000);
+}
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']; let passing = null;
 function satellites(dt, dim, onEarth, up) {
   const S = craft.sats, e = camAbs.subtract(home.pos), v = toLocal(home, e), on = !sysId && World.craft && e.length() < 3e7; S.tick(dt, opened && World.craft); S.lights(clock.t, [v.x, v.y, v.z], earthSun(), camera.position, dim, on && dim.dim > 0.02 && dim.limit > -4, (x, y, z) => toWorld(home, new Vector3(x, y, z)));

@@ -2,6 +2,7 @@
 import { Matrix, Vector3 } from './babylon.js';
 import { clock, turning } from './clock.js';
 import { axesOf, into } from './spin.js';
+import { shadeFor } from './shade.js';
 const UNTURNED = Matrix.Identity(), PLAIN = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)], dot = Vector3.Dot;
 /** The axes of a world inside the game's axes: longitude 0, the pole and 90° east. Null when they are the same. */
 export function basisOf(b) {
@@ -13,7 +14,7 @@ export function toWorld(b, d) { const q = basisOf(b); return q ? q[0].scale(d.x)
 export function toLocal(b, d) { const q = basisOf(b); return q ? new Vector3(dot(d, q[0]), dot(d, q[1]), dot(d, q[2])) : d; }
 /** Prepares a world for drawing: returns the camera and the centre of the picture in the world's own axes. */
 export function turned(b, ctx, materials) {
-  const q = basisOf(b); b.light = toLocal(b, b.sun);
+  const q = basisOf(b); b.light = toLocal(b, b.sun); shadeFor(b, materials, (v) => toLocal(b, v));
   if (!q) { if (b.wasTurned !== false) { b.wasTurned = false; for (const m of materials) m.setMatrix('uTurn', UNTURNED); } return ctx; }
   b.wasTurned = true; const [X, P, E] = q, M = Matrix.FromValues(X.x, X.y, X.z, 0, P.x, P.y, P.z, 0, E.x, E.y, E.z, 0, 0, 0, 0, 1), eye = toLocal(b, ctx.cam.subtract(ctx.focus)), f = toLocal(b, ctx.view.f);
   for (const m of materials) { m.setMatrix('uTurn', M); m.setVector3('uCam', eye); m.setVector3('uFwd', f); }

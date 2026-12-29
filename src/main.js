@@ -26,6 +26,7 @@ import { Meteors } from './meteors.js';
 import { clock, planetPos, moonOffset, fromStars, fromGame, solarHour, earthSun, turning, turnFrame } from './clock.js';
 import { into, outOf, rateOf } from './spin.js';
 import { toWorld, starTurn } from './turned.js';
+import { daylight, free, sunFree, shadeWorlds } from './shade.js';
 import { FarLights } from './farlights.js';
 import { Elevation, Photos, Places } from './earth.js';
 import { Life, SPECIES } from './life.js';
@@ -142,6 +143,7 @@ const crystals = systems.flatMap((list, s) => list.filter((b) => b.landable && !
 }));
 
 for (const b of [...systems[1], ...systems[0].filter((q) => q.def.type === 'sun' || q.def.type === 'hole')]) b.still = true; // these do not turn
+shadeWorlds(systems[0]);
 const crystalId = (c) => `${c.sys}:${c.planet.name}`;
 const GEAR = 2.0;
 const chute = MeshBuilder.CreateSphere('chute', { diameter: 6, segments: 10, slice: 0.4, sideOrientation: Mesh.DOUBLESIDE }, scene); chute.scaling.y = 0.75; chute.material = mat(scene, 'chute', '#ff8a1e'); chute.material.backFaceCulling = false; chute.setEnabled(false);
@@ -638,7 +640,7 @@ let roofed = false; // under a bridge it stays dry
 const moonDir = new Vector3(), moonU = new Vector4(); let dusk = 0, moonGain = 0, moonK = 0, eveningSet = 0; const AMB = home.def.atmo.amb, ambNow = new Vector3(...AMB);
 function evening(u, h) {
   const s = dot(u, home.sun), air = Math.exp(-Math.max(0, h) / 25000), moon = systems[0].find((b) => b.name === 'Moon'); dusk = smooth(0.12, -0.1, s) * air; moonDir.copyFrom(moon.pos).subtractInPlace(camAbs).normalize();
-  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air; moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
+  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air * (0.03 + 0.97 * sunFree(moon, moon.pos)); moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
   ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
   const g = 0.85 * (1 + 3 * smooth(0.02, -0.12, s) * air); if (Math.abs(g - moonGain) > 0.01) { moonGain = g; for (const m of moon.materials) m.setVector4('uLook', { x: 1, y: moon.def.sat, z: g, w: 0 }); } // a dark-adapted eye sees the Moon dazzling white
 }
@@ -752,6 +754,11 @@ function updateHud() {
 }
 
 /** Colour of sunlight after it crosses the air to height h (km), matching the planet shader. */
+let eyes = null, seenEclipse = ''; // the world your eyes are used to, and the eclipse you were told about
+function eclipses(body, open, up, mu) {
+  if (sysId || !playing || body !== home || ship.alt > 100e3 && mode === 'ship') return; const moon = byName('Moon'), m = moon.pos.subtract(player.planet === home && mode === 'foot' ? player.pos : ship.pos).normalize(), what = open < 0.97 && mu > 0 ? 'sun' : dot(m, up) > 0.03 && sunFree(moon, moon.pos) < 0.9 ? 'moon' : ''; if (what === seenEclipse) return; seenEclipse = what;
+  if (what) say(what === 'sun' ? 'Eclipse of the Sun' : 'Eclipse of the Moon', what === 'sun' ? 'The Moon is moving in front of the Sun' : 'The Moon is in the shadow of the Earth', 7000);
+}
 function sunColor(def, h, mu) {
   const a = def.atmo, R = def.R / 1000, s = Math.sqrt(1 - mu * mu), tan = mu < 0 ? h - (R + h) * (1 - s) : 1e3, open = smooth(-0.0012 * R, 0.0004 * R, tan); if (!a || !a.ext && !a.ray) return [open, open, open];
   const chap = (X) => { const c = Math.sqrt(1.5708 * X); return mu >= 0 ? c / ((c - 1) * mu + 1) : 2 * c * Math.exp(Math.min(60, X * (1 - s))) - c / ((c - 1) * -mu + 1); };
@@ -810,15 +817,18 @@ function step(dt) {
   trains.draw(focus); traffic.draw(focus); parked.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
+  // How much of the Sun is free here, and how far the eye has opened to make up for it.
+  const open = body.still ? 1 : sunFree(body, focus) * (body.def.type === 'rock' ? 1 : free(focus, body.pos, body.R)), used = body.still ? 1 : 1 + (Math.min(7, Math.max(open, 1e-3) ** -0.65) - 1) * (a ? thick : hk < 50 ? 1 : 0), light = daylight(body) * used, total = body === home ? smooth(0.03, 0, open) * thick : 0;
+  if (eyes !== body) { if (eyes) eyes.gain = 1; eyes = body; } body.gain = used; eclipses(body, open, up, mu);
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
-  sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; const dull = body === home && hk < 14 ? weather.dim ?? 0 : 0; sunLight.intensity = 1.1 * (1 - over) * (1 - dull) * (1 - deep * 0.95);
+  sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; const dull = body === home && hk < 14 ? weather.dim ?? 0 : 0; sunLight.intensity = 1.1 * light * open * (1 - over) * (1 - dull) * (1 - deep * 0.95);
   if (body === home && !sysId && moonK > 0.01 && mu < -0.03) { sunLight.direction = moonDir.scale(-1); sunLight.position = moonDir.scale(250); sunLight.diffuse.set(0.55, 0.68, 1); sunLight.intensity = 0.09 * moonK * (1 - dull * 0.9); } // moonlight, with its own shadows
   const inside = mode === 'foot' && body === home ? tunnels.at(up, r + 0.5) : null, dark = inside ? !inside.open && r < inside.g - 2 : mode === 'foot' && body === home && r < home.ground(up).r - 3; shade += ((dark ? 1 : 0) - shade) * ease(5, dt); sunLight.intensity *= 1 - shade;
-  ambient.direction = up; ambient.intensity = 1 - shade * 0.45 + (body === home ? weather.flash * (1 - shade) * 0.5 : 0); const k = thick * day * (1 + over * 1.4 + dull * 0.5) * (body === home ? 1 + dusk * 1.3 : 1); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
+  ambient.direction = up; ambient.intensity = 1 - shade * 0.45 + (body === home ? weather.flash * (1 - shade) * 0.5 : 0); const k = light * (open * 0.97 + 0.03) * thick * day * (1 + over * 1.4 + dull * 0.5) * (body === home ? 1 + dusk * 1.3 : 1); ambient.diffuse.set(0.07 + (amb[0] * 1.1 + 0.12) * k, 0.07 + (amb[1] * 1.1 + 0.1) * k, 0.08 + (amb[2] * 1.1 + 0.03) * k); ambient.groundColor = ambient.diffuse.scale(0.5);
   const nearGround = body.landable && (mode === 'foot' || ship.alt < 200), lamp = nearGround ? Math.max(shade * 0.5, 1 - smooth(-0.1, 0.12, mu)) : 0, nose = mode === 'ship' ? rot(FWD, ship.q) : player.heading;
   torch.intensity = lamp; torch.position = up.scale(mode === 'ship' ? 1 : 2.2); torch.direction = nose.subtract(up.scale(0.18)).normalize();
 
-  const camF = rot(FWD, camera.rotationQuaternion), ctx = { cam: camAbs, focus, q: camera.rotationQuaternion.clone(), stars: starTurn(!!sysId) }; if (a && !sysId) { const m = Math.max(...sc, 1e-4); ctx.tint = Vector3.Lerp(Vector3.OneReadOnly, new Vector3(sc[0] / m, sc[1] / m, sc[2] / m), thick); }
+  const camF = rot(FWD, camera.rotationQuaternion), ctx = { free: open, eye: used, cam: camAbs, focus, q: camera.rotationQuaternion.clone(), stars: starTurn(!!sysId) }; if (a && !sysId) { const m = Math.max(...sc, 1e-4); ctx.tint = Vector3.Lerp(Vector3.OneReadOnly, new Vector3(sc[0] / m, sc[1] / m, sc[2] / m), thick); }
   for (const m of live) { m.setVector3('uCam', camera.position); m.setVector3('uFwd', camF); m.setFloat('uTime', time % 3600); }
   if (!sysId) {
     const e = camAbs.subtract(home.pos), l = e.length(), eh = l - home.R, d = e.scale(1 / l); if (eh < 6e6) photos.update(d, Math.max(0, eh), photoMats); streets.update(d, eh, mode === 'ship' ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0);
@@ -833,7 +843,7 @@ function step(dt) {
   if (frame % 30 === 1) nearMaps();
   updateEarth(dt, focus, body);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', Q.shadow && (nearGround || ship.alt < 300) ? 1 : 0); }
-  const starlight = onEarth ? (1 - veil * smooth(-0.3, -0.09, mu)) * (1 - 0.4 * moonK) : 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0); sky.update(camera.position, starlight, ctx.stars, veil);
+  const starlight = onEarth ? (1 - veil * smooth(-0.3, -0.09, mu) * (1 - 0.35 * total)) * (1 - 0.4 * moonK) : 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0); sky.update(camera.position, starlight, ctx.stars, veil);
   if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? [...traffic.meshes, ...parked.meshes] : []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
 
   for (const c of crystals) {
@@ -1123,4 +1133,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; if (goOn) resume(); else loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };

@@ -55,7 +55,8 @@ export class Star extends Body {
   update(ctx) {
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
     this.mesh.position = at; this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000);
-    const tint = ctx.tint ?? Vector3.OneReadOnly; this.mesh.material.setVector3('uTint', tint); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(r > this.R); this.glare.material.setFloat('uAmt', Math.min(1.6, 0.35 + 0.65 * (1.5e11 / r) ** 0.35));
+    const tint = ctx.tint ?? Vector3.OneReadOnly, white = Math.min(1, ((ctx.eye ?? 1) - 1) / 5); // in a total eclipse the crown of the Sun is white
+    this.mesh.material.setVector3('uTint', tint.scale(ctx.eye ?? 1).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(r > this.R); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 / r) ** 0.35));
   }
 }
 

@@ -2,6 +2,7 @@
 import { Mesh, VertexData } from './babylon.js';
 import { AU } from './orbits.js';
 import { shader } from './shaders.js';
+import { sunFree } from './shade.js';
 
 // Brightness (magnitude) at 1 AU from the Sun and from the eye, fully lit. Planets from JPL, small worlds rounded.
 const V0 = { Mercury: -0.6, Venus: -4.47, Earth: -3.86, Moon: 0.21, Mars: -1.52, Jupiter: -9.4, Saturn: -8.88, Uranus: -7.19, Neptune: -6.87, Pluto: -1, Ceres: 3.34, Vesta: 3.2, Pallas: 4.1, Hygiea: 5.6, Eros: 10.4, Haumea: 0.2, Makemake: -0.2, Eris: -1.1, Halley: 14, Bennu: 20, Ryugu: 19, Io: -1.7, Europa: -1.4, Ganymede: -2.1, Callisto: -1, Titan: -1.2, Rhea: 0.1, Iapetus: 1.5, Enceladus: 2.1, Triton: -1.2, Charon: 1, Titania: 1, Oberon: 1.2, Miranda: 3.6, Phobos: 11.8, Deimos: 12.9 };
@@ -16,7 +17,7 @@ export class FarLights {
   update(bodies, eye, at, dim, on) {
     this.mesh.setEnabled(on); if (!on) return; this.mesh.position = at; this.mesh.material.setFloat('uDim', dim); if (this.wait-- > 0) return; this.wait = 4; let i = 0;
     for (const b of bodies) {
-      const v = V0[b.name]; if (v === undefined || i >= N) continue; const x = b.pos.x - eye.x, y = b.pos.y - eye.y, z = b.pos.z - eye.z, l = Math.hypot(x, y, z), s = Math.hypot(b.pos.x, b.pos.y, b.pos.z); if (b.R / l > 0.0012) continue;
+      const v = V0[b.name]; if (v === undefined || i >= N || sunFree(b, b.pos) < 0.02) continue; const x = b.pos.x - eye.x, y = b.pos.y - eye.y, z = b.pos.z - eye.z, l = Math.hypot(x, y, z), s = Math.hypot(b.pos.x, b.pos.y, b.pos.z); if (b.R / l > 0.0012) continue;
       const c = Math.min(1, Math.max(-1, (x * b.pos.x + y * b.pos.y + z * b.pos.z) / l / s)), a = Math.acos(c), lit = Math.max(1e-4, (Math.sin(a) + (Math.PI - a) * c) / Math.PI), m = v + 5 * Math.log10(l * s / AU / AU) - 2.5 * Math.log10(lit); if (m > 7) continue;
       const k = Math.min(9, 3 * 10 ** (-0.2 * (m - 1))), h = b.def.glint ?? '#ffffff', size = 0.0011 * (0.75 + 0.22 * Math.min(6, Math.max(0, 3 - m)));
       for (let q = 0; q < 4; q++) { const p = (i * 4 + q) * 3, o = (i * 4 + q) * 4; this.pos[p] = x / l; this.pos[p + 1] = y / l; this.pos[p + 2] = z / l; for (let e = 0; e < 3; e++) this.col[o + e] = (0.35 + 0.65 * parseInt(h.slice(1 + e * 2, 3 + e * 2), 16) / 255) * k; this.col[o + 3] = size; } i++;

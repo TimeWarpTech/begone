@@ -40,6 +40,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Surfaces of the moons and Pluto are NASA maps. Parts that no spacecraft has photographed have the average colour. Hills and craters of the small worlds, Mercury and Venus are invented, and so is the shape of small asteroids: here they are round.
 - Shooting stars come at the real rate for the date, with the yearly showers. The options have an action version with invented rocks.
 - Every planet and moon turns at its own real speed around its own tilted axis (`src/spin.js`, IAU values), so the Moon always shows us the same side and a day on Mars lasts 24.6 hours. For a few small worlds only the length of the day is real, because their axis is not well known.
+- Sunlight gets weaker with distance and stronger near the Sun. The drop is softened, because eyes get used to dim light (real sunlight at Pluto is about 1,200 times weaker). Worlds hide the Sun from each other (`src/shade.js`): eclipses of the Sun and Moon happen at their real date and place, and moons throw their shadow on Jupiter.
 - Not real yet: the black hole is invented.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.

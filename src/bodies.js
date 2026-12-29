@@ -10,6 +10,7 @@ const table = (rows, M) => (h) => {
   const P = Math.exp(Math.log(a[1]) + (Math.log(b[1]) - Math.log(a[1])) * t), T = a[2] + (b[2] - a[2]) * Math.min(1, t);
   return { T, P, rho: P * M / (8.314 * T) };
 };
+// The fast spin makes the gas giants flat. shape: [radius at the equator, radius at the poles (both at 1 bar, IAU), mass times G, J2 = how much the bulge bends the gravity (NASA/JPL)]. R stays the mean radius.
 // Gas giants: altitude is measured from the 1-bar level; below it the gas warms along an adiabat.
 const giantAir = (T1, H, lapse, M) => (h) => {
   const T = h < 0 ? T1 - h / 1000 * lapse : T1, P = h < 0 ? 1e5 * (T / T1) ** 3.4 : 1e5 * Math.exp(-h / H);
@@ -49,16 +50,16 @@ export const SOL = [
     air: (h) => { const T = Math.max(140, h > 7000 ? 249.7 - 0.00222 * h : 242.1 - 0.000998 * h), P = 699 * Math.exp(-0.00009 * h); return { T, P, rho: P / (192.1 * T) }; },
     atmo: { ray: [0.0003, 0.0006, 0.0013], HR: 11.1, mie: [0.030, 0.0215, 0.0125], ext: [0.031, 0.027, 0.0225], HM: 11.1, g: 0.55, top: 90, amb: [0.28, 0.2, 0.13] },
     facts: 'Olympus Mons rises 21 km. The air is under 1% of Earth’s, and sunsets are blue.' },
-  { name: 'Jupiter', type: 'giant', R: 69911000, gravity: 24.79, map: 'jupiter', deep: [0.32, 0.17, 0.08], glint: '#ffe6c4',
+  { name: 'Jupiter', type: 'giant', R: 69911000, shape: [71492000, 66854000, 1.26686534e17, 0.014696], gravity: 24.79, map: 'jupiter', deep: [0.32, 0.17, 0.08], glint: '#ffe6c4',
     air: giantAir(165, 27000, 1.9, 0.0022), atmo: { ray: [0.0011, 0.0018, 0.0034], HR: 27, top: 260 },
-    facts: 'There is no ground: only gas that gets hotter and heavier until it crushes you.' },
-  { name: 'Saturn', type: 'giant', R: 58232000, gravity: 10.44, map: 'saturn', deep: [0.36, 0.25, 0.1], ring: { inner: 74500000, outer: 140220000 }, pole: [40.589, 83.537], glint: '#ffeec2',
+    facts: 'There is no ground: only gas that gets hotter and heavier until it crushes you. It turns once in 10 hours, which makes it 9,300 km wider than it is tall.' },
+  { name: 'Saturn', type: 'giant', R: 58232000, shape: [60268000, 54364000, 3.7931208e16, 0.016291], gravity: 10.44, map: 'saturn', deep: [0.36, 0.25, 0.1], ring: { inner: 74500000, outer: 140220000 }, pole: [40.589, 83.537], glint: '#ffeec2',
     air: giantAir(134, 59500, 0.7, 0.0021), atmo: { ray: [0.0008, 0.0011, 0.0014], HR: 59, top: 480 },
-    facts: 'The rings span 280,000 km but are mostly only about 10 m thick.' },
-  { name: 'Uranus', type: 'giant', R: 25362000, gravity: 8.87, map: 'uranus', deep: [0.06, 0.2, 0.25], glint: '#c4f4ff',
+    facts: 'The rings span 280,000 km but are mostly only about 10 m thick. The planet spins so fast that it is 10% wider than it is tall.' },
+  { name: 'Uranus', type: 'giant', R: 25362000, shape: [25559000, 24973000, 5.793951e15, 0.003511], gravity: 8.87, map: 'uranus', deep: [0.06, 0.2, 0.25], glint: '#c4f4ff',
     air: giantAir(76, 27700, 0.7, 0.0026), atmo: { ray: [0.0012, 0.0036, 0.0052], HR: 27, top: 260 },
     facts: 'The coldest air of any planet, down to -224 °C.' },
-  { name: 'Neptune', type: 'giant', R: 24622000, gravity: 11.15, map: 'neptune', deep: [0.02, 0.07, 0.24], glint: '#9dbcff',
+  { name: 'Neptune', type: 'giant', R: 24622000, shape: [24764000, 24341000, 6.835100e15, 0.003536], gravity: 11.15, map: 'neptune', deep: [0.02, 0.07, 0.24], glint: '#9dbcff',
     air: giantAir(72, 20000, 0.85, 0.0026), atmo: { ray: [0.0012, 0.003, 0.0072], HR: 20, top: 200 },
     facts: 'The fastest winds in the solar system, over 2,000 km/h.' },
   ...SMALL_WORLDS,

@@ -40,12 +40,25 @@ uniform vec4 uWx, uFog, uDrift; uniform float uFlash;
 uniform vec4 uMoon; uniform float uOz;
 // uLit = how bright daylight is this far from the Sun. uEcA, uEcB = worlds that may hide the Sun (place in km, radius). uEs = half the width of the Sun, 1 / its distance, 1 when the shadow is the Earth's.
 uniform float uLit; uniform vec4 uEcA, uEcB, uEs;
+#ifdef FLAT
+uniform float uFlat; uniform vec3 uSunT; // a flat planet is drawn in stretched space, but moons and their shadows are round in real space
+#endif
 float ecl1(vec3 p, vec4 o){
-  vec3 q = o.xyz - p; float l = length(q); q /= l; vec3 s = normalize(uSun - p * uEs.y); if (dot(q, s) <= 0.) return 1.;
+  vec3 q = o.xyz - p; float l = length(q); q /= l; 
+#ifdef FLAT
+  vec3 s = normalize(uSunT - p * uEs.y);
+#else
+  vec3 s = normalize(uSun - p * uEs.y);
+#endif
+  if (dot(q, s) <= 0.) return 1.;
   float a = uEs.x, b = o.w / l, k = abs(a - b), least = b >= a ? 0. : 1. - b*b / (a*a); return mix(least, 1., smoothstep(k, a + b, length(cross(q, s))));
 }
 // The part of the Sun that is free at a place, counted in km from the centre of the world.
-vec3 ecl(vec3 p){ if (uEcA.w <= 0.) return vec3(1.); float e = ecl1(p, uEcA); vec3 c = vec3(e) + uEs.z * (1. - e) * vec3(.075, .016, .005); return uEcB.w > 0. ? c * ecl1(p, uEcB) : c; } // the air of the Earth bends some red light into its shadow
+vec3 ecl(vec3 p){ if (uEcA.w <= 0.) return vec3(1.);
+#ifdef FLAT
+  p.y /= uFlat;
+#endif
+  float e = ecl1(p, uEcA); vec3 c = vec3(e) + uEs.z * (1. - e) * vec3(.075, .016, .005); return uEcB.w > 0. ? c * ecl1(p, uEcB) : c; } // the air of the Earth bends some red light into its shadow
 float chap(float X, float mu){
   float c = sqrt(1.5708 * X); if (mu >= 0.) return c / ((c - 1.) * mu + 1.);
   float s = sqrt(max(0., 1. - mu*mu)), e = X * mu*mu / (1. + s);
@@ -491,10 +504,11 @@ void main(){
 
 // ---------- gas giants ----------
 Effect.ShadersStore.giantVertexShader = VERT_T;
-Effect.ShadersStore.giantFragmentShader = HEAD + ATMO + `
+Effect.ShadersStore.giantFragmentShader = '#define FLAT\n' + HEAD + ATMO + `
 uniform sampler2D uMap, uRingTex; uniform vec3 uDeep, uRingN; uniform vec2 uRing; uniform vec3 uShade; uniform float uDepthKm;
+vec3 real(vec3 d){ return normalize(vec3(d.x, d.y / uFlat, d.z)); } // the pictures count latitude from the centre: the Great Red Spot is 20 degrees south on them
 vec3 deck(vec3 d, float dist){
-  vec3 p = d * uR; vec3 q = d;
+  vec3 p = d * uR; vec3 q = real(d);
   vec3 c = lin(globe(uMap, q).rgb); float s = 0., w;
   w = smoothstep(200000., 30000., dist); if (w > 0.) s += w * (fbm(vec3(p.x, p.y * 3.5, p.z) / 9000. + uTime * .0006) - .5) * .7;
   w = smoothstep(30000., 3000., dist); if (w > 0.) s += w * (fbm(vec3(p.x, p.y * 2., p.z) / 900. + uTime * .002) - .5) * .8;
@@ -503,12 +517,12 @@ vec3 deck(vec3 d, float dist){
   return c * max(.15, 1. + s);
 }
 void main(){
-  vec3 rd = normalize(vW - uCam); float mu = dot(uUp, rd), t = enterT(0., mu), far = 1e9; vec3 T, col;
+  vec3 rt = normalize(vW - uCam), rd = vec3(rt.x, rt.y * uFlat, rt.z); float ls = length(rd); rd /= ls; float zk = dot(rt, uFwd) / ls, mu = dot(uUp, rd), t = enterT(0., mu); vec3 T, col;
   vec3 here = uUp; float muC = dot(here, uSun);
   float fog = smoothstep(22., -4., uCamH);
   if (uCamH > 0. && t < 0. && uCamH > uTop) {
     float te = enterT(uTop, mu); if (te < 0.) discard;
-    vec3 L = march(rd, te, exitT(uTop, mu), 12, T); gl_FragColor = vec4(L, 1. - dot(T, vec3(.333))); ${depthAt('te * 1000. * dot(rd, uFwd)')} return;
+    vec3 L = march(rd, te, exitT(uTop, mu), 12, T); gl_FragColor = vec4(L, 1. - dot(T, vec3(.333))); ${depthAt('te * 1000. * zk')} return;
   }
   float a = 1., dz = 1e9;
   if (uCamH > 0.) {
@@ -523,12 +537,12 @@ void main(){
     // Inside the clouds: light fades with depth and lightning flickers far below.
     float dep = max(0., -uCamH), day = smoothstep(-.1, .4, muC);
     float n = fbm(rd * 3. + vec3(0., uTime * .25 + uCamH * .08, 0.)) * .7 + fbm(rd * 8. - uTime * .3) * .4;
-    vec3 top = lin(globe(uMap, here).rgb) * 1.1, c = mix(top, uDeep, smoothstep(0., uDepthKm * .55, dep)) * (.45 + n) * (.75 + .5 * mu * smoothstep(120., 0., dep));
+    vec3 top = lin(globe(uMap, real(here)).rgb) * 1.1, c = mix(top, uDeep, smoothstep(0., uDepthKm * .55, dep)) * (.45 + n) * (.75 + .5 * mu * smoothstep(120., 0., dep));
     c *= day * uLit * exp(-dep / (uDepthKm * .33)) + .004;
     float fl = step(.965, fract(sin(floor(uTime * 7.) * 12.9898) * 43758.5)) * smoothstep(20., 90., dep); c += fl * vec3(.5,.6,1.) * pow(n, 5.) * 2.5;
     col = mix(col, c, fog); a = mix(a, 1., fog); if (fog > .5) dz = 1e9;
   }
-  gl_FragColor = vec4(max(vec3(0.), col) + dith() * .3, a); ${depthAt('min(dz, 1e9) * 1000. * max(.05, dot(rd, uFwd))')}
+  gl_FragColor = vec4(max(vec3(0.), col) + dith() * .3, a); ${depthAt('min(dz, 1e9) * 1000. * max(.05, zk)')}
 }`;
 
 Effect.ShadersStore.ringVertexShader = VERT_T;
@@ -765,7 +779,7 @@ export function cloudLimit(kind, cover) {
   const q = limits[kind]; return cover > 0.98 ? q[0] - 0.12 : q[Math.min(5999, (1 - cover) * 6000 | 0)];
 }
 export function giantMaterial(scene, def) {
-  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm'], ['uCloudMap', 'uMap', 'uRingTex'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
-  m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260);
+  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm', 'uFlat', 'uSunT'], ['uCloudMap', 'uMap', 'uRingTex'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
+  m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260); m.setFloat('uR', (def.shape?.[0] ?? def.R) / 1000); m.setFloat('uFlat', def.shape ? def.shape[0] / def.shape[1] : 1); m.setVector3('uSunT', Vector3.Up());
   m.setVector2('uRing', new Vector2(def.ring ? def.ring.inner / 1000 : 0, def.ring ? def.ring.outer / 1000 : 0)); return m;
 }

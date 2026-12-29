@@ -1,7 +1,8 @@
 import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
-import { turned, toWorld } from './turned.js';
+import { basisOf, turned, toWorld } from './turned.js';
+import { rateOf } from './spin.js';
 
 const none = { T: 0, P: 0, rho: 0 };
 class Body {
@@ -16,8 +17,8 @@ class Body {
 
 export class Giant extends Body {
   constructor(scene, def, ringTex) {
-    super(scene, def); this.depth = 1.5e6;
-    this.mesh = this.proxy((def.R + def.atmo.top * 1000) * 1.03); this.mesh.material = giantMaterial(scene, def); this.mesh.alphaIndex = 1; this.inner(this.mesh);
+    super(scene, def); this.depth = 1.5e6; const [wide, tall, GM, J2] = def.shape ?? [def.R, def.R, def.gravity * def.R ** 2, 0]; Object.assign(this, { wide, flat: wide / tall, GM, J2 });
+    this.mesh = this.proxy((wide + def.atmo.top * 1000) * 1.03); this.mesh.scaling.y /= this.flat;  this.mesh.material = giantMaterial(scene, def); this.mesh.alphaIndex = 1; this.inner(this.mesh);
     const tilt = def.pole ? 0 : (def.ring?.tilt ?? 0) * Math.PI / 180; // a real ring lies above the equator
     this.ringN = this.ringUp = new Vector3(0, Math.cos(tilt), Math.sin(tilt)); this.mesh.material.setVector3('uRingN', this.ringN);
     if (def.ring) {
@@ -26,16 +27,29 @@ export class Giant extends Body {
       for (let i = 0; i < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
       vd.positions = p; vd.indices = idx; vd.applyToMesh(r); r.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), tilt); r.isPickable = false; r.alwaysSelectAsActiveMesh = true; r.alphaIndex = 3; this.meshes.push(r);
       const m = r.material = shader(scene, 'ring', ['uTurn', 'uCenter', 'uSun', 'uN', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
-      m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', def.R / 1000);
+      m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', wide / 1000);
     }
   }
+  /** Sine of the latitude of a direction. */
+  _lat(d) { const q = basisOf(this); return q ? Vector3.Dot(d, q[1]) : d.y; }
+  /** Distance from the centre to the 1-bar level: more at the equator than at the poles. */
+  radius(d) { const y = this._lat(d); return this.wide / Math.sqrt(1 + (this.flat ** 2 - 1) * y * y); }
+  ground(d) { return { r: this.radius(d) - this.depth, n: d, liquid: false }; }
+  /** Gravity towards the centre. The bulge pulls a little more above the equator. */
+  pull(d, r) { const y = this._lat(d); return this.GM / (r * r) * (1 - 1.5 * this.J2 * (this.wide / r) ** 2 * (3 * y * y - 1)); }
+  /** The small sideways part of it, towards the equator. */
+  pullAside(d, r) { const q = basisOf(this), y = this._lat(d), pole = q ? q[1] : Vector3.Up(); return pole.subtract(d.scale(y)).scale(-3 * this.GM / (r * r) * this.J2 * (this.wide / r) ** 2 * y); }
+  /** What you weigh in its air: gravity less the swing of the fast spin. */
+  felt(d, r) { const y = this._lat(d), w = this.turns ??= rateOf(this.def); return this.pull(d, r) - (this.def.shape ? w * w * r * (1 - y * y) : 0); }
   /** Distance above the ring plane, or null when not over the rings. */
   ringGap(pos) { if (!this.def.ring) return null; const d = pos.subtract(this.pos), h = Vector3.Dot(d, this.ringN), r = Math.sqrt(Math.max(0, d.lengthSquared() - h * h)); return r > this.def.ring.inner && r < this.def.ring.outer ? h : null; }
   update(ctx) {
     ctx = turned(this, ctx, this.drawn ??= this.ringMesh ? [this.mesh.material, this.ringMesh.material] : [this.mesh.material]);
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus); this.ringN = toWorld(this, this.ringUp);
-    this.mesh.setEnabled(this.R / r > 0.0006); this.mesh.position = at; setAir(this.mesh.material, this, cam.scale(1 / r), r - this.R);
-    if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', this.light); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
+    // The shader sees space stretched along the axis, so that the flat planet is a ball again. Straight light stays straight, so everything keeps fitting.
+    const round = (v) => new Vector3(v.x, v.y * this.flat, v.z), c = round(cam), l = c.length(), m = this.mesh.material, sun = round(this.light).normalize();
+    this.mesh.setEnabled(this.R / r > 0.0006); this.mesh.position = at; setAir(m, this, c.scale(1 / l), l - this.wide); m.setVector3('uSun', sun); m.setVector3('uSunT', this.light);
+    if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', sun); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
   }
 }
 

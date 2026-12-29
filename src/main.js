@@ -280,11 +280,12 @@ function brake() {
   if (moving && pressed.has('KeyB')) { sound.thud(); shakeAmt = Math.max(shakeAmt, 0.35); say('Full stop', '', 1200); }
 }
 // ---------- real gravity ----------
+const radiusOf = (b, d) => (b.radius ? b.radius(d) : b.R); // some worlds are flat
 const pullOf = (b, d, r) => (b.pull ? b.pull(d, r) : b.gravity * (b.R / r) ** 2);
 function engines(on) { ship.coast = !on; ship.throttle = 0; ship.boost = 0; say(on ? 'Engines on' : 'Engines off', on ? 'The engines hold you up again' : 'Gravity has you now. Fast enough sideways, you stay in orbit', 3500); sound.click(); }
 /** Nothing but gravity and air. The game's axes turn with this world, so the turning itself has to be counted too. */
 function freeFall(dt, body, up, r, limit) {
-  const v = ship.vel, near = r < body.R * 30 && body.def.type !== 'sun', a = up.scale(-pullOf(body, up, r)); if (!near && body !== star()) { const s = star(), d = ship.pos.subtract(s.pos), l = d.length(); a.addInPlace(d.scale(-pullOf(s, d, l) / l)); }
+  const v = ship.vel, near = r < body.R * 30 && body.def.type !== 'sun', a = up.scale(-pullOf(body, up, r)); if (body.J2) a.addInPlace(body.pullAside(up, r)); if (!near && body !== star()) { const s = star(), d = ship.pos.subtract(s.pos), l = d.length(); a.addInPlace(d.scale(-pullOf(s, d, l) / l)); }
   if (near && !sysId && body.def.name === turning.def.name) { const DAY = body.turns ??= rateOf(body.def), p = ship.pos.subtract(body.pos); a.addInPlace(new Vector3(2 * DAY * v.z + DAY * DAY * p.x, 0, -2 * DAY * v.x + DAY * DAY * p.z)); }
   const rho = body.air(ship.h).rho, sp = v.length(); if (rho > 1e-9 && sp > 0.1) a.addInPlace(v.scale(-Math.min(0.5 / dt, 3.6e-4 * rho * sp))); ship.vel = v.add(a.scale(dt));
   const down = -dot(ship.vel, up); if (ship.safety && body.landable && (down > 5 && ship.alt < down * down / 110 + down * 1.5 || sp > limit * 1.02)) engines(true);
@@ -293,7 +294,7 @@ function updateShip(dt, active) {
   if (ship.dead) return;
   const body = nearest(ship.pos), rel = ship.pos.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), type = body.def.type;
   if (body !== ship.body) ship.body = body;
-  const g = standOn(body, up, r - GEAR + 1); ship.alt = r - g.r; ship.h = r - body.R;
+  const g = standOn(body, up, r - GEAR + 1); ship.alt = r - g.r; ship.h = r - radiusOf(body, up);
   const thr = active ? key('KeyW') - key('KeyS') : 0, lift = active ? key('Space') - key('KeyC') : 0;
   if (active) {
     ship.sx = clamp(ship.sx + mx * 0.0022, -1, 1); ship.sy = clamp(ship.sy + my * 0.0022, -1, 1);
@@ -737,21 +738,21 @@ function updateHud() {
     L.el.style.display = ''; L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body ? 0 : b.R)))}`; if (L.el.textContent !== text) L.el.textContent = text; L.el.classList.toggle('goal', b === goal);
   }
   movers.label((p) => { const d = p.subtract(camAbs), z = dot(d, Fw); if (z <= 0) return null; const o = home.pos.subtract(camAbs), n = d.length(), t = dot(o, d) / n; if (t > 0 && t < n && o.lengthSquared() - t * t < home.R * home.R) return null; const x = w / 2 + dot(d, R) / z * f, y = h / 2 - dot(d, U) / z * f; return x < 30 || x > w - 230 || y < 60 || y > h - 120 ? null : [x, y]; }, !sysId && !ship.dead && !(warp > 0) && !ride);
-  const pos = inShip ? ship.pos : player.pos, hh = Vector3.Distance(pos, here.pos) - here.R, a = here.air(hh), far = hh > here.R * 1.2;
+  const pos = inShip ? ship.pos : player.pos, off = pos.subtract(here.pos), out = off.length(), hh = out - radiusOf(here, off.scale(1 / out)), a = here.air(hh), far = hh > here.R * 1.2;
   drawnMark = mark.on ? mark.name : null;
   updatePlaces(here, pos, hh, { w, h, f, Fw, U, R });
   if (frame % (Q.lite ? 12 : 6) === 0) drawMini(here, pos, hh);
   $('life').textContent = `${life.seen.size}/${SPECIES.length - 1}`;
   $('place').textContent = far ? (sysId ? 'Second galaxy' : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : '');
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
-  const wx = here === home && !far ? weather.air(hh) : null; $('env').textContent = far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${pullOf(here, pos.subtract(here.pos).normalize(), here.R + hh).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) $('env').textContent += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) $('env').textContent += ` · ${sea.text}`; }
+  const wx = here === home && !far ? weather.air(hh) : null; $('env').textContent = far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) $('env').textContent += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && (home.ground(d).liquid || tidal(home.terrain.height(d.x, d.y, d.z)) >= 0)) $('env').textContent += ` · ${sea.text}`; }
   $('crystals').textContent = `${crystals.filter((c) => c.taken).length}/${crystals.length}`;
   const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); $('alt').textContent = car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : ''); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
     const sp = ship.vel.length(), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); $('alt').textContent = warp ? 'Inside the event horizon' : here.landable ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : `${fmt(ship.h)} away`;
     $('thr').style.width = Math.abs(ship.throttle) * 100 + '%'; $('reticle').firstElementChild.style.transform = `translate(${ship.sx * 55}px,${ship.sy * 55}px)`;
     $('hull').style.width = ship.hull * 100 + '%'; $('hull').style.background = ship.hull < 0.5 ? '#ff5a3c' : '#8fd6a0';
-    let info = `${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.coast) { const R = here.R + Math.max(0, ship.h), G = pullOf(here, ship.pos.subtract(here.pos).normalize(), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
+    let info = `${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.coast) { const R = Math.max(here.R * 0.9, out), G = pullOf(here, off.scale(1 / out), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
     if (here.def.type === 'hole' && ship.h < here.R * 40) info += ` · Time runs ${(1 / Math.sqrt(Math.max(1e-4, 1 - here.R / Math.max(here.R * 1.0001, here.R + ship.h)))).toFixed(2)}× slower`; $('hullText').textContent = info;
   }
   const warn = ship.warn && inShip ? { star: 'Hull overheating. Turn away from the star', burn: 'Hull overheating. Slow down', crush: 'Pressure too high. Climb now', venus: 'Heat is soaking into the hull' }[ship.warn] : '';
@@ -830,10 +831,10 @@ function step(dt) {
   shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
   if (car) { car.m.root.position = car.pos.subtract(focus); car.m.root.rotationQuaternion = car.q; car.m.root.setEnabled(car.P === body || Vector3.Distance(car.pos, focus) < 5000); if (car.on && mode === 'foot') { const s = car.seat(astro, time); astro.root.setEnabled(!!s); if (s) { astro.root.position = car.m.root.position.add(rot(s, car.q)); astro.root.rotationQuaternion = car.type === 'skate' ? car.q.multiply(Quaternion.RotationAxis(UP, 1.2)) : car.q; } } }
   trains.draw(focus); traffic.draw(focus); parked.draw(focus); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
-  const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - body.R) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
+  const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - radiusOf(body, up)) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
   const thick = a ? Math.exp(-Math.max(0, hk, !started || dive ? (Vector3.Distance(camAbs, home.pos) - home.R) / 1000 - 3 : 0) / (a.HR * 2.2)) : 0, day = smooth(-0.14, 0.35, mu), over = body.def.clouds?.cover && hk < body.def.clouds.alt ? 1 : 0, sc = body.def.type === 'rock' ? sunColor(body.def, Math.max(0, hk), mu) : [1, 1, 1], amb = a?.amb ?? [0.02, 0.02, 0.022];
   // How much of the Sun is free here, and how far the eye has opened to make up for it.
-  const open = body.still ? 1 : sunFree(body, focus) * (body.def.type === 'rock' ? 1 : free(focus, body.pos, body.R)), used = body.still ? 1 : 1 + (Math.min(7, Math.max(open, 1e-3) ** -0.65) - 1) * (a ? thick : hk < 50 ? 1 : 0), light = daylight(body) * used, total = body === home ? smooth(0.03, 0, open) * thick : 0;
+  const open = body.still ? 1 : sunFree(body, focus) * (body.def.type === 'rock' ? 1 : free(focus, body.pos, radiusOf(body, up))), used = body.still ? 1 : 1 + (Math.min(7, Math.max(open, 1e-3) ** -0.65) - 1) * (a ? thick : hk < 50 ? 1 : 0), light = daylight(body) * used, total = body === home ? smooth(0.03, 0, open) * thick : 0;
   if (eyes !== body) { if (eyes) eyes.gain = 1; eyes = body; } body.gain = used; eclipses(body, open, up, mu);
   const deep = body.def.type === 'giant' ? smooth(20, -150, hk) : 0;
   sunLight.direction = sunDir.scale(-1); sunLight.position = sunDir.scale(250); sunLight.diffuse.set(sc[0], sc[1] * 0.97, sc[2] * 0.92); sunLight.specular = sunLight.diffuse; const dull = body === home && hk < 14 ? weather.dim ?? 0 : 0; sunLight.intensity = 1.1 * light * open * (1 - over) * (1 - dull) * (1 - deep * 0.95);

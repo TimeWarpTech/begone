@@ -25,7 +25,7 @@ import { Sound } from './sound.js';
 import { Meteors } from './meteors.js';
 import { clock, planetPos, moonOffset, fromStars, fromGame, solarHour, earthSun, turning, turnFrame } from './clock.js';
 import { into, outOf, rateOf } from './spin.js';
-import { toWorld, starTurn } from './turned.js';
+import { toLocal, toWorld, starTurn } from './turned.js';
 import { coming } from './eclipses.js';
 import { daylight, free, sunFree, shadeWorlds } from './shade.js';
 import { FarLights } from './farlights.js';
@@ -35,6 +35,7 @@ import { Craft } from './craft.js';
 import { Movers } from './movers.js';
 import { FlatMap } from './map.js';
 import { MiniMap } from './minimap.js';
+import { WORLD_PLACES } from './worldplaces.js';
 import { degC, fmt, fmtV, shipDial, speedUnit, tall, units, words } from './units.js';
 import { City } from './city.js';
 import { Tunnels } from './tunnels.js';
@@ -252,6 +253,7 @@ const heatLimit = (body, h) => {
 function goalOf(b) {
   const from = ship.pos.subtract(b.pos).normalize();
   if (b.def.type === 'sun') return b.pos.add(from.scale(b.R * 14));
+  if (b.body) return b.pos.add(toWorld(b.body, b.dir).scale(1500));
   if (b.mark) return home.pos.add(toWorld(home, b.dir).scale(home.R * 1.4));
   if (b.craft) return b.pos.add(from.scale(b.R * 1.5 + 25));
   if (b.def.type === 'hole') return b.pos.add(from.add(new Vector3(0, 0.22, 0)).normalize().scale(b.R * 15));
@@ -585,6 +587,9 @@ function updateCamera(dt) {
 const farLights = new FarLights(scene), movers = new Movers(scene, home), craft = new Craft(scene, home); let started = false, skyWait = 0;
 craft.site('Apollo 11', 'lander', byName('Moon'), lonLat(23.473, 0.674), 'The first people on the Moon landed here on 20 July 1969.');
 craft.site('Perseverance', 'rover', byName('Mars'), lonLat(77.451, 18.445), 'This rover has been looking for signs of ancient life since 2021.');
+// Named places on other worlds. You can mark them in the list and travel there, like the cities of the Earth.
+const spotsOf = new Map(); for (const [n, l] of Object.entries(WORLD_PLACES)) { const b = systems[0].find((q) => q.name === n); if (b) spotsOf.set(b, l.map(([name, lon, lat]) => ({ name, body: b, dir: lonLat(lon, lat), facts: `A real place on ${the(b)}`, get pos() { return b.pos.add(toWorld(b, this.dir).scale(b.ground(this.dir).r)); } }))); }
+for (const q of craft.sites) spotsOf.set(q.body, [q, ...(spotsOf.get(q.body) ?? [])]); for (const l of spotsOf.values()) for (const q of l) { q.R ??= 1500; q.def ??= { type: 'place' }; }
 /** How things look after the axes changed from `old` to `now`: a direction, a rotation. */
 const turnBy = (old, now) => { const way = (v) => new Vector3(...into(now, outOf(old, [v.x, v.y, v.z]))), q = look(way(FWD), way(UP)); return { way, spin: (r) => q.multiply(r).normalize() }; };
 /** Gives the game the axes of this world. Everything keeps its place among the stars, only the numbers change. */
@@ -610,7 +615,7 @@ function moveSky(dt) {
   }
   craft.place();
   // Close to a station, share its orbit so that you can fly around it. (Moving with the Earth was already done above.)
-  if (!sysId && !ship.landed) { const c = ship.nav?.craft ? ship.nav : craft.list.find((q) => Vector3.Distance(q.pos.subtract(q.move), ship.pos) < 20000); if (c && c.move.length() < 1e8) { const rel = c.move.subtract(home.pos.subtract(ship.earthAt ?? home.pos)); ship.pos = ship.pos.add(rel); camAbs = camAbs.add(rel); } }
+  if (!sysId && !ship.landed) { const went = home.pos.subtract(ship.earthAt ?? home.pos), c = ship.nav?.craft ? ship.nav : craft.list.find((q) => Vector3.Distance(q.pos.subtract(q.move).add(went), ship.pos) < 20000), rel = c?.move.subtract(went); if (c && rel.length() < 1e6) { ship.pos = ship.pos.add(rel); camAbs = camAbs.add(rel); } }
 }
 // The place marked on the map. The autopilot can fly to it like to a planet.
 const mark = { name: '', mark: true, on: false, lon: 0, lat: 0, dir: UP.clone(), R: 0, def: { type: 'mark' }, landable: false, facts: '', get pos() { return home.pos.add(toWorld(home, this.dir).scale(Math.max(home.R, home.ground(this.dir).r))); } };
@@ -687,15 +692,18 @@ function updatePlaces(here, pos, hh, v) {
 }
 
 // ---------- HUD ----------
-const labels = [...systems.flat(), ...crystals, ...craft.list, ...craft.sites, mark].map((b) => { const el = document.createElement('div'); el.className = 'lab' + (b.crystal ? ' cry' : b.mark ? ' mark' : ''); $('labels').append(el); return { b, el }; });
+const labels = [...systems.flat(), ...crystals, ...craft.list, ...[...spotsOf.values()].flat(), mark].map((b) => { const el = document.createElement('div'); el.className = 'lab' + (b.crystal ? ' cry' : b.mark ? ' mark' : ''); $('labels').append(el); return { b, el }; });
 const listed = () => { const s = star(), far = (b) => { const P = b.def.moonOf && byName(b.def.moonOf); return P ? far(P) + Vector3.Distance(b.pos, P.pos) / 1e6 : Vector3.Distance(b.pos, s.pos); }; return bodies.filter((b) => b !== s).map((b) => [far(b), b]).sort((a, b) => a[0] - b[0]).map((q) => q[1]).concat(s, mark.on && !sysId ? [mark] : [], sysId ? [] : craft.list.filter((c) => !c.minor)); };
 function updateNav() {
-  const list = listed(); if (!list.includes(target)) target = list[0];
+  const list = listed(), near = mode === 'ship' ? ship.body : player.planet; if (!list.includes(target) && target?.body !== near) target = near === home || !list.includes(near) ? list[0] : near;
   const pos = mode === 'ship' ? ship.pos : player.pos, far = (b) => fmt(Math.max(0, Vector3.Distance(b.pos, pos) - b.R)), here = mode === 'ship' ? ship.body : player.planet, up = pos.subtract(home.pos), hh = up.length() - home.R;
   // Near the ground: real places around you. In space: planets, stars and stations.
   if (here === home && hh < 4e5) {
     const d = up.normalize(), [lon, lat] = lonLatOf(d.x, d.y, d.z), arc = (dir) => Math.acos(clamp(dot(dir, d), -1, 1)) * home.R, v = volcanoes.near?.v ?? volcanoes.list.reduce((a, b) => (b.h > 0 && dot(b.dir, d) > (a ? dot(a.dir, d) : -2) ? b : a), null);
     spots = [mark.on && { name: mark.name, go: mark, far: fmt(arc(mark.dir)), kind: 'mark' }, ...places.near(lon, lat, 2500, 14).filter((q) => !(mark.on && q.name === mark.name)).slice(0, mark.on ? 3 : 4).map((q) => ({ name: q.name, lon: q.lon, lat: q.lat, far: fmt(q.d * 1000), kind: 'city' })), v && !(mark.on && v.name === mark.name) && { name: v.name, lon: v.lon, lat: v.lat, far: fmt(arc(v.dir)), kind: 'volcano' }, ...['Moon', 'Space Station'].map((n) => list.find((b) => b.name === n)).filter(Boolean).map((b) => ({ name: b.name, go: b, far: far(b), kind: b.craft ? 'craft' : 'world' }))].filter(Boolean);
+  } else if (spotsOf.has(here) && Vector3.Distance(here.pos, pos) - here.R < Math.min(4e5, here.R)) {
+    const d = toLocal(here, pos.subtract(here.pos).normalize()), all = spotsOf.get(here).map((q) => ({ q, a: Math.acos(clamp(dot(q.dir, d), -1, 1)) * here.R })).sort((a, b) => a.a - b.a), l = all.slice(0, 6), c = crystals.find((q) => q.planet === here && !q.taken); if (target?.body === here && !l.some((q) => q.q === target)) l[5] = all.find((q) => q.q === target);
+    spots = [...l.map(({ q, a }) => ({ name: q.name, go: q, far: fmt(a), kind: 'city' })), ...[here, here.def.moonOf ? byName(here.def.moonOf) : null, here.def.moonOf === 'Earth' ? null : home].filter(Boolean).map((b) => ({ name: b.name, go: b, far: far(b), kind: 'world', gem: b === here && !!c }))];
   } else { const l = list.indexOf(target), from = Math.floor(l / 9) * 9; spots = list.slice(from, from + 9).map((b) => ({ name: b.name, go: b, far: far(b), kind: b.mark ? 'mark' : b.craft ? 'craft' : b.def.type === 'sun' ? 'star' : 'world', gem: crystals.some((q) => q.planet === b && !q.taken) })); }
   $('nav').replaceChildren(...spots.map((q, i) => { const e = document.createElement('div'), n = document.createElement('kbd'), t = document.createElement('b'), s = document.createElement('span'); e.className = `${q.kind}${q.go && q.go === target ? ' on' : ''}`; n.textContent = i + 1; t.textContent = q.name + (q.gem ? ' ◆' : ''); s.textContent = q.far; e.append(n, t, s); return e; }));
   $('navkeys').innerHTML = target ? '<kbd>J</kbd> Fast travel' + (mode === 'ship' ? ' <kbd>F</kbd> Fly there' : '') : '';
@@ -755,6 +763,12 @@ function updateHud() {
 }
 
 /** Colour of sunlight after it crosses the air to height h (km), matching the planet shader. */
+const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']; let passing = null;
+function satellites(dt, dim, onEarth, up) {
+  const S = craft.sats, e = camAbs.subtract(home.pos), v = toLocal(home, e), on = !sysId && World.craft && e.length() < 3e7; S.tick(dt, opened && World.craft); S.lights(clock.t, [v.x, v.y, v.z], earthSun(), camera.position, dim, on && dim > 0.02, (x, y, z) => toWorld(home, new Vector3(x, y, z)));
+  const h = on && dim > 0.4 && onEarth && playing && mode === 'foot' && !roofed && !ride && (weather.dim ?? 0) < 0.5 ? S.high : null; if (h && h !== passing) { const d = byStation(h).pos.subtract(player.pos), n = tangent(UP, up), a = Math.atan2(dot(d, Vector3.Cross(up, n)), dot(d, n)); say('Space Station', `It is passing over you now. Look ${COMPASS[Math.round(a / Math.PI * 4 + 8) % 8]} for a bright moving light`, 8000); } if (!on || h || !S.high) passing = h;
+}
+const byStation = (s) => craft.list.find((c) => c.id === s.id);
 let eyes = null, seenEclipse = ''; // the world your eyes are used to, and the eclipse you were told about
 function eclipses(body, open, up, mu) {
   if (sysId || !playing || body !== home || ship.alt > 100e3 && mode === 'ship') return; const moon = byName('Moon'), m = moon.pos.subtract(player.planet === home && mode === 'foot' ? player.pos : ship.pos).normalize(), what = open < 0.97 && mu > 0 ? 'sun' : dot(m, up) > 0.03 && sunFree(moon, moon.pos) < 0.9 ? 'moon' : ''; if (what === seenEclipse) return; seenEclipse = what;
@@ -864,11 +878,14 @@ function step(dt) {
   if (body.def.type === 'sun' && hk < 0) sky.update(camera.position, 0, ctx.stars);
   if (body.def.type === 'sun') sunLight.intensity *= hk < 0 ? 0.5 : 1;
   meteors.update(dt, { film: World.meteors === 2, time: clock.t, pace: clock.rate, sinSun: dot(up, body.sun), active: !!World.meteors && playing && !ship.dead && !warp && !ship.drive, body, focus, up, h: hk * 1000, vel: mode === 'ship' ? ship.vel : player.v, speed: ship.vel.length(), forward: ship.vel.length() > 5 ? ship.vel.normalizeToNew() : rot(FWD, ship.q), inShip: mode === 'ship', air: !!a, cam: camAbs, q: ctx.q });
-  farLights.update(bodies, camAbs, camera.position, starlight, !sysId); craft.update(focus, !sysId, look); drawMark(focus); { const e = camAbs.subtract(home.pos), l = e.length(); movers.update(dt, e.scaleInPlace(1 / l), l - home.R, focus, camera.position, started && !sysId && !ship.dead && !warp && l < home.R * 1.2, look, home.sun); }
+  farLights.update(bodies, camAbs, camera.position, starlight, !sysId); craft.update(focus, !sysId, look); satellites(dt, starlight, onEarth, up); drawMark(focus); { const e = camAbs.subtract(home.pos), l = e.length(); movers.update(dt, e.scaleInPlace(1 / l), l - home.R, focus, camera.position, started && !sysId && !ship.dead && !warp && l < home.R * 1.2, look, home.sun); }
   const on = playing || !started || !!dive, walker = mode === 'foot';
   life.update(on ? dt : 0, { on: on && (body === home ? World.life : World.aliens), playing, body, focus, up, alt: walker ? 0 : ship.alt, frame, inShip: !walker, landed: ship.landed, nova: !!sysId, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
   floaters(focus, body, thick);
-  if (!playing) sound.update(0, 0, 0); else sound.update(car?.on && mode === 'foot' ? (car.T.engine ? 0.1 + 0.45 * (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) : 0) : ride ? 0.05 + ride.t.v * 0.012 : thrust / 4.2, clamp(thick + (hot > 0 ? 0.6 : 0), 0, 1), mode === 'ship' ? Math.min(900, ship.vel.length()) : 0);
+  if (!playing) sound.update(); else {
+    const inShip = mode === 'ship', drive = !inShip && car?.on ? car.T : null, v = drive ? Math.abs(car.speed) : 0, P = body.air(Math.max(0, hk * 1000)).P, near = P > 0 ? Math.min(1, Math.sqrt(P / 1e5)) : 0; // how much sound the air here carries: from its real pressure
+    sound.update({ thrust: clamp(thrust / 4.2, 0, 1), air: clamp(near + (hot > 0 ? 0.5 * hot : 0), 0, 1), speed: inShip ? Math.min(900, ship.vel.length()) : v, motor: drive?.engine ? [Object.keys(TYPES).find((k) => TYPES[k] === drive), v / drive.boost, drive.kind === 'plane' ? car.throttle : clamp(v / drive.boost + (pressed.has('KeyW') ? 0.4 : 0), 0, 1)] : null, roll: ride ? clamp(ride.t.v / 45, 0, 1) * 0.8 : drive?.kind === 'ground' && !drive.water && car.grounded ? clamp(v / 40, 0, 1) : 0 });
+  }
   if (playing) { updateHud(); if (frame % 15 === 0) updateNav(); }
 }
 
@@ -1032,20 +1049,29 @@ document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if 
 function jump(b, sys) {
   const first = !started; begin(); if (first) endDive(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sys !== sysId) { mode = 'ship'; enterSystem(sys); }
   mode = 'ship'; cockpit = false; astro.root.setEnabled(false); endDrive(); Object.assign(ship, { coast: false, landed: false, auto: false, nav: null, face: null, spot: null, turbo: false, turboK: 0 });
-  if (b.craft) { const o = b.pos.subtract(home.pos).normalize().add(tangent(UP, b.pos.subtract(home.pos).normalize())).normalize(); ship.pos = b.pos.add(o.scale(b.R * 1.8 + 40)); ship.vel.setAll(0); ship.q = look(o.scale(-1), UP); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, body: home }); } else placeNear(b, b.def.type === 'sun' || b.def.type === 'hole' ? 14 : b.def.ring ? 4.4 : 3);
+  if (b.body) { useAxes(b.body); const f = tangent(UP, b.dir); ship.pos = b.pos.add(b.dir.scale(1200)).subtract(f.scale(Math.min(1500, b.body.R * 0.1))); ship.vel.setAll(0); ship.q = look(f.subtract(b.dir.scale(0.35)).normalize(), b.dir); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, homing: false, body: b.body }); }
+  else if (b.craft) { const o = b.pos.subtract(home.pos).normalize().add(tangent(UP, b.pos.subtract(home.pos).normalize())).normalize(); ship.pos = b.pos.add(o.scale(b.R * 1.8 + 40)); ship.vel.setAll(0); ship.q = look(o.scale(-1), UP); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, body: home }); } else placeNear(b, b.def.type === 'sun' || b.def.type === 'hole' ? 14 : b.def.ring ? 4.4 : 3);
   target = b; camAbs = ship.pos.clone(); flashNow(0.9); sound.warpDown(); say(b.name, b.facts, 7000);
 }
 $('fastlive').onclick = () => { if (flatMap.space) { if (picked) jump(picked.b, picked.sys); } else if (mark.on) travel([mark.name, mark.lon, mark.lat]); };
 const mini = new MiniMap($('mini'), flatMap, places); flatMap.ice = () => seaIce.picture(); sea.air = weather.wind;
-/** The round map in the corner: streets on the Earth, planets everywhere else. */
+/** The round map in the corner: streets on the Earth, the ground and its places on other worlds, and the worlds around you in space. */
+let lowMap = null;
 function drawMini(here, pos, hh) {
-  const at = (p) => { const q = p.subtract(home.pos).normalize(); return lonLatOf(q.x, q.y, q.z); }, inShip = mode === 'ship';
-  if (here === home && hh < home.R * 1.2) {
+  const at = (p) => { const q = p.subtract(home.pos).normalize(); return lonLatOf(q.x, q.y, q.z); }, inShip = mode === 'ship', R = Vector3.Distance(here.pos, pos) - here.R, sky = [];
+  const low = here.landable && R < Math.min(1e5, here.R * 0.6) * (lowMap === here ? 1.1 : 1); lowMap = low ? here : null; // above 100 km you are in space
+  const horizon = (up) => { const north = tangent(UP, up), east = Vector3.Cross(up, north); for (const b of bodies) { if (b.def.type === 'hole' || b === here || b.def.type !== 'sun' && b !== target && b !== home && (!opts.hud.worlds || b.def.small && b.name !== 'Pluto' && b.name !== here.def.moonOf)) continue; const d = b.pos.subtract(pos).normalize(); sky.push([Math.atan2(dot(d, east), dot(d, north)), SPOT[b.name] ?? b.def.glint ?? '#c9b8e8', b.name, b === target && !mark.on, dot(d, up) > 0]); } return { north, east }; };
+  if (low && here !== home) {
+    const up = pos.subtract(here.pos).normalize(), { north, east } = horizon(up), [lon, lat] = lonLatOf(up.x, up.y, up.z), f = inShip ? rot(FWD, ship.q) : player.heading, v = inShip ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0, way = (p) => p.subtract(here.pos).normalize(), marks = (spotsOf.get(here) ?? []).map((q) => [q.dir, q === target ? '#ffc21a' : '#f0e8d8', q === target ? 6 : 4, q === target, null, q.name]);
+    marks.sort((a, b) => dot(b[0], up) - dot(a[0], up)); const c = crystals.find((q) => q.planet === here && !q.taken && q.sys === sysId); if (c) marks.push([c.dir, '#7dffe0', 5, true]); if (!inShip && ship.body === here) marks.push([way(ship.pos), '#4f9be0', 7, true, 'S']); if (car && !car.on && car.P === here) marks.push([way(car.pos), '#8fd6a0', 7, carGap() < 2e4, 'V']);
+    mini.world(here, { lon, lat, up, north, east, turn: Math.atan2(dot(f, east), dot(f, north)) }, Math.min(here.R * 0.9, Math.max(car?.on ? 400 : 260, inShip ? 420 + Math.max(0, ship.alt) * 2.2 : 0, v * 9)), marks, sky); return;
+  }
+  if (low) {
     const me = whereAmI(); if (!me) return; const v = inShip ? ship.vel.length() : car?.on ? Math.abs(car.speed) : 0, marks = []; if (!inShip) marks.push([...at(ship.pos), '#4f9be0', 7, Vector3.Distance(ship.pos, pos) < 2e5, 'S']); if (car && !car.on && car.P === home) marks.push([...at(car.pos), '#8fd6a0', 7, carGap() < 2e4, 'V']); if (mark.on) marks.push([mark.lon, mark.lat, '#ffc21a', 6, true]);
-    const north = tangent(UP, me.up), east = Vector3.Cross(north, me.up).scale(-1), sky = []; for (const b of bodies) { if (b.def.type === 'hole' || b.def.type !== 'sun' && b !== target && (!opts.hud.worlds || b.def.small && b.name !== 'Pluto') || b === home) continue; const d = b.pos.subtract(pos).normalize(); sky.push([Math.atan2(dot(d, east), dot(d, north)), SPOT[b.name] ?? b.def.glint ?? '#c9b8e8', b.name, b === target && !mark.on, dot(d, me.up) > 0]); }
+    horizon(me.up);
     const reach = Math.max(car?.on ? 260 : 170, inShip ? 320 + Math.max(0, hh - Math.max(0, home.ground(me.up).r - home.R)) * 1.6 : 0, v * 9); marks.unshift(...movers.marks(reach)); mini.earth(me, reach, opts.map === 'photo' ? 'photo' : 'street', marks, sky); return;
   }
-  const f = inShip ? rot(FWD, ship.q) : player.heading, l = Math.hypot(f.x, f.z) || 1, c = f.x / l, s = f.z / l; mini.space(bodies.filter((b) => b === target || b === here || b === home && mark.on || (opts.hud.worlds ? !b.def.small || b.name === 'Pluto' || b.def.moonOf === (here.def.moonOf ?? here.name) : Vector3.Distance(b.pos, pos) < Math.max(5e9, here.R * 90))).map((b) => { const x = b.pos.x - pos.x, z = b.pos.z - pos.z, d = Vector3.Distance(b.pos, pos); return { name: b.name, x: x * s - z * c, y: -(x * c + z * s), d, near: b === here, col: SPOT[b.name] ?? b.def.glint ?? '#c9b8e8' }; }), target === mark ? home.name : target?.name);
+  const f = inShip ? rot(FWD, ship.q) : player.heading, l = Math.hypot(f.x, f.z) || 1, c = f.x / l, s = f.z / l; mini.space([...bodies, ...(sysId || here !== home || !World.craft ? [] : craft.list.filter((b) => !b.minor))].filter((b) => b.craft || b === target || b === here || b === home && mark.on || (opts.hud.worlds ? !b.def.small || b.name === 'Pluto' || b.def.moonOf === (here.def.moonOf ?? here.name) : Vector3.Distance(b.pos, pos) < Math.max(5e9, here.R * 90))).map((b) => { const x = b.pos.x - pos.x, z = b.pos.z - pos.z, d = Vector3.Distance(b.pos, pos); return { name: b.name, x: x * s - z * c, y: -(x * c + z * s), d, R: b.R, map: b.def.map, craft: b.craft, near: b === here, close: b.craft ? d < 2e6 : b.def.moonOf === here.name || here.def.moonOf === b.name, col: SPOT[b.name] ?? b.def.glint ?? '#c9b8e8' }; }), target === mark ? home.name : target?.name);
 }
 const SPOT = { Sun: '#ffd34d', Earth: '#4f9be0', Moon: '#cfcfcf', Mars: '#d0653a', Venus: '#e9cf97', Jupiter: '#d9b48c', Saturn: '#e6cf9a', Neptune: '#4a6fe0', Nova: '#ffb27a' };
 function openMap() {
@@ -1151,4 +1177,4 @@ engine.runRenderLoop(() => {
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 status('Shaping the ground', 0.7);
 const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; if (goOn) resume(); else loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, enterSystem, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };

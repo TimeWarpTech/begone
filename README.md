@@ -50,7 +50,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Cars, vans, lorries and buses drive on the real streets: one-way streets, the side of the road of each country, bridges, tunnels, level crossings and rush hours. They stop for you. Each single car, its speed and who goes first at a junction are made up. There are no live traffic jams yet (`src/traffic.js`).
 - Traffic lights stand where they are mapped, and cars stop at red. When they change is made up, because cities do not publish it (`src/lights.js`).
 - Options lets you choose the units: speed (km/h, mph, knots, m/s), distance (kilometres, miles, nautical miles), long distances in space (AU, millions, light time) and temperature (`src/units.js`).
-- A round map in the corner turns with you (`src/minimap.js`). The title menu uses the same big map as the M key.
+- A round map in the corner turns with you (`src/minimap.js`). On the Earth it shows streets or photos, on other worlds the ground and its named places, and above 100 km the space around you. The title menu uses the same big map as the M key.
 - Parked cars stand only where OpenStreetMap says that parking is allowed: along streets and in car parks. The cars themselves are made up, and streets without parking data stay empty (`src/parked.js`).
 - The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).
 - The sky is the real one: 8,920 stars at their true places, the Milky Way, the Sun, the Moon with its true shape, and low, middle and high clouds from the live numbers, at the height where the air turns to cloud. Moonlight, red evenings, a rainbow when sun and rain meet, a ring around the Sun in ice clouds. Climb and the blue thins out until you see space.
@@ -79,7 +79,9 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Planes are live: every plane you see is really there now, with its flight number, type, size, height and speed, almost everywhere on Earth. The positions come from adsb.lol through the game's own server (see `vite.config.js`), at most every 30 seconds, and the planes fly on with their real speed in between. All are painted white, and you cannot touch or board them. Where nobody receives their signal, none are shown.
 - In Finland the trains above ground are the real ones: each has its real GPS position, speed, number, stops and direction right now, passenger trains also their real length, and you can ride them (`src/liveTrains.js`). GPS cannot tell two tracks side by side apart, so the exact track can be wrong. The look of the trains and the length of freight trains are invented. When there is no data, no trains run there. The Helsinki metro and the trams are still made up, like the trains in all other countries.
 - Ships are live too, but only around Finland and in the Baltic, because no other free source covers more (`src/movers.js`).
-- Space stations and satellites fly at their real heights, tilts and speeds, but not at their live positions.
+- The Space Station, Tiangong, Hubble and about 840 satellites and rocket stages are where they really are now (`src/satellites.js`). Orbits come from CelesTrak, asked for at most twice a day. Bright ones cross the night sky as moving lights. More than 20 days from today their places are only plausible; without internet the stations circle on a rough path.
+- Named places on other worlds (`src/worldplaces.js`) are real: landing sites, craters, volcanoes. The shapes of the ground there are mostly invented.
+- Sound follows the real air pressure (`src/sound.js`): in space you only hear your own engine through the hull, on Mars almost nothing. Engines and rotors run at a real pace; the sounds themselves are made by the game, not recorded.
 
 ## Speed
 
@@ -98,6 +100,7 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 
 ## Credits
 
+- Satellite orbits: CelesTrak, https://celestrak.org
 - Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, https://s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0
 - Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA
 - Planet maps: Solar System Scope, CC BY 4.0

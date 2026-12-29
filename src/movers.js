@@ -1,5 +1,6 @@
 // The real planes and ships that are moving right now. Planes: adsb.lol, almost everywhere. Ships: Digitraffic, only around Finland and in the Baltic.
 // No data means nothing is shown. Between two answers everything goes on with its real speed and direction.
+import { World } from './quality.js';
 import { Mesh, MeshBuilder, Color3, Matrix, Quaternion, Vector3, VertexData } from './babylon.js';
 import { mat, tint } from './models.js';
 import { fmt } from './units.js';
@@ -49,7 +50,7 @@ export class Movers {
     this.tags = Array.from({ length: 7 }, () => { const el = document.createElement('div'); el.className = 'lab live'; el.style.display = 'none'; document.getElementById('labels').append(el); return el; });
   }
   /** One new report. The place jumps a little with each of them, so the difference fades out. */
-  _put(id, kind, now, f) {
+  _put(id, kind, now, f) { if (!World[kind + 's']) return; // switched off while the answer was on its way
     let q = this.list.get(id); if (!q) this.list.set(id, q = { id, kind, off: new Vector3(), pos: new Vector3(), up: new Vector3(), f: new Vector3(), ground: null, mesh: null, turn: 0 }); else if (q.at > f.at - 500) { q.heard = now; return; }
     const was = q.d ? q.pos.clone() : null; Object.assign(q, f, { heard: now }); q.d = dirOf(q.lon, q.lat); q.ground = null; if (was) { q.off.setAll(0); this._where(q, now, 0); const o = was.subtract(q.pos); if (o.length() < 3000) q.off.copyFrom(o); }
   }
@@ -85,8 +86,8 @@ export class Movers {
     if (near) {
       // Not on the way somewhere: it asks once you have stayed around one place for a moment.
       this.wait -= dt; this.calm = this.last && Vector3.Distance(this.last, d) * this.home.R < 2500 * Math.max(dt, 0.016) ? this.calm + dt : 0; (this.last ??= new Vector3()).copyFrom(d);
-      const moved = !this.asked || Vector3.Distance(this.asked, d) * this.home.R > REACH * 1852 * 0.4; if (!this.busy && this.calm > 0.6 && (this.wait <= 0 || moved && this.wait < EVERY * this.slow - 6)) { this.busy = true; this.wait = EVERY * this.slow; this.asked = d.clone(); this._planes(d).catch(() => { this.wait = 90; }).finally(() => { this.busy = false; }); }
-      const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (lon > 5 && lon < 32 && lat > 52 && lat < 67) { if ((this.seaWait -= dt) <= 0 && this.calm > 0.6) { this.seaWait = 60; this._ships(d).catch(() => { this.seaWait = 120; }); } }
+      const moved = !this.asked || Vector3.Distance(this.asked, d) * this.home.R > REACH * 1852 * 0.4; if (World.planes && !this.busy && this.calm > 0.6 && (this.wait <= 0 || moved && this.wait < EVERY * this.slow - 6)) { this.busy = true; this.wait = EVERY * this.slow; this.asked = d.clone(); this._planes(d).catch(() => { this.wait = 90; }).finally(() => { this.busy = false; }); }
+      const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (World.ships && lon > 5 && lon < 32 && lat > 52 && lat < 67) { if ((this.seaWait -= dt) <= 0 && this.calm > 0.6) { this.seaWait = 60; this._ships(d).catch(() => { this.seaWait = 120; }); } }
     }
     let lamps = 0; this.planes = this.ships = 0; const T = performance.now() / 1000, lamp = (p, e, r, g, b) => { if (lamps >= LAMPS) return; const s = Math.max(0.28, e * 0.0017); Matrix.ScalingToRef(s, s, s, this.m); this.m.setTranslationFromFloats(p.x, p.y, p.z); this.m.copyToArray(this.at, lamps * 16); this.col.set([r, g, b, 1], lamps++ * 4); };
     for (const q of this.list.values()) {
@@ -99,6 +100,8 @@ export class Movers {
     }
     this.lamp.setEnabled(lamps > 0); if (lamps) { this.lamp.thinInstanceCount = lamps; this.lamp.thinInstanceBufferUpdated('matrix'); this.lamp.thinInstanceBufferUpdated('color'); }
   }
+  /** Takes away the kinds that were switched off. */
+  only() { for (const q of this.list.values()) if (!World[q.kind + 's']) { q.mesh?.dispose(); q.gear?.dispose(); this.list.delete(q.id); } if (World.planes) this.asked = null; }
   /** Names next to the closest ones. `see` turns a spot into a place on the screen, or null. */
   label(see, on) {
     const l = on ? [...this.list.values()].filter((q) => q.shown && q.e < (q.kind === 'plane' ? 45e3 : 7e3) && !(q.low && q.kind === 'plane' && q.e > 1500)).sort((a, b) => a.e - b.e) : [], used = []; let i = 0;

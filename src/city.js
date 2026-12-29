@@ -1,6 +1,6 @@
 // Real buildings from OpenStreetMap, loaded around you while you are low over the Earth.
 import { Mesh, Vector3, VertexData } from './babylon.js';
-import { Q } from './quality.js';
+import { Q, World } from './quality.js';
 import { cityMaterial } from './shaders.js';
 import { put } from './planet.js';
 import { Detail } from './detail.js';
@@ -120,7 +120,7 @@ export class City {
       if (away > WIDE + 1 || alt > 14000) { this._drop(t); this.tiles.delete(t.k); if (t.foot) this.version++; continue; }
       if (!t.level) continue; const at = t.C.add(this.earth.pos).subtractInPlace(focus);
       for (const m of t.meshes) { m.setEnabled(true); put(m, at); const s = m.getBoundingInfo().boundingSphere, e = Vector3.Distance(s.center.add(at), cam) - s.radius; m.near = Math.max(0, e); m.material = e < 90 ? this.near : this.far; if (e < Q.casters) this.casters.push(m); }
-      for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), v = c.add(g.mid).subtractInPlace(cam), e = v.length() - g.rad, on = e < (g.reach ? Q.small : Q.grove) && (e < 60 || this.earth.sees(v, g.rad)); if (!on && !g.on) continue; g.on = on; for (const p of g.props) { const m = this.earth.show(p, on, e > Q.lod, c); if (e < Q.casters) this.casters.push(m); } if (e < 60) this.groves.push(g); }
+      for (const g of t.groves ?? []) { const c = g.C.add(this.earth.pos).subtractInPlace(focus), v = c.add(g.mid).subtractInPlace(cam), e = v.length() - g.rad, on = World.trees && e < (g.reach ? Q.small : Q.grove) && (e < 60 || this.earth.sees(v, g.rad)); if (!on && !g.on) continue; g.on = on; for (const p of g.props) { const m = this.earth.show(p, on, e > Q.lod, c); if (e < Q.casters) this.casters.push(m); } if (on && e < 60) this.groves.push(g); }
     }
     // Take away trees that grew where a building, a road or a river really is.
     let left = 2; for (const n of this.earth.live) { if (!left) break; if (!n.props || n.pruned === this.version + this.streets.version * 1e5 || !n.props.some((q) => q.isEnabled())) continue; n.pruned = this.version + this.streets.version * 1e5; left--; this._prune(n); }

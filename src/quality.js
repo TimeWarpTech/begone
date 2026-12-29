@@ -1,11 +1,17 @@
 // How much the game draws. `Q` holds the level in use; everything reads it live, except what is marked "at start".
 export const LEVELS = [
-  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false, shops: 14, small: 130 },
-  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false, shops: 30, small: 240 },
-  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true, shops: 48, small: 340 },
+  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false, shops: 14, small: 130, cars: 14, tex: 0 },
+  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false, shops: 30, small: 240, cars: 32, tex: 1 },
+  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true, shops: 48, small: 340, cars: 54, tex: 2 },
+  { name: 'ultra', pixels: 8.3e6, dpr: 2, samples: 4, bloom: true, shadow: 4096, shadowEvery: 1, casters: 110, split: 1.7, props: 1400, grove: 2400, lod: 450, ring: 2, lite: false, big: true, shops: 48, small: 520, cars: 60, tex: 2 },
 ];
+// `scale` 0 lets the level choose the sharpness; otherwise it is a part of the screen's own pixels.
+const REST = { scale: 0, fxaa: false }; for (const l of LEVELS) Object.assign(l, { ...REST, ...l });
 export const Q = { ...LEVELS[1], street: 1024, sky: 1024 };
-export const use = (i) => Object.assign(Q, LEVELS[i]);
+/** Takes a level, and on top of it what the player chose by hand. */
+export const use = (i, own) => Object.assign(Q, LEVELS[i], own);
+/** What fills the world. Everything can be switched off; `cars` is how many of the usual number drive. */
+export const World = { cars: 1, parked: true, trains: true, trams: true, planes: true, ships: true, craft: true, life: true, aliens: true, trees: true, signs: true, rain: true, aurora: true, volcanoes: true, meteors: true };
 
 /** A first guess from the graphics card and the processor. The game corrects it while you play. */
 export function guess(engine) {

@@ -71,7 +71,11 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 ## Speed
 
-- Options has Low, Medium and High picture quality. Automatic, the normal choice, starts from a guess about your computer and then adapts while you play.
+- Options has four pages (Q and E switch between them, left and right change a line, `src/settings.js`):
+  - Graphics: Automatic, Low, Medium, High, Ultra or your own mix of resolution, anti-aliasing, textures, ground, objects, city distance, shadows, sky and water, glow, frame limit, field of view, brightness, contrast, sharpening and film effects. Automatic, the normal choice, starts from a guess about your computer and then adapts while you play.
+  - World: switches for cars, parked cars, trains, trams, planes, ships, satellites, trees, animals, rain and storms, polar lights, volcanoes, meteors, aliens and signs.
+  - Game: performance display (off, simple, full), small map, places, names, key hints and units.
+  - Sound and controls.
 - Planet pictures and the exact ground of Mars and the Moon load only when you go there. Far trees are simple shapes, and hidden things cost almost nothing.
 - For new features: import from `src/babylon.js`, not the whole library; read limits from `Q` in `src/quality.js`; do heavy work in a worker; add planet pictures with `lazyMap`.
 - `node tools/pack-dem.mjs <folder>` packs the raw elevation maps.

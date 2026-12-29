@@ -1,4 +1,5 @@
 // Things people have put into space, at their real heights, tilts and speeds. Where each one is along its orbit is not live data.
+import { World } from './quality.js';
 import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from './babylon.js';
 import { mat, tint } from './models.js';
 import { clock, fromStars } from './clock.js';
@@ -43,7 +44,7 @@ export class Craft {
     }
   }
   update(focus, on, look) {
-    for (const c of this.list) { const at = c.pos.subtract(focus), d = at.length(), show = on && d < 60000; c.node.setEnabled(show); if (!show) continue; const up = c.pos.subtract(this.earth.pos).normalize(); c.node.position = at; c.node.rotationQuaternion = look(Vector3.Cross(up, new Vector3(0.1, 1, 0.05)), up); }
+    for (const c of this.list) { const at = c.pos.subtract(focus), d = at.length(), show = on && World.craft && d < 60000; c.node.setEnabled(show); if (!show) continue; const up = c.pos.subtract(this.earth.pos).normalize(); c.node.position = at; c.node.rotationQuaternion = look(Vector3.Cross(up, new Vector3(0.1, 1, 0.05)), up); }
     for (const s of this.sites) { const at = s.pos.subtract(focus), show = on && at.length() < 6000; s.node.setEnabled(show); if (show) { s.node.position = at; const n = s.body.ground(s.dir).n; s.node.rotationQuaternion = look(Vector3.Cross(n, new Vector3(0.2, 1, 0.1)), n); } }
   }
 }

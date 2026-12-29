@@ -4,7 +4,7 @@ import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Te
 import { asker } from './ask.js';
 import { lonLatOf } from './terrain.js';
 import { mat } from './models.js';
-import { Q } from './quality.js';
+import { Q, World } from './quality.js';
 import { cloudLimit, earthAir, earthSky, giveMap, puffAt } from './shaders.js';
 
 const NOW = 'https://api.open-meteo.com/v1/forecast', AIR = 'https://air-quality-api.open-meteo.com/v1/air-quality', CLOUDS = 'https://clouds.matteason.co.uk/images/', RAD = Math.PI / 180, HOURS = 3.6e6, COLS = 18, ROWS = 12, dot = Vector3.Dot, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -57,13 +57,13 @@ export class Weather {
     const T = this.fake ?? this.data ?? ZERO, N = this.now, far = !this.last || dot(this.last, d) < 0.99999, k = far || N.cover < 0 || T.cover < 0 ? 1 : 1 - Math.exp(-dt / 5); (this.last ??= new Vector3()).copyFrom(d); for (const i in ZERO) N[i] += (T[i] - N[i]) * k; this.live = T !== ZERO; this.t += dt;
     const e = this._e ??= new Vector3(), n = this._n ??= new Vector3(); e.set(-d.z, 0, d.x).normalize(); n.set(0, 1, 0).subtractInPlace(d.scale(d.y)).normalize(); const gust = 1 + 0.22 * Math.sin(this.t * 0.7) * Math.sin(this.t * 0.31 + 2); this.wind.copyFrom(e).scaleInPlace(N.e * gust).addInPlace(n.scale(N.n * gust)); this.drift.addInPlace(this.wind.scale(dt * 0.0018));
     // Thunder: the light comes at once, the sound with 343 m/s.
-    this.flash *= Math.exp(-dt * 7); if (near && T.thunder && (this.next -= dt) < 0) { this.next = 4 + Math.random() * 14; const away = 600 + Math.random() * 6000; this.flash = clamp(2400 / away, 0.35, 1.6); this._bolt(away, focus, up); setTimeout(() => { if (this.live) this.on.thunder(away); }, away / 343 * 1000); }
+    this.flash *= Math.exp(-dt * 7); if (near && World.rain && T.thunder && (this.next -= dt) < 0) { this.next = 4 + Math.random() * 14; const away = 600 + Math.random() * 6000; this.flash = clamp(2400 / away, 0.35, 1.6); this._bolt(away, focus, up); setTimeout(() => { if (this.live) this.on.thunder(away); }, away / 343 * 1000); }
     const low = 1 - smooth(700, 2200, h - (this.data?.elevation ?? 0)), fog = N.fog * low, g = 0.02 + day * (0.62 - N.gloom * 0.3), D = N.dust, F = [g * (0.93 + D * 0.12), g * (0.97 - D * 0.2), g * (1 - D * 0.5)]; this.sight = fog;
     this.scene.fogDensity = near ? fog / 1000 : 0; this.scene.fogColor.set(...F);
     this._sky(dt, d, h, e, n, sun, near);
     const U = this.uni ??= [0, 0, 0].map(() => new Vector4()); if (this.told !== earthAir.length) { this.told = earthAir.length; for (const m of earthAir) { m.setVector4('uWx', U[0]); m.setVector4('uFog', U[1]); m.setVector4('uDrift', U[2]); } } // all materials share these three
     U[0].set(h < 60000 ? N.cover : -1, near ? this.dim : 0, near ? fog : 0, N.snow); U[1].set(F[0], F[1], F[2], N.gloom); U[2].set(this.drift.x, this.drift.y, this.drift.z, N.wet); const light = near && this.flash > 0.002 ? this.flash : 0; if (light !== this.lit) { this.lit = light; for (const m of earthAir) m.setFloat('uFlash', light); }
-    const falls = near && !dry && h < 6000 && day >= 0, r = falls ? N.rain : 0, s = falls ? N.flakes : 0; this._fill(this.stones, falls ? N.hail * 0.5 : 0, focus, up, 13, dt, false, 1); this._drip(dt, r, focus, up, d); this._fill(this.drops, r > 0.04 ? clamp(0.1 + Math.sqrt(r / 14)) : 0, focus, up, 3.8 + Math.min(5, r * 0.6), dt, false); this._fill(this.flakes, s > 0.1 ? clamp(0.12 + Math.sqrt(s / 45)) : 0, focus, up, 1.1, dt, true);
+    const falls = near && World.rain && !dry && h < 6000 && day >= 0, r = falls ? N.rain : 0, s = falls ? N.flakes : 0; this._fill(this.stones, falls ? N.hail * 0.5 : 0, focus, up, 13, dt, false, 1); this._drip(dt, r, focus, up, d); this._fill(this.drops, r > 0.04 ? clamp(0.1 + Math.sqrt(r / 14)) : 0, focus, up, 3.8 + Math.min(5, r * 0.6), dt, false); this._fill(this.flakes, s > 0.1 ? clamp(0.12 + Math.sqrt(s / 45)) : 0, focus, up, 1.1, dt, true);
     this.on.noise(falls ? clamp(r / 10) : 0, near ? clamp(Math.hypot(N.e, N.n) * gust / 25) : 0);
   }
   /** The clouds over your head: the pattern moves with the wind and stays over the ground when you travel. `dim` is how much of the sun is hidden just now. */

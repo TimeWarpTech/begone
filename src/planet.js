@@ -1,7 +1,7 @@
 import { Mesh, Vector3, MeshBuilder, VertexData } from './babylon.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
-import { Q } from './quality.js';
+import { Q, World } from './quality.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -157,9 +157,9 @@ export class Planet {
       ready = n.kids.every((k) => k.mesh);
       if (!ready) { n.pri = edge / n.size + n.l * 0.02; this.wanted.push(n); }
     }
-    if (n.props) for (const p of n.props) { const on = !over && (edge < 60 || this.sees(n.C.subtract(cam), n.rad + 20)) && edge < (p.built ? Q.props * 1.6 : Q.props) && (!p.built || !this.city || this.city.failed); // invented houses only stand in when the real ones cannot load
+    if (n.props) for (const p of n.props) { const on = !over && (World.trees || p.built || p.name === 'rock') && (edge < 60 || this.sees(n.C.subtract(cam), n.rad + 20)) && edge < (p.built ? Q.props * 1.6 : Q.props) && (!p.built || !this.city || this.city.failed); // invented houses only stand in when the real ones cannot load
       this.show(p, on, edge > Q.lod, on ? n.C.add(this.pos).subtractInPlace(focus) : null); }
-    if (n.solids && edge < 60) this.propTiles.push(n);
+    if (n.solids && edge < 60 && (World.trees || !this.city)) this.propTiles.push(n);
     if (ready) { n.mesh.setEnabled(false); for (const k of n.kids) this._walk(k, cam, up, focus); return; }
     if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); }
     // Skip tiles outside the cone the camera sees.

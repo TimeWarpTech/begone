@@ -3,7 +3,7 @@
 import { Mesh, MeshBuilder, Vector3, VertexData } from './babylon.js';
 import { asker } from './ask.js';
 import { mat, tint } from './models.js';
-import { Q } from './quality.js';
+import { Q, World } from './quality.js';
 import { EXT, Z, tileDir } from './tile.js';
 import { Lights } from './lights.js';
 
@@ -156,7 +156,7 @@ export class Traffic {
       if (!this.busy && performance.now() > this.retry) { let best = null; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const x = tx + a, y = ty + b, e = Math.hypot(Math.max(0, x - X, X - x - 1), Math.max(0, y - Y, Y - y - 1)); if (x >= 0 && y >= 0 && x < N && y < N && e < 0.35 && !this.asked.has(x * N + y) && (!best || e < best[0])) best = [e, x, y]; } if (best) this._load(best[1], best[2]); }
     }
     if (!this.grid.size && !this.list.length) return; if (this.models.length < KINDS.length) { this.paint ??= mat(this.scene, 'carPaint', '#ffffff', { spec: 0.45, power: 70 }); this.glow ??= mat(this.scene, 'carLamp', '#000000', { emit: '#ffffff' }); const m = model(this.scene, KINDS[this.models.length], this.paint, this.glow); this.models.push({ m, at: new Float32Array(64 * 16), col: new Float32Array(64 * 4), n: -1 }); return; } // one model per picture
-    if ((this.wait -= dt) < 0) { this.wait = 1.5; let n = 0; const r = Math.ceil(R / p[2] / CELL), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), b = busy(hour, weekend); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r) for (const o of this.grid.get((cx + i) * KEY + cy + j) ?? []) n += o.m / 1000 * DENS[o.e.c] * (o.e.T.town ? 1 : 0.3) * (o.e.one ? 0.6 : 1); this.want = Math.min(Q.lite ? 14 : Q.big ? 54 : 32, n * b); }
+    if ((this.wait -= dt) < 0) { this.wait = 1.5; let n = 0; const r = Math.ceil(R / p[2] / CELL), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), b = busy(hour, weekend); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r) for (const o of this.grid.get((cx + i) * KEY + cy + j) ?? []) n += o.m / 1000 * DENS[o.e.c] * (o.e.T.town ? 1 : 0.3) * (o.e.one ? 0.6 : 1); this.want = Math.min(Q.cars * Math.max(1, World.cars), n * b * World.cars, 63); }
     this.list = this.list.filter((c) => { c.near = Vector3.Distance(c.c, me); const unseen = c.near > 60 && (!cam || dot(c.c.subtract(cam.p), cam.f) < 0 || c.near > R * 0.8); if (c.near < R * 1.15 + 20 && !(unseen && (c.idle > (c.why === 'light' ? 70 : 40) || c.end && c.idle > 4))) return true; this._free(c); return false; });
     const first = this.fill < 4; if (first && this.grid.size) this.fill += dt; if (this.list.length < this.want) for (let i = 0; i < (first ? 4 : 2); i++) if (this._send(me, R, first, cam)) break;
     let left = 14; for (const c of this.list) { if (!left) break; for (const q of c.path) if (q.p.due < this.t && q.at > c.s - 14 && q.at < c.s + 40 && left) { left--; this._fresh(q.p); } }

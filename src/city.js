@@ -20,14 +20,20 @@ export class City {
 
   async _source() { return this.url ??= (async () => { const r = await fetch(SOURCE, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status); return (await r.json()).tiles[0]; })().catch((e) => { this.url = null; throw e; }); }
 
+  /** The map data of one square. The squares beside it need it too, so the last ones are kept. */
+  _bytes(url, x, y) {
+    const k = x * N + y, m = this.bytes ??= new Map(); let p = m.get(k); if (p) { m.delete(k); m.set(k, p); return p; }
+    p = (async () => { const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (!r.ok && r.status !== 404 && r.status !== 204) throw new Error(r.status); return r.ok ? r.arrayBuffer() : new ArrayBuffer(0); })();
+    p.catch(() => m.delete(k)); m.set(k, p); if (m.size > 40) m.delete(m.keys().next().value); return p;
+  }
   /** Loads one tile: only tall buildings when it is far, everything with footprints when it is near. */
   _load(x, y, full) {
     const k = x * N + y; let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { x, y, k, meshes: [], level: 0, want: 0, retry: 0 });
     const level = full ? 2 : 1; if (t.want >= level || performance.now() < t.retry) return t.job ?? null; t.want = level; this.busy++;
     return t.job = (async () => {
       const dir = new Vector3(...tileDir(x, y, EXT / 2, EXT / 2)), [url] = await Promise.all([this._source(), this.elevation.region(dir)]);
-      const r = await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(15000) }); if (!r.ok && r.status !== 404 && r.status !== 204) throw new Error(r.status); const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0); if (full) t.extra ??= await this.detail.saved(x, y); const photo = full && this.photo ? await Promise.race([this.photo(x, y), new Promise((r) => setTimeout(r, 3000, null))]) : null;
-      const d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf, extra: t.extra, photo } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level > level || t.level === level && !t.again) return; t.again = false;
+      const own = this._bytes(url, x, y), beside = full ? Promise.all([[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => (y + b < 0 || y + b >= N ? null : this._bytes(url, (x + a + N) % N, y + b).catch(() => null)))) : null, buf = await own; if (full) t.extra ??= await this.detail.saved(x, y); const photo = full && this.photo ? await Promise.race([this.photo(x, y), new Promise((r) => setTimeout(r, 3000, null))]) : null;
+      const sides = await beside, d = await new Promise((done) => this.pool.run({ body: 'Earth', city: { x, y, full, buf, beside: sides, extra: t.extra, photo } }, done)); this.failed = false; if (this.tiles.get(k) !== t || t.level > level || t.level === level && !t.again) return; t.again = false;
       if (d.error) throw new Error(d.error); this._drop(t); t.groves = null; t.C = new Vector3(...d.C); t.level = level;
       t.meshes = d.meshes.map((q) => { const m = new Mesh('city', this.scene), v = new VertexData(); v.positions = q.pos; v.normals = q.nor; v.colors = q.col; v.uvs = q.uv; v.indices = q.idx; v.applyToMesh(m); m.geometry.clearCachedData(); m.hasVertexAlpha = false; m.isPickable = false; m.material = this.far; m.setEnabled(false); return m; });
       t.lights = d.lights; if (d.foot) { t.foot = d.foot; this._index(t); this._grow(t, d); t.shops = d.shops.map(([name, kind, a, r, n, w]) => ({ name, kind, d: new Vector3(...a), r, n: new Vector3(...n), w })); this.version++; }

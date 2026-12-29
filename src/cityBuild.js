@@ -41,7 +41,7 @@ function roofSeen(a) {
   };
 }
 
-export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo }) {
+export function buildCity({ def, t }, { x: tx, y: ty, full, buf, beside, extra, photo }) {
   const R = def.R, layers = new VectorTile(new Reader(new Uint8Array(buf))).layers, layer = layers.building, mid = tileDir(tx, ty, EXT / 2, EXT / 2), C = mid.map((q) => q * t.ground(...mid).r);
   const unit = Math.cos(Math.asin(mid[1])) * 2 * Math.PI * R / N / EXT, buckets = new Map(), foot = { pts: [], rings: [], items: [] }, more = readExtra(extra, tx, ty), walls = [], sides = new Map(), through = full ? wayFinder(layers, unit) : null, passes = [], rail = stationFinder(layers, unit), posts = [], tracks = []; let slabs = full ? platforms(layers, unit, rail) : [];
   const bucket = (x, y) => { const k = full ? Math.min(CHUNKS - 1, Math.floor(x / EXT * CHUNKS)) * CHUNKS + Math.min(CHUNKS - 1, Math.floor(y / EXT * CHUNKS)) : 0; let b = buckets.get(k); if (!b) buckets.set(k, b = { pos: [], nor: [], col: [], uv: [], idx: [] }); return b; };
@@ -51,7 +51,7 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
     const s = (a[1] * c[2] - a[2] * c[1]) * n[i * 3] + (a[2] * c[0] - a[0] * c[2]) * n[i * 3 + 1] + (a[0] * c[1] - a[1] * c[0]) * n[i * 3 + 2]; if (s >= 0) b.idx.push(i, j, k); else b.idx.push(i, k, j);
   };
   const road = full ? roadFinder(layers, unit) : null;
-  const known = famous(tx, ty), made = replaced(tx, ty), decks = full || known.length ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri, slabs, tracks, known, R, !full) : null; landmarks({ R, t, tx, ty, bucket, put, tri, foot: full ? foot : null }); slabs = lift(slabs, tracks, unit);
+  const known = famous(tx, ty), made = replaced(tx, ty), decks = full || known.length ? bridges(layers, t, tx, ty, unit, (x, y) => bucket(Math.min(EXT - 1, Math.max(0, x)), Math.min(EXT - 1, Math.max(0, y))), put, tri, slabs, tracks, known, R, !full, beside) : null; landmarks({ R, t, tx, ty, bucket, put, tri, foot: full ? foot : null }); slabs = lift(slabs, tracks, unit);
   /** One pillar, from the ground up to a radius. */
   const pillar = (b, x, y, top) => { const d = tileDir(tx, ty, x, y), g = t.ground(...d).r, w = 0.24 / unit, l = Math.hypot(d[0], d[2]), E = [-d[2] / l, 0, d[0] / l], F = [-d[1] * d[0] / l, l, -d[1] * d[2] / l], c = [[-w, w], [w, w], [w, -w], [-w, -w]], N = [F.map((v) => -v), E, F, E.map((v) => -v)]; posts.push([x, y, d, g]); for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4], o = [[p, g - 1], [q, g - 1], [q, top], [p, top]].map(([s, r]) => put(b, tileDir(tx, ty, x + s[0], y + s[1]), r, N[k], [0.4, 0.42, 0.44, 0.2], -1, -1)); tri(b, o[0], o[1], o[2]); tri(b, o[0], o[2], o[3]); } };
   // Big landmarks are drawn from many parts. The hidden outline says which parts belong together, so they get one colour.
@@ -128,7 +128,18 @@ export function buildCity({ def, t }, { x: tx, y: ty, full, buf, extra, photo })
 // ---------- bridges ----------
 const LANE = { motorway: 13, trunk: 12, primary: 12, secondary: 11, tertiary: 9.5, minor: 7.5, busway: 7.5, raceway: 11, service: 4.6, track: 3.6, path: 3, rail: 5, transit: 5 }, SOLID = rgb('#8f8d88'), ROAD = rgb('#4b4c50'), WALK = rgb('#a39d92'), LINE = rgb('#e8e6dc');
 /** Raised decks. Loose ends sit on the ground, everything between is spread evenly and climbs to the height of its level: 6.5 m, and 5 m more for each bridge below it. At the border of a square both sides use that same height. */
-function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks, known, R, only) {
+/** All pieces of raised railway in one square, moved by whole squares. */
+function railPieces(L, unit, sx = 0, sy = 0) {
+  const raised = viaducts(L, unit), out = [], to = (p) => ({ x: p.x + sx * EXT, y: p.y + sy * EXT }); for (let i = 0; L && i < L.length; i++) { const f = L.feature(i), P = f.properties, c = (P.class ?? '').replace('_construction', ''); if (f.type !== 2 || c !== 'rail' && c !== 'transit' || P.brunnel && P.brunnel !== 'bridge') continue; for (const l of f.loadGeometry()) if (P.brunnel || raised(l)) for (const q of cutLine(l)) out.push({ p: q.p.map(to), cut0: q.cut0, cut1: q.cut1, tall: 6.5 + (Math.max(1, Math.min(4, P.layer ?? 1)) - 1) * 5 }); } return out;
+}
+/** From a spot on the border along the raised tracks of one square: where they come down first, how many metres away that is, and how high the bridge has to be at the border to reach the levels behind it. */
+function comesDown(pieces, p, unit) {
+  const id = (v) => `${Math.round(v.x)},${Math.round(v.y)}`, at = new Map(), add = (v, cut, o) => { const k = id(v); let n = at.get(k); if (!n) at.set(k, n = { p: v, cut: false, to: [], d: 1e9 }); n.cut ||= cut; if (o) n.to.push(o); return n; };
+  for (const q of pieces) { let l = 0; for (let k = 1; k < q.p.length; k++) l += Math.hypot(q.p[k].x - q.p[k - 1].x, q.p[k].y - q.p[k - 1].y) * unit; const a = add(q.p[0], q.cut0), b = add(q.p[q.p.length - 1], q.cut1); for (const n of [a, b]) n.tall = Math.max(n.tall ?? 0, q.tall); a.to.push([b, l]); b.to.push([a, l]); }
+  let from = null, m = 5; for (const n of at.values()) { const e = Math.hypot(n.p.x - p.x, n.p.y - p.y); if (n.cut && e < m) { m = e; from = n; } } if (!from) return null; from.d = 0; const open = new Set([from]);
+  let end = null, tall = 0; while (open.size) { let n = null; for (const o of open) if (!n || o.d < n.d) n = o; open.delete(n); if (n.d > 900) break; tall = Math.max(tall, n.tall - n.d * 0.05); if (n !== from && !n.cut && n.to.length < 2) { end ??= n; continue; } if (n !== from && n.cut) continue; for (const [o, l] of n.to) if (n.d + l < o.d) { o.d = n.d + l; open.add(o); } } return { end, tall };
+}
+function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks, known, R, only, beside) {
   const L = layers.transportation, raised = viaducts(L, unit), lines = [], raw = [], parts = [], nodes = new Map(), out = []; if (!L) return new Float64Array(0); const ground = (x, y) => t.ground(...tileDir(tx, ty, x, y));
   const node = (p, cut) => { const k = `${Math.round(p.x)},${Math.round(p.y)}`; let n = nodes.get(k); if (!n) { const g = ground(p.x, p.y); nodes.set(k, n = { g: g.r, wet: g.liquid, links: [], cut: false }); } n.cut ||= cut; return n; };
   for (let i = 0; i < L.length; i++) { const f = L.feature(i), P = f.properties, c = (P.class ?? '').replace('_construction', ''); if (f.type !== 2 || !LANE[c] || P.brunnel !== 'bridge' && (P.brunnel || c !== 'rail' && c !== 'transit')) continue; for (const line of f.loadGeometry()) if (P.brunnel || raised(line)) { const rail = c === 'rail' || c === 'transit'; raw.push({ line, rail }); for (const q of cutLine(line)) lines.push({ ...q, c, P, rail, line }); } }
@@ -144,14 +155,33 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks, known
     lines.splice(i, 1, ...out);
   }
   if (only) for (let i = lines.length - 1; i >= 0; i--) if (!lines[i].fame) lines.splice(i, 1);
+  // A bridge over the border: both squares look on both sides for the place where it comes down, so they give it the same height there.
+  const squares = [], look = (k) => { if (squares[k] !== undefined) return squares[k]; if (!k) return squares[0] = railPieces(L, unit); const b = beside[k - 1], [sx, sy] = [[-1, 0], [1, 0], [0, -1], [0, 1]][k - 1]; return squares[k] = b && b.byteLength ? railPieces(new VectorTile(new Reader(new Uint8Array(b))).layers.transportation, unit, sx, sy) : null; };
+  const over = (p) => { const k = Math.abs(p.x) < 0.01 ? 1 : Math.abs(p.x - EXT) < 0.01 ? 2 : Math.abs(p.y) < 0.01 ? 3 : Math.abs(p.y - EXT) < 0.01 ? 4 : 0, other = k && beside ? look(k) : null; if (!other) return null; const both = [comesDown(look(0), p, unit), comesDown(other, p, unit)].filter(Boolean), tall = Math.max(0, ...both.map((n) => n.tall)), l = both.filter((n) => n.end).map(({ end: n }) => ({ d: Math.max(1, n.d), g: ground(n.p.x, n.p.y).r })); return { tall, d: Math.min(1e9, ...l.map((n) => n.d)), h: l.length > 1 ? (l[0].g * l[1].d + l[1].g * l[0].d) / (l[0].d + l[1].d) : 0 }; };
+  // A track that leaves a bridge at a switch may end just beside it on the map. It is tied to that bridge.
+  const ties = [], flat = new Set(); for (let i = 0; i < L.length; i++) { const f = L.feature(i), P = f.properties; if (f.type === 2 && (P.class === 'rail' || P.class === 'transit') && P.brunnel !== 'bridge') for (const l of f.loadGeometry()) if (!raised(l)) for (const p of l) flat.add(`${Math.round(p.x)},${Math.round(p.y)}`); }
+  const touch = new Map(); for (const q of lines) if (q.rail) for (const p of [q.p[0], q.p[q.p.length - 1]]) { const k = `${Math.round(p.x)},${Math.round(p.y)}`; touch.set(k, (touch.get(k) ?? 0) + 1); }
+  for (const q of lines) if (q.rail && !q.fame) for (const [p, o, cut] of [[q.p[0], q.p[1], q.cut0], [q.p[q.p.length - 1], q.p[q.p.length - 2], q.cut1]]) {
+    if (cut || touch.get(`${Math.round(p.x)},${Math.round(p.y)}`) > 1) continue; let near = false; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) near ||= flat.has(`${Math.round(p.x) + a},${Math.round(p.y) + b}`); if (near) continue;
+    let best = null, m = 8 / unit; const l0 = Math.hypot(p.x - o.x, p.y - o.y) || 1; for (const w of lines) if (w !== q && w.rail && !w.fame) for (let k = 1; k < w.p.length; k++) { const a = w.p[k - 1], b = w.p[k], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; if (Math.abs(dx * (p.x - o.x) + dy * (p.y - o.y)) / l / l0 < 0.8) continue; const s = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l / l)), v = { x: a.x + dx * s, y: a.y + dy * s }, e = Math.hypot(v.x - p.x, v.y - p.y); if (e < m) { m = e; best = [w.p[0], w.p[w.p.length - 1]].find((z) => Math.hypot(z.x - v.x, z.y - v.y) < 2) ?? v; } }
+    if (best && m > 0.8) ties.push([p, best]);
+  }
   // A line may end in the middle of another bridge: that one is split there, so both have the same height.
   const ends = lines.flatMap((q) => [q.p[0], q.p[q.p.length - 1]].map((p) => ({ p, rail: q.rail })));
+  for (const [, v] of ties) ends.push({ p: v, rail: true });
+  // Switches on a bridge: two tracks share a spot there and leave it in nearly the same direction.
+  const shared = new Map(); for (const q of lines) if (q.rail) q.p.forEach((p, i) => { const a = q.p[Math.max(0, i - 1)], b = q.p[Math.min(q.p.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, v = [(b.x - a.x) / l, (b.y - a.y) / l], k = `${Math.round(p.x)},${Math.round(p.y)}`, o = shared.get(k); if (!o) shared.set(k, { v, q }); else if (o.q !== q && !o.done && Math.abs(v[0] * o.v[0] + v[1] * o.v[1]) > 0.8) { o.done = true; ends.push({ p, rail: true }); } });
   for (let i = 0; i < lines.length; i++) { const q = lines[i], p = q.p; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const v of p) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     for (const { p: e, rail } of ends) { if (rail !== q.rail || e.x < x0 - 1 || e.x > x1 + 1 || e.y < y0 - 1 || e.y > y1 + 1 || [p[0], p[p.length - 1]].some((v) => Math.hypot(v.x - e.x, v.y - e.y) < 2)) continue; let at = 0; for (let k = 1; k < p.length && !at; k++) { const a = p[k - 1], b = p[k], dx = b.x - a.x, dy = b.y - a.y, t = Math.min(1, Math.max(0, ((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(a.x + dx * t - e.x, a.y + dy * t - e.y) < 0.8) at = k; }
       if (at) { lines.push({ ...q, p: [e, ...p.slice(at)], cut0: false }); lines[i] = { ...q, p: [...p.slice(0, at), e], cut1: false }; i--; break; } } }
   for (const { c, P, rail, ...q } of lines) { let len = 0; for (let k = 1; k < q.p.length; k++) len += Math.hypot(q.p[k].x - q.p[k - 1].x, q.p[k].y - q.p[k - 1].y) * unit; if (len < 0.3) continue; const a = node(q.p[0], q.cut0), b = node(q.p[q.p.length - 1], q.cut1), e = { ...q, a, b, len, c, w: LANE[c] * (P.ramp ? 0.65 : 1), rail, layer: Math.max(1, Math.min(4, P.layer ?? 1)) }; e.P = P; if (q.cut0) a.low = Math.min(a.low ?? 1e9, short(q.p[0], e)); if (q.cut1) b.low = Math.min(b.low ?? 1e9, short(q.p[q.p.length - 1], e)); if (e.fame) for (const [n, p] of [[a, q.p[0]], [b, q.p[q.p.length - 1]]]) { const r = real(e, p.x, p.y); if (r) { n.real = Math.max(R + r.h, n.g + 0.3); n.last = r.rest < 90; } } a.links.push([b, len]); b.links.push([a, len]); for (const n of [a, b]) n.tall = Math.max(n.tall ?? 0, 6.5 + (e.layer - 1) * 5); parts.push(e); }
+  for (const [p, v] of ties) { const a = nodes.get(`${Math.round(p.x)},${Math.round(p.y)}`), b = nodes.get(`${Math.round(v.x)},${Math.round(v.y)}`); if (!a || !b || a === b || !b.links.length) continue; a.links.push([b, 2]); b.links.push([a, 2]); }
+  for (const e of parts) if (e.rail && !e.fame && beside) for (const [n, p, cut] of [[e.a, e.p[0], e.cut0], [e.b, e.p[e.p.length - 1], e.cut1]]) if (cut && !n.far) { n.far = over(p) ?? { d: 1e9, h: 0, tall: 0 }; n.tall = Math.max(n.tall, n.far.tall); }
+  // Where a bridge climbs to a higher level, the bridge before it already begins to climb.
+  for (let i = 0; i < 12; i++) for (const n of nodes.values()) if (!n.cut) for (const [o, l] of n.links) n.tall = Math.max(n.tall, o.tall - l * 0.05);
   for (const n of nodes.values()) { n.fixed = n.cut || n.links.length < 2; n.h = n.g + (n.cut ? Math.min(n.tall, n.low ?? 1e9) : 0); n.d = n.fixed ? 0 : 1e9; if (n.real) { n.fixed = true; n.h = n.real; n.d = 0; n.sink = n.last && !n.cut && n.links.length < 2 && n.h - n.g < 25 ? Math.max(0, n.h - n.g - 0.3) : 0; } } // where a famous bridge ends, its road comes down to the ground
-  for (let i = 0; i < 80; i++) for (const n of nodes.values()) { for (const [o, l] of n.links) n.d = Math.min(n.d, o.d + l); if (n.fixed) continue; let s = 0, w = 0; for (const [o, l] of n.links) { s += o.h / l; w += 1 / l; } n.h = s / w; }
+  for (const n of nodes.values()) if (n.far) { if (n.real) { n.far = null; continue; } const up = Math.min(n.tall, n.low ?? 1e9); n.h = n.far.h || n.g; n.d = n.far.d < 1e8 ? n.far.d : up < n.tall ? up * 20 : 1e9; }
+  for (let i = 0; i < 80; i++) for (const n of nodes.values()) { if (n.far) continue; for (const [o, l] of n.links) n.d = Math.min(n.d, o.d + l); if (n.fixed) continue; let s = 0, w = 0; for (const [o, l] of n.links) { s += o.h / l; w += 1 / l; } n.h = s / w; }
   for (const e of parts) {
     const n = Math.max(2, Math.ceil(e.len / 8)), pts = []; let k = 1, run = 0;
     for (let i = 0; i <= n; i++) {

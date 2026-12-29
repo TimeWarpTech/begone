@@ -1,5 +1,6 @@
 // The Graphics and World pages of the options, and the performance display. Every row is a button: click it or press left and right.
 import { LEVELS, Q, World } from './quality.js';
+import { put } from './i18n.js';
 
 const own = (keys) => LEVELS.map((l) => Object.fromEntries(keys.map((k) => [k, l[k]]))), four = (keys) => own(keys).map((v, i) => [['Low', 'Medium', 'High', 'Ultra'][i], v]);
 // name, what it does, what it costs, its choices. A choice is a set of values for `Q`.
@@ -68,7 +69,7 @@ export function pages(opts, $, on) {
   const rows = [], hint = (id, r) => { const h = $(id); h.replaceChildren(); if (!r) return; for (const [t, s] of [['b', r[1]], ['p', r[2]], ['small', r[3]]]) if (s) { const e = document.createElement(t); e.textContent = s; h.append(e); } };
   const add = (box, r, get, set, tip) => {
     const list = r[4] ?? onOff, b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('span'), t = document.createElement('b'), a = ['‹', '›'].map((c) => { const i = document.createElement('i'); i.textContent = c; i.setAttribute('aria-hidden', 'true'); return i; }), bar = document.createElement('u'); b.type = 'button'; b.className = 'opt'; b.dataset.opt = r[0]; n.textContent = r[1]; bar.append(...list.map(() => document.createElement('s'))); v.append(a[0], t, a[1]); b.append(n, bar, v); box.append(b);
-    const paint = () => { const i = get(list); t.textContent = i < 0 ? 'Custom' : list[i][0]; b.setAttribute('aria-label', `${r[1]}: ${t.textContent}`); b.classList.toggle('off', t.textContent === 'Off'); [...bar.children].forEach((s, k) => s.classList.toggle('on', k <= i && t.textContent !== 'Off')); a[0].classList.toggle('end', i <= 0); a[1].classList.toggle('end', i >= list.length - 1); };
+    const paint = () => { const i = get(list), name = i < 0 ? 'Custom' : list[i][0]; put(t, name); b.setAttribute('aria-label', `${r[1]}: ${name}`); b.classList.toggle('off', name === 'Off'); [...bar.children].forEach((s, k) => s.classList.toggle('on', k <= i && name !== 'Off')); a[0].classList.toggle('end', i <= 0); a[1].classList.toggle('end', i >= list.length - 1); };
     b.step = (d, round) => { const i = get(list), k = round ? (i + d + list.length) % list.length : Math.min(list.length - 1, Math.max(0, i + d)); if (k === i) return; set(list[k][1], k); rows.forEach((q) => q()); };
     b.onclick = (e) => b.step(e.target === a[0] ? -1 : 1, e.target !== a[0] && e.target !== a[1]); b.addEventListener('focus', () => hint(tip, r)); b.addEventListener('mouseenter', () => hint(tip, r)); rows.push(paint); paint();
   };
@@ -80,6 +81,7 @@ export function pages(opts, $, on) {
   for (const [name, l] of GRAPHICS) { part(G, name); for (const r of l) add(G, r, (list) => list.findIndex((o) => same(o[1])), (v) => { opts.gfx = { ...now(), ...v }; opts.quality = 'custom'; on('level'); }, 'tip-graphics'); if (name === 'Picture') for (const r of TASTE.slice(0, 2)) add(G, r, (list) => list.findIndex((o) => o[1] === opts.look[r[0]]), (v) => { opts.look[r[0]] = v; on('look'); }, 'tip-graphics'); }
   part(G, 'Look'); for (const r of TASTE.slice(2)) add(G, r, (list) => list.findIndex((o) => o[1] === opts.look[r[0]]), (v) => { opts.look[r[0]] = v; on('look'); }, 'tip-graphics');
   for (const [name, l] of WORLD) { part(W, name); for (const r of l) add(W, r, (list) => list.findIndex((o) => o[1] === World[r[0]]), (v) => { World[r[0]] = v; opts.world = { ...World }; on('world', r[0]); }, 'tip-world'); }
+  add($('o-ship'), ['pace', 'Speed in space', 'Manual keeps the speed you set, everywhere in space. Change it with + and -, or with the mouse wheel. Automatic goes faster the farther you are from everything.', '', [['Manual', 'manual'], ['Automatic', 'auto']]], (l) => l.findIndex((o) => o[1] === opts.pace), (v) => { opts.pace = v; on('pace'); }, 'tip-game');
   for (const r of SCREEN) add(S, r, (list) => list.findIndex((o) => o[1] === opts.hud[r[0]]), (v) => { opts.hud[r[0]] = v; on('screen'); }, 'tip-game');
   const tabs = [...document.querySelectorAll('#tabs button')], open = (k) => { tabs.forEach((b) => { const me = b.dataset.tab === k; b.classList.toggle('on', me); b.setAttribute('aria-selected', me); $('tab-' + b.dataset.tab).hidden = !me; }); hint('tip-' + k); }; tabs.forEach((b) => { b.onclick = () => open(b.dataset.tab); }); open('graphics');
   return { paint: () => rows.forEach((q) => q()), turn: (d) => { const i = tabs.findIndex((b) => b.classList.contains('on')), b = tabs[(i + d + tabs.length) % tabs.length]; open(b.dataset.tab); b.focus({ focusVisible: true }); } };

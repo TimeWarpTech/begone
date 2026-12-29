@@ -24,6 +24,7 @@ The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). 
 | W / S, mouse or arrows, A / D, Space / C | faster / slower, steer, roll, up / down |
 | **B** | **brake: stop right away** |
 | Shift, double-tap and hold | boost, turbo |
+| + and -, mouse wheel | set your speed in space, hold for much more |
 | R | warp drive |
 | Tab, F | choose a destination, fly there by itself |
 | E | land, then get out |
@@ -57,6 +58,8 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Cars, vans, lorries and buses drive on the real streets: one-way streets, the side of the road of each country, bridges, tunnels, level crossings and rush hours. They stop for you. Each single car, its speed and who goes first at a junction are made up. There are no live traffic jams yet (`src/traffic.js`).
 - Traffic lights stand where they are mapped, and cars stop at red. When they change is made up, because cities do not publish it (`src/lights.js`).
 - Options lets you choose the units: speed (km/h, mph, knots, m/s), distance (kilometres, miles, nautical miles), long distances in space (AU, millions, light time) and temperature (`src/units.js`).
+- In space the ship keeps the speed you set, from 100 m/s to 20 million light years a second. Options has the automatic speed too, which grows with the distance to everything. In the air, near the ground and on autopilot it is always automatic.
+- The game speaks English, Japanese and Brazilian Portuguese, by the language of the browser or as chosen in the options. The code is written in English; `src/i18n.js` translates what appears on the page with the lists in `src/lang`. A new sentence needs a line in each list. In a development build `__missing` collects the ones without.
 - A round map in the corner turns with you (`src/minimap.js`). On the Earth it shows streets, on other worlds the ground and its named places, and above 100 km the space around you. The title menu uses the same big map as the M key.
 - Parked cars stand only where OpenStreetMap says that parking is allowed: along streets and in car parks. The cars themselves are made up, and streets without parking data stay empty (`src/parked.js`).
 - The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).

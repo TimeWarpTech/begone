@@ -3,6 +3,7 @@ import { ShopSigns, Signs } from './signs.js';
 import { Vehicle, TYPES } from './vehicles.js';
 import { Volcanoes } from './volcano.js';
 import { SpaceMap } from './spacemap.js';
+import { lang, onSpeak, put, speak, tr } from './i18n.js';
 import '@fontsource/bangers/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-800.css';
@@ -53,8 +54,7 @@ import { Weather } from './weather.js';
 import { lonLatOf, tidal } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
-/** Changes a text on screen, but only if it is different: writing it again makes the browser lay it out again. */
-const write = (id, text) => { const el = $(id); text = `${text}`; if (el.textContent !== text) el.textContent = text; };
+const write = (id, text) => put($(id), text);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const UP = Vector3.Up(), FWD = Vector3.Forward(), RIGHT = Vector3.Right(), dot = Vector3.Dot;
 const rot = (v, q) => v.applyRotationQuaternion(q);
@@ -69,6 +69,7 @@ const canvas = $('c');
 const trouble = (t) => { $('splash').classList.remove('off', 'ready'); $('loadtext').textContent = t; };
 let engine; try { engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', doNotHandleContextLost: true }); } catch (e) { trouble('The 3D graphics did not start. Close other heavy tabs, then reload the page.'); throw e; }
 const saved = JSON.parse(localStorage.getItem('begone') ?? '{}'), NAMES = LEVELS.map((l) => l.name), best = guess(engine); saved.quality = { fast: 'low', normal: 'auto', sharp: 'high' }[saved.quality] ?? saved.quality ?? 'auto';
+speak(saved.lang); // loads beside everything else
 if (saved.quality !== 'auto' && !NAMES.includes(saved.quality) && !(saved.quality === 'custom' && saved.gfx)) saved.quality = 'auto'; Object.assign(World, saved.world); if (World.meteors === true) World.meteors = 1;
 { const i = saved.quality === 'auto' ? Math.min(best, saved.auto ?? best) : saved.quality === 'custom' ? 1 : NAMES.indexOf(saved.quality); use(i, saved.quality === 'custom' ? saved.gfx : null); Q.street = Q.tex ? 1024 : 512; Q.sky = Q.tex > 1 ? 2048 : 1024; }
 const scene = new Scene(engine);
@@ -187,10 +188,21 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', fps: false, paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved, look: { ...LOOK, ...saved.look }, hud: { ...HUD, stats: saved.fps ? 1 : 0, ...saved.hud } }; Object.assign(units, opts.units);
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', pace: 'manual', set: 1e6, fps: false, paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved, look: { ...LOOK, ...saved.look }, hud: { ...HUD, stats: saved.fps ? 1 : 0, ...saved.hud } }; Object.assign(units, opts.units);
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
-addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
-addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); const by = paceKey(e); if (by) { if (!e.repeat) { paceHeld.code = e.code; pace(by); } return; } if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === paceHeld.code) pace(0); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => { keys.clear(); pace(0); });
+// The speed in space that you set yourself: + and -, the wheel, or the two buttons. A tap goes to the next round number, holding runs on faster and faster.
+const paceHeld = { by: 0, t: 0, code: '' }, SLOWEST = 100, twoDigits = (v) => +v.toPrecision(2), bySelf = () => opts.pace === 'manual' && mode === 'ship' && !ship.landed && !ship.dead && !ship.deep && !(ship.rock > 0);
+const paceKey = (e) => (!bySelf() ? 0 : e.key === '+' || e.code === 'NumpadAdd' ? 1 : e.key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus' ? -1 : e.code === 'Equal' ? 1 : 0); // these two signs are on other keys in every country
+const setPace = (v) => { opts.set = clamp(v, SLOWEST, WARP_MAX); clearTimeout(paceHeld.save); paceHeld.save = setTimeout(keep, 800); };
+function pace(by) {
+  if (!by) { if (paceHeld.by && paceHeld.t > 0.35) setPace(twoDigits(opts.set)); paceHeld.by = 0; paceHeld.code = ''; return; } paceHeld.by = by; paceHeld.t = 0;
+  const e = 10 ** Math.floor(Math.log10(opts.set) + 1e-9), l = [0.1, 0.2, 0.5, 1, 2, 5, 10].map((q) => +(q * e).toPrecision(1)); setPace(by > 0 ? l.find((q) => q > opts.set * 1.001) : l.findLast((q) => q < opts.set * 0.999)); sound.click();
+}
+const paceRun = (dt) => { if (!paceHeld.by) return; if (!bySelf()) { pace(0); return; } paceHeld.t += dt; if (paceHeld.t > 0.35) setPace(opts.set * 10 ** (paceHeld.by * dt * clamp((paceHeld.t - 0.35) * 2, 0.6, 5))); };
+addEventListener('wheel', (e) => { if (playing && bySelf() && !e.ctrlKey) setPace(opts.set * 10 ** (-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) / 700)); }, { passive: true });
+for (const [id, by] of [['slower', -1], ['faster', 1]]) { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* it is already gone */ } pace(by); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, () => pace(0)); }
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mx += clamp(e.movementX, -200, 200) * opts.sens; my += clamp(e.movementY, -200, 200) * opts.sens * (opts.invert ? -1 : 1); } });
 const lock = () => { if (touch.on) { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); navigator.wakeLock?.request('screen').catch(() => {}); return; } try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* arrow keys still steer */ } };
 const key = (...c) => (c.some((k) => keys.has(k)) ? 1 : touch.on ? Math.max(...c.map((k) => pad[k] ?? 0)) : 0), sound = new Sound();
@@ -198,7 +210,7 @@ const key = (...c) => (c.some((k) => keys.has(k)) ? 1 : touch.on ? Math.max(...c
 touch.start(canvas, $('hud'), (x, y) => { mx += x * opts.sens; my += y * opts.sens * (opts.invert ? -1 : 1); }); touch.flip = () => opts.invert;
 $('nav').addEventListener('pointerdown', (e) => { const row = e.target.closest('#nav > div'); if (touch.on && row) { e.preventDefault(); pickSpot([...$('nav').children].indexOf(row)); } }); $('navkeys').addEventListener('pointerdown', (e) => { const c = e.target.dataset?.code; if (c) { e.preventDefault(); $('hud').classList.remove('list'); pressed.add(c); } });
 canvas.addEventListener('click', () => { if (!playing || touch.on) return; const held = document.pointerLockElement === canvas; if (!held) lock(); if (mode === 'ship' ? ship.landed : held) pressed.add('KeyE'); });
-$('prompt').addEventListener('click', () => { if (playing && !touch.on && (mode === 'foot' || ship.landed || $('prompt').textContent.includes('E to'))) pressed.add('KeyE'); });
+$('prompt').addEventListener('click', () => { if (playing && !touch.on && (mode === 'foot' || ship.landed || $('prompt').en?.includes('E to'))) pressed.add('KeyE'); });
 let msgT; function say(t, sub = '', ms = 5000) { sub = thumbs(words(sub)); $('msg').innerHTML = ''; $('msg').append(t); if (sub) { const p = document.createElement('p'); p.textContent = sub; $('msg').append(p); } $('msg').style.opacity = 1; $('msg').classList.remove('stamp'); void $('msg').offsetWidth; $('msg').classList.add('stamp'); clearTimeout(msgT); msgT = setTimeout(() => { $('msg').style.opacity = 0; }, ms); }
 
 const fmtP = (p) => (p > 1e11 && p < 1e13 ? `${(p / 1e11).toFixed(1)} million bar` : p > 1e11 ? `${(p / 1e5).toExponential(1).replace(/e\+(\d+)/, (_, n) => ' × 10^' + n)} bar` : p > 5e4 ? `${(p / 1e5).toFixed(p > 1e6 ? 0 : 2)} bar` : p > 1 ? `${p >= 100 ? (p / 100).toFixed(1) + ' mbar' : p.toFixed(1) + ' Pa'}` : 'Vacuum');
@@ -401,7 +413,9 @@ function updateShip(dt, active) {
   // Speed grows with distance from the nearest body. With safety off it no longer drops near the ground.
   if (sysId) room = deepRoom(room, fwd, up); const top0 = sysId ? WARP_MAX : Infinity;
   const cruise = rock ? digSpeed(ship.rock) : wet ? SEA_CRUISE : sysId ? Math.min(top0 / 40, room * 0.25) : Math.max(55, room * 0.45, off ? 1500 : 0), fast = rock ? digSpeed(ship.rock, true) : wet ? SEA_FAST : sysId ? Math.min(top0, room * (1.1 * (1 + ship.turboK) + 2.2 * ramp)) : Math.max(130, room * 1.1, off ? 9000 : 0) * (1 + 3 * ship.turboK) + room * 9 * ramp, limit = rock ? 260000 : wet ? SEA_FAST : off ? Infinity : heatLimit(body, ship.h) * (1 + 0.1 * ship.turboK);
-  let aim = fwd.scale(ship.throttle * Math.min(limit, cruise + (fast - cruise) * ship.boost)).add((ship.alt < body.R * 0.3 ? up : rot(UP, ship.q)).scale(lift * clamp(18 + room * 0.15, 18, limit * 0.5)));
+  // In open space it keeps the speed you set, wherever it is. In the air and near the ground it stays automatic, and so does the autopilot, which has to arrive.
+  const own = opts.pace === 'manual' && !ship.nav && !wet && !rock && (sysId || ship.h > Math.max((body.def.atmo?.top ?? 0) * 1000, body.R * 0.01)) ? Math.min(sysId ? WARP_MAX : OUT_LY * LY * 4, opts.set * (1 + 2 * ship.boost + 7 * ship.turboK) * (lit ? 100 : 1)) : 0; ship.own = own > 0;
+  let aim = fwd.scale(ship.throttle * Math.min(limit, own || cruise + (fast - cruise) * ship.boost)).add((ship.alt < body.R * 0.3 ? up : rot(UP, ship.q)).scale(lift * (own ? Math.min(own * 0.5, limit * 0.5) : clamp(18 + room * 0.15, 18, limit * 0.5))));
   if (ship.auto) {
     // Straight down, wherever you are. Only after an autopilot trip does it drift to the crystal.
     ship.throttle = 0; let down = 2.5 + ship.alt * 0.8, side = null; const c = ship.homing && !ship.spot && crystals.find((q) => q.planet === body && !q.taken);
@@ -434,7 +448,7 @@ function updateShip(dt, active) {
   }
   if (ship.face) { const d = ship.face.pos.subtract(ship.pos).normalize(), u = rot(UP, ship.q); ship.q = Quaternion.Slerp(ship.q, look(d, Math.abs(dot(d, u)) > 0.98 ? RIGHT : u), ease(1.6, dt)); ship.boost = 0; if (dot(rot(FWD, ship.q), d) > 0.9999) ship.face = null; }
   if (lit && !ship.nav) {
-    aim = fwd.scale(Math.min(limit, fast) * Math.max(ramp, 0.05));
+    aim = fwd.scale(Math.min(limit, own || fast) * Math.max(ramp, 0.05));
     if (ship.h < body.R * ({ sun: 2.2, hole: 6 }[type] ?? 1.4) && dot(fwd, up) < -0.2) { endDrive(`Dropped out of warp near ${the(body)}`); ship.throttle = 0.3; }
   }
   if (!ship.nav && (thr || Math.abs(ship.sx) + Math.abs(ship.sy) > 0.35 || lit)) ship.homing = false;
@@ -794,7 +808,7 @@ function updatePlaces(here, pos, hh, v) {
   tags.forEach((el, i) => {
     const q = tagged[i], dir = q && (q.dir ??= lonLat(q.lon, q.lat)); if (!q || q.name === drawnMark || dot(dir, cu) < lim - 0.0006 + (q.big ? 0.12 : 0)) { el.style.display = 'none'; return; }
     const at = home.pos.add(dir.scale(home.R + (q.big ? 0 : 200))).subtract(camAbs), z = dot(at, v.Fw), x = v.w / 2 + dot(at, v.R) / z * v.f, y = v.h / 2 - dot(at, v.U) / z * v.f; if (z <= 0 || x < 30 || x > v.w - 190 || y < 90 || y > v.h - 140) { el.style.display = 'none'; return; }
-    el.style.display = ''; el.className = 'lab city' + (q.big ? ' big' : ''); el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = q.big ? q.name : hh < 4e5 ? `${q.name} ${fmt(at.length())}` : q.name; if (el.textContent !== text) el.textContent = text;
+    el.style.display = ''; el.className = 'lab city' + (q.big ? ' big' : ''); el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = q.big ? q.name : hh < 4e5 ? `${q.name} ${fmt(at.length())}` : q.name; put(el, text);
   });
 }
 
@@ -849,7 +863,7 @@ function updateHud() {
       if (b !== goal) { L.hide(); continue; }
       let dx = dot(d, R), dy = -dot(d, U); const m = Math.hypot(dx, dy) || 1; dx /= m; dy /= m; const k = Math.min((w / 2 - 250) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 150) / Math.max(1e-3, Math.abs(dy))); x = w / 2 + dx * k; y = h / 2 + dy * k;
     }
-    if (L.off) { L.off = false; L.el.style.display = ''; } L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body || b.galaxy ? 0 : b.R)))}`; if (L.el.textContent !== text) L.el.textContent = text; L.el.classList.toggle('goal', b === goal);
+    if (L.off) { L.off = false; L.el.style.display = ''; } L.el.style.transform = `translate(${x + 12}px,${y - 10}px)`; const text = `${b.name} ${fmt(cry ? len : Math.max(0, len - (b.craft || b.body || b.galaxy ? 0 : b.R)))}`; put(L.el, text); L.el.classList.toggle('goal', b === goal);
   }
   movers.label((p) => { const d = p.subtract(camAbs), z = dot(d, Fw); if (z <= 0) return null; const o = home.pos.subtract(camAbs), n = d.length(), t = dot(o, d) / n; if (t > 0 && t < n && o.lengthSquared() - t * t < home.R * home.R) return null; const x = w / 2 + dot(d, R) / z * f, y = h / 2 - dot(d, U) / z * f; return x < 30 || x > w - 230 || y < 60 || y > h - 120 ? null : [x, y]; }, !sysId && !ship.dead && !(warp > 0) && !ride);
   const pos = inShip ? ship.pos : player.pos, off = pos.subtract(here.pos), out = off.length(), hh = out - radiusOf(here, off.scale(1 / out)), a = here.air(hh), far = hh > here.R * 1.2;
@@ -867,7 +881,7 @@ function updateHud() {
   const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); write('alt', car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : '')); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
     const sp = sysId ? ship.vel.length() : shown(ship), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive && (ship.drive.t < CHARGE || sp < 0.1 * LY)) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); write('alt', warp ? 'Inside the event horizon' : ship.rock > 0 ? `${fmt(ship.rock)} under ground` : ship.deep > 0 ? `${fmt(ship.deep)} deep` : here.landable && ship.h < 1e9 ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : sysId ? (ship.h > 0.05 * LY && deep.near?.inside < 9 && Math.hypot(...deepAt()) > 3e4 ? `${fmt(Vector3.Distance(deep.near.galaxy.pos, ship.pos))} from the middle of ${the(deep.near.galaxy)}` : `${fmt(ship.h)} from ${the(here)}`) : `${fmt(ship.h)} away`);
-    $('thr').style.width = Math.abs(ship.throttle) * 100 + '%';
+    $('thr').style.width = Math.abs(ship.throttle) * 100 + '%'; const mine = bySelf(); $('pace').hidden = !mine; if (mine) write('paceText', fmtV(opts.set));
     $('hull').style.width = ship.hull * 100 + '%'; $('hull').style.background = ship.hull < 0.5 ? '#ff5a3c' : '#8fd6a0';
     let info = `${ship.rock > 0 ? `${earthInside(ship.rock).layer} · ${dot(ship.vel, off) > 1 ? '' : `${fmt(home.R * 2 - ship.rock)} to the other side · `}` : ship.dig ? 'Digger on · ' : ''}${ship.deep > 0 ? `${seaZone(ship.deep)}${ship.landed ? '' : ` · floor ${fmt(Math.max(0, ship.alt - GEAR))} below`} · ` : ''}${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.coast && ship.rock > 0) info += ' · Engines off, falling'; else if (ship.coast && ship.deep > 0) info += ' · Engines off, floating up'; else if (ship.coast) { const R = Math.max(here.R * 0.9, out), G = pullOf(here, off.scale(1 / out), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
     if (!sysId && ship.ref === null && !ship.drive) info += ` · Around the Sun at ${fmtV(sunSpeed(ship))}`;
@@ -877,8 +891,8 @@ function updateHud() {
   const ask = ship.dead || warp ? '' : warn || (inShip ? (ship.landed ? (target === mark ? `F to fly to ${mark.name}, E to get out` : ship.onBed ? 'W to go' : home === here && home.ground(off.scale(1 / out)).liquid ? 'E to get out, W to take off, C to dive' : 'Click or press E to get out, W to take off') : ship.nav ? `Flying to ${the(ship.nav)}. S to cancel` : ship.rock > 0 ? '' : ship.auto ? 'Landing. W to cancel' : ship.deep > 0 ? 'E to rest on the sea floor, Space to go up' : here.landable && ship.alt < here.R * 4 ? (target === mark ? `F to fly to ${mark.name}, E to land` : 'E to land') : `F to fly to ${the(target)}, R for warp`) : ride ? (ride.t.stop && !ride.t.stop.shut ? `E to get off at ${ride.t.stop.h.name}` : trains.coming(ride.t) ? `Next stop: ${trains.coming(ride.t)}` : '') : car?.on ? (Math.abs(car.speed) < 3 || car.alt > 4 ? (car.alt > 4 ? 'E to jump out' : 'E to get out') : '') : player.planet === home && (doorNow = frame % 6 ? doorNow : trains.door(player.pos.subtract(home.pos))) ? `E to get on the ${doorNow.t.tram ? 'tram' : 'train'}${trains.coming(doorNow.t) ? ` to ${trains.coming(doorNow.t)}` : ''}` : car && nearCar() ? `E to get on the ${car.T.name.toLowerCase()}` : Vector3.Distance(player.pos, ship.pos) < 10 ? 'Click or press E to board' : (stopNow = frame % 6 ? stopNow : nearStop()) ? (stopNow.below ? `E to go ${stopNow.s.out ? 'down' : 'up'} to the street` : `E to go ${stopNow.s.out ? 'up' : 'down'} to ${stopNow.s.name}`) : '');
   touch.set(ship.dead ? 'dead' : inShip ? (ship.landed ? 'landed' : 'fly') : ride ? 'ride' : car?.on ? (car.T.kind === 'ground' ? 'drive' : car.T.kind === 'plane' ? 'plane' : 'hover') : 'foot'); if (touch.on) touch.prompt($('prompt'), ask); else write('prompt', ask);
   $('prompt').classList.toggle('bad', !!warn);
-  const set = inShip ? (ship.rock > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,Z Engines off,M Map,H Keys' : ship.deep > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,E Rest on floor,Z Engines off,M Map,H Keys' : ship.landed ? 'W Take off,E Get out,F Fly to place,M Map,H Keys' : 'W S Speed,A D Turn,B Brake,Shift Boost,R Warp,Q What is that,N Digger,E Land,Z Engines off,M Map,T Time,H Keys') : car?.on ? { ground: `W S Go,A D Steer,Shift Faster,Space ${car.T.hop ? 'Hop' : 'Brake'}`, plane: 'W S Power,A D Turn,Space Nose up,C Nose down', hover: 'Space Up,C Down,W S Move,A D Turn' }[car.T.kind] + ',E Get out,G Vehicles,H Keys' : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
-  if (set !== helpFor) { helpFor = set; if (helpUntil < 1e12 && helpUntil - performance.now() < 1e8) helpUntil = performance.now() + 14000; $('help').replaceChildren(...set.split(',').map((q) => { const w = q.split(' '), n = q.startsWith('W S') || q.startsWith('A D') ? 2 : 1, d = document.createElement('div'); for (const c of w.slice(0, n)) { const e = document.createElement('kbd'); e.textContent = c; d.append(e); } d.append(w.slice(n).join(' ')); return d; })); }
+  const set = inShip ? (ship.rock > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,Z Engines off,M Map,H Keys' : ship.deep > 0 ? 'W S Speed,Space Up,C Down,B Brake,Shift Boost,E Rest on floor,Z Engines off,M Map,H Keys' : ship.landed ? 'W Take off,E Get out,F Fly to place,M Map,H Keys' : `W S ${opts.pace === 'manual' ? 'Go,+ - Speed' : 'Speed'},A D Turn,B Brake,Shift Boost,R Warp,Q What is that,N Digger,E Land,Z Engines off,M Map,T Time,H Keys`) : car?.on ? { ground: `W S Go,A D Steer,Shift Faster,Space ${car.T.hop ? 'Hop' : 'Brake'}`, plane: 'W S Power,A D Turn,Space Nose up,C Nose down', hover: 'Space Up,C Down,W S Move,A D Turn' }[car.T.kind] + ',E Get out,G Vehicles,H Keys' : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
+  if (set !== helpFor) { helpFor = set; if (helpUntil < 1e12 && helpUntil - performance.now() < 1e8) helpUntil = performance.now() + 14000; $('help').replaceChildren(...set.split(',').map((q) => { const w = q.split(' '), n = q.startsWith('W S') || q.startsWith('A D') || q.startsWith('+ -') ? 2 : 1, d = document.createElement('div'); for (const c of w.slice(0, n)) { const e = document.createElement('kbd'); e.textContent = c; d.append(e); } d.append(w.slice(n).join(' ')); return d; })); }
   $('help').classList.toggle('off', performance.now() > helpUntil); $('help').classList.toggle('all', helpUntil - performance.now() > 1e8); write('back', inShip ? '' : [car && !car.on && carGap() > 25 && carGap() < 1e6 ? `${car.T.name} ${fmt(carGap())}` : '', Vector3.Distance(player.pos, ship.pos) > 40 ? `Ship ${fmt(Vector3.Distance(player.pos, ship.pos))}` : ''].filter(Boolean).join(' · '));
 }
 
@@ -925,6 +939,7 @@ function step(dt) {
   if (playing) {
     if (ship.dead) { ship.dead.t += dt; if (ship.dead.t > 0.8 && (pressed.has('Space') || pressed.has('Enter'))) respawn(); }
     if (warp > 0 && !dreaming) { warp = Math.min(1, warp + dt / 5.5); ship.vel.setAll(0); if (warp >= 1) { warp = 0; tunnel.setEnabled(false); destroy('hole', ship.body, 0); } }
+    paceRun(dt);
     if (pressed.has('KeyT')) { clock.rate = { 1: 60, 60: 600, 600: 3600 }[clock.rate] ?? 1; say(clock.rate > 1 ? `Time ${clock.rate.toLocaleString('en')}× faster` : 'Normal time', '', 1800); }
     if (pressed.has('KeyM')) openMap();
     if (pressed.has('KeyG')) { pause(); show('garage'); }
@@ -1071,7 +1086,7 @@ function applyWorld() {
 }
 const applyHud = () => { for (const k in HUD) document.body.classList.toggle('no-' + k, !opts.hud[k]); };
 function setQuality() { governor.top = best; governor.level = Math.min(best, opts.auto ?? best); governor.extra = 1; governor.locked = false; governor.rest(); applyQuality(); }
-const keep = () => localStorage.setItem('begone', JSON.stringify(opts)); setQuality(); applyLook(); applyHud();
+if (!(opts.set <= 10 * C)) opts.set = 1e6; const keep = () => localStorage.setItem('begone', JSON.stringify(opts)); setQuality(); applyLook(); applyHud();
 const stats = new Stats($('fps'), engine);
 // A graphics card that is too full, or a computer that slept, throws away everything that was drawn. The page then stays black for ever, so the game starts again at the same place, with less detail if it happens often.
 canvas.addEventListener('webglcontextlost', (e) => {
@@ -1150,7 +1165,7 @@ async function toEclipse(e) {
 const today = chipFor('Back to today', () => { clock.t = Date.now(); clock.rate = 1; skyWait = 0; today.hidden = true; skyOfDate(); });
 function listEclipses() {
   if (Date.now() - listedAt < 36e5) return; listedAt = Date.now(); $('eclipses').replaceChildren();
-  coming(Date.now(), 365.25 * 5, places, (e) => $('eclipses').append(chipFor(`${new Date(e.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · ${e.body}, ${KIND[e.kind]} · ${e.name}`, () => toEclipse(e)))).catch((x) => { listedAt = 0; console.warn('Eclipses', x); });
+  coming(Date.now(), 365.25 * 5, places, (e) => $('eclipses').append(chipFor(`${new Date(e.t).toLocaleDateString(lang.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · ${e.body}, ${KIND[e.kind]} · ${e.name}`, () => toEclipse(e)))).catch((x) => { listedAt = 0; console.warn('Eclipses', x); });
 }
 /** The list takes the place of the sights, so that the map keeps its size. */
 function showEclipses(on) { $('eclipses').hidden = !on; eclipseButton.classList.toggle('on', on); eclipseButton.setAttribute('aria-expanded', on); for (const b of $('sights').children) if (b !== eclipseButton && b !== today) b.hidden = on; if (on) listEclipses(); }
@@ -1160,7 +1175,7 @@ function skyOfDate() { const far = Math.abs(clock.t - Date.now()) > TIME_AWAY; i
 $('lucky').onclick = () => { const c = places.cities[Math.floor(Math.random() * places.cities.length)]; travel([c[0], c[1], c[2]]); };
 let pausedAt = 0;
 // ---------- the map (M) ----------
-const flatMap = new FlatMap($('live'), places, (p) => setMark(p)); $('cities').append(...places.cities.map((c) => { const o = document.createElement('option'); o.value = c[0]; return o; }));
+const flatMap = new FlatMap($('live'), places, (p) => setMark(p)); const listCities = () => $('cities').replaceChildren(...places.cities.map((c) => { const o = document.createElement('option'); o.value = tr(c[0]); return o; })); listCities();
 const whereAmI = () => { const p = (mode === 'ship' ? ship.pos : player.pos).subtract(home.pos), l = p.length(); if (sysId || l > home.R * 6) return null; const up = p.scale(1 / l), [lon, lat] = lonLatOf(up.x, up.y, up.z), f = mode === 'ship' ? rot(FWD, ship.q) : player.heading, north = tangent(UP, up), east = Vector3.Cross(north, up).scale(-1); return { lon, lat, up, turn: Math.atan2(dot(f, east), dot(f, north)) }; };
 function mapInfo(note) {
   if (flatMap.space) { const b = picked?.b, here = b && (b.cosmic || !sysId); $('fastlive').hidden = $('unmark').hidden = !b; $('golive').hidden = !here || !started; $('liveinfo').textContent = note ? note : b ? `${b.name}${here ? ` · ${fmt(Math.max(0, Vector3.Distance(b.pos, mode === 'ship' ? ship.pos : player.pos) - (b.galaxy ? 0 : b.R)))} away` : ' · in the solar system'}${b.gravity && b.def.type !== 'hole' ? ` · gravity ${b.gravity.toFixed(2)} m/s²` : ''}` : thumbs('Click a planet, a star or a station, or search for one'); if (b) $('golive').textContent = 'Fly there'; flatMap.draw(); return; }
@@ -1178,12 +1193,13 @@ let picked = null; const spaceMap = new SpaceMap($('live'), cosmos, (b) => { pic
 function mapKind(kind) {
   $('tip').hidden = true; flatMap.seen = null;
   if (kind !== 'space') { flatMap.space = null; } else { picked = null; spaceMap.sel = null; spaceMap.set({ systems, craft: craft.list.filter((c) => !c.minor), me: sysId ? null : { sys: 0, pos: mode === 'ship' ? ship.pos : player.pos }, now: clock.jd, flat: fromGame, cosmos, at: deepAt() }); flatMap.space = spaceMap; spaceMap.fit(sysId); }
-  document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('sights').hidden = kind === 'space'; { const f = $('find'), t = kind === 'space' ? 'Planet, star, galaxy' : 'Find a city'; f.value = ''; f.placeholder = t; f.setAttribute('aria-label', t); f.setAttribute('list', kind === 'space' ? 'skies' : 'cities'); if (kind === 'space' && !$('skies').children.length && cosmos.ready) $('skies').append(...[...inSpace().map((b) => b.name), ...cosmos.famous()].map((n) => { const o = document.createElement('option'); o.value = n; return o; })); } today.hidden = Math.abs(clock.t - Date.now()) < TIME_AWAY; if (kind === 'space') showEclipses(false); mapInfo();
+  document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('sights').hidden = kind === 'space'; { const f = $('find'), t = kind === 'space' ? 'Planet, star, galaxy' : 'Find a city'; f.value = ''; f.placeholder = t; f.setAttribute('aria-label', t); f.setAttribute('list', kind === 'space' ? 'skies' : 'cities'); if (kind === 'space' && !$('skies').children.length && cosmos.ready) $('skies').append(...[...inSpace().map((b) => b.name), ...cosmos.famous()].map((n) => { const o = document.createElement('option'); o.value = tr(n); return o; })); } today.hidden = Math.abs(clock.t - Date.now()) < TIME_AWAY; if (kind === 'space') showEclipses(false); mapInfo();
 }
 document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if (b.dataset.map !== 'space') { flatMap.me = sysId || !started ? null : whereAmI(); if (flatMap.space && flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 7); } mapKind(b.dataset.map); }; });
 function jump(b) {
   const first = !started; begin(); if (first) endDive(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sysId && !b.cosmic) comeHome();
   mode = 'ship'; cockpit = false; astro.root.setEnabled(false); endDrive(); Object.assign(ship, { coast: false, landed: false, auto: false, nav: null, face: null, spot: null, turbo: false, turboK: 0 });
+  if (!b.cosmic && opts.set > 10 * C) setPace(1e6); // a speed for between the stars is far too much among the planets
   if (b.kind === 'sun') b = systems[0].find((q) => q.name === 'Sun');
   if (b.cosmic) { if (!sysId) leaveSun(); deepTo(b); }
   else if (b.body) { useAxes(b.body); const f = tangent(UP, b.dir); ship.pos = b.pos.add(b.dir.scale(1200)).subtract(f.scale(Math.min(1500, b.body.R * 0.1))); ship.ref = undefined; ship.vel.setAll(0); ship.q = look(f.subtract(b.dir.scale(0.35)).normalize(), b.dir); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, homing: false, body: b.body }); }
@@ -1220,10 +1236,10 @@ function openMap() {
 const plain = (n) => n.normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase();
 const inSpace = () => [...systems[0], ...craft.list.filter((c) => !c.minor)];
 function findInSpace(t) {
-  const q = { iss: 'space station', webb: 'webb telescope', 'james webb': 'webb telescope' }[plain(t)] ?? plain(t), l = inSpace(), names = l.map((b) => plain(b.name)), i = [(n) => n === q, (n) => n.startsWith(q)].map((f) => names.findIndex(f)), b = l[i[0]] ?? cosmos.find(q, true) ?? l[i[1]] ?? cosmos.find(q) ?? l.find((c, k) => names[k].includes(q));
+  const l = inSpace(), own = [...l.map((b) => b.name), ...(lang.on === 'en' ? [] : cosmos.famous())].find((n) => plain(tr(n)) === plain(t)); if (own) t = own; const q = { iss: 'space station', webb: 'webb telescope', 'james webb': 'webb telescope' }[plain(t)] ?? plain(t), names = l.map((b) => plain(b.name)), i = [(n) => n === q, (n) => n.startsWith(q)].map((f) => names.findIndex(f)), b = l[i[0]] ?? cosmos.find(q, true) ?? l[i[1]] ?? cosmos.find(q) ?? l.find((c, k) => names[k].includes(q));
   if (!b) { mapInfo(`Nothing called “${t}” in the catalogues`); return; } $('find').value = ''; $('find').blur(); spaceMap.show(b.kind === 'sun' ? l.find((c) => c.name === 'Sun') : b);
 }
-$('find').onchange = () => { const t = plain($('find').value.trim()); if (!t) return; if (flatMap.space) { findInSpace($('find').value.trim()); return; } const c = places.cities.find((q) => plain(q[0]) === t) ?? places.cities.find((q) => plain(q[0]).startsWith(t)) ?? places.cities.find((q) => plain(q[0]).includes(t)); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); }; $('choose').onclick = openMap;
+$('find').onchange = () => { const t = plain($('find').value.trim()); if (!t) return; if (flatMap.space) { findInSpace($('find').value.trim()); return; } const names = places.cities.map((q) => [plain(tr(q[0])), plain(q[0])]), c = [(n) => n === t, (n) => n.startsWith(t), (n) => n.includes(t)].map((f) => places.cities[names.findIndex((n) => n.some(f))]).find(Boolean); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); }; $('choose').onclick = openMap;
 $('zin').onclick = () => flatMap.step(1); $('zout').onclick = () => flatMap.step(-1); $('mecentre').onclick = () => { if (flatMap.space) spaceMap.fit(sysId); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 9); };
 $('unmark').onclick = () => { if (flatMap.space) { picked = null; spaceMap.sel = null; mapInfo(); return; } mark.on = false; if (ship.nav?.mark) ship.nav = null; if (target === mark) target = byName('Moon'); mapInfo(); }; $('closelive').onclick = () => { if (started) begin(); else show('home'); };
 $('golive').onclick = () => {
@@ -1242,7 +1258,7 @@ function resume() {
 }
 function pause() {
   if (!playing) return; playing = false; pausedAt = performance.now(); keys.clear(); touch.rest(); ship.turbo = false; document.exitPointerLock?.();
-  opener.last = null; $('pauseplace').textContent = [$('place').textContent, $('local').textContent].filter(Boolean).join(' · '); $('pausestats').textContent = `Crystals ${crystals.filter((c) => c.taken).length} of ${crystals.length} · Life ${life.seen.size} · Countries ${opts.visited.length} of ${places.countries.length}`;
+  opener.last = null; $('pauseplace').textContent = [$('place').en, $('local').en].filter(Boolean).join(' · '); $('pausestats').textContent = `Crystals ${crystals.filter((c) => c.taken).length} of ${crystals.length} · Life ${life.seen.size} · Countries ${opts.visited.length} of ${places.countries.length}`;
   $('start').hidden = false; $('hud').hidden = true; show('pause');
 }
 $('play').onclick = $('resume').onclick = begin; $('pausemap').onclick = openMap; $('restart').onclick = () => location.reload();
@@ -1251,9 +1267,12 @@ let held = false; document.addEventListener('pointerlockchange', () => { const o
 addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && started && (!$('s-live').hidden || !$('s-garage').hidden) && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyG' && !typing || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
+{ const e = $('u-lang'); e.value = opts.lang ?? 'auto'; e.onchange = () => { opts.lang = e.value; keep(); speak(opts.lang); }; }
+// Texts that are not on the page itself: the maps, the list for the search, the dates.
+onSpeak(() => { listCities(); $('skies').replaceChildren(); listedAt = 0; $('eclipses').replaceChildren(); flatMap.art.clear(); flatMap.draw(); });
 for (const k of ['speed', 'dist', 'space', 'temp']) { const e = $('u-' + k); e.value = units[k]; e.onchange = () => { units[k] = e.value; opts.units = { ...units }; keep(); drawRides(); updateNav(); }; }
 const options = pages(opts, $, (what) => { if (what === 'level') setQuality(); if (what === 'look') applyLook(); if (what === 'world') applyWorld(); if (what === 'screen') applyHud(); keep(); });
-$('erase').onclick = (e) => { const b = e.currentTarget; if (b.textContent === 'Erase progress') { b.textContent = 'Really erase everything?'; setTimeout(() => { b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
+$('erase').onclick = (e) => { const b = e.currentTarget; if (!b.sure) { b.sure = true; b.textContent = 'Really erase everything?'; setTimeout(() => { b.sure = false; b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 
 const clockAt = (lon) => { const t = hourAt(lon), m = Math.floor(t * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };

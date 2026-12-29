@@ -1,4 +1,5 @@
 // The map of space: the solar system seen from above. Zoom out and it goes on to the stars and galaxies (cosmosmap.js). Directions and paths are real; distances are squeezed so that everything fits.
+import { tr } from './i18n.js';
 import { CosmosMap } from './cosmosmap.js';
 import { AU, ellipse, moonAt, path, sunward } from './orbits.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), LOOK = { Sun: ['#ffd34d', 26], Mercury: ['#b3a79a', 5], Venus: ['#e9cf97', 8], Earth: ['#4f9be0', 9], Moon: ['#cfcfcf', 4], Mars: ['#d0653a', 7], Jupiter: ['#d9b48c', 17], Saturn: ['#e6cf9a', 15], Uranus: ['#9fe0e6', 12], Neptune: ['#4a6fe0', 12] };
@@ -43,15 +44,15 @@ export class SpaceMap {
     const k = Math.sqrt(this.s), line = (l, col) => { g.strokeStyle = col; g.beginPath(); l.forEach((p, i) => { const [x, y] = this.at({ x: p[0], y: p[1] }); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.stroke(); }; g.lineWidth = 1;
     if (this.rocks) { g.fillStyle = '#c9b79a66'; const z = clamp(k * 1.1, 1, 2.2); for (const p of this.rocks) { const [x, y] = this.at({ x: p[0], y: p[1] }); if (x > 0 && y > 0 && x < W && y < H) g.fillRect(x, y, z, z); } }
     for (const q of this.bodies) { if (!this.shows(q)) continue; if (q.way) line(q.way, q.b === this.sel ? '#ffc21a99' : q.b.def.small ? '#ffffff16' : '#ffffff2e'); else if (q.of) { const [x, y] = this.at(q.of); g.strokeStyle = '#ffffff22'; g.beginPath(); g.arc(x, y, q.orbit * this.s, 0, 7); g.stroke(); } else if (q.r && !q.b.craft) { const [x, y] = this.at({ x: q.sys ? 900 : 0, y: 0 }), hole = q.b.def.type === 'hole'; g.strokeStyle = hole ? '#8e3bc466' : '#ffffff26'; g.setLineDash(hole ? [4, 7] : []); g.beginPath(); g.arc(x, y, q.r * this.s, 0, 7); g.stroke(); g.setLineDash([]); } }
-    for (const [t, x] of [['Solar system', 0]]) { const [a, b] = this.at({ x, y: -425 }); g.font = `400 ${Math.max(17, 26 * k)}px Bangers, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ff8a1e'; g.fillText(t, a, b); }
+    for (const [t, x] of [['Solar system', 0]]) { const [a, b] = this.at({ x, y: -425 }); g.font = `400 ${Math.max(17, 26 * k)}px Bangers, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ff8a1e'; g.fillText(tr(t), a, b); }
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const q of this.bodies) {
       if (!this.shows(q)) continue; const [x, y] = this.at(q), R = Math.max(1.5, this.big(q)), hole = q.b.def?.type === 'hole', sun = q.b.def?.type === 'sun';
       if (sun || hole) { const h = g.createRadialGradient(x, y, R * 0.7, x, y, R * 2.6); h.addColorStop(0, hole ? '#ff9a3ccc' : q.col + 'aa'); h.addColorStop(1, '#00000000'); g.fillStyle = h; g.beginPath(); g.arc(x, y, R * 2.6, 0, 7); g.fill(); }
       g.fillStyle = q.col; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); if (!sun && !hole && R > 3) { const [sx, sy] = this.at({ x: q.sys ? 900 : 0, y: 0 }), l = Math.hypot(sx - x, sy - y) || 1, h = g.createRadialGradient(x + (sx - x) / l * R * 0.6, y + (sy - y) / l * R * 0.6, R * 0.2, x, y, R * 1.05); h.addColorStop(0, '#ffffff44'); h.addColorStop(0.5, '#00000000'); h.addColorStop(1, '#000000aa'); g.fillStyle = h; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
       if (q.ring) { g.strokeStyle = '#e6d3a8cc'; g.lineWidth = R * 0.22; g.beginPath(); g.ellipse(x, y, R * 1.75, R * 0.55, -0.35, 0, 7); g.stroke(); } if (q.b === this.sel) { g.strokeStyle = '#ffc21a'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, R + 7, 0, 7); g.stroke(); }
-      g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; const name = q.b.name; g.strokeText(name, x + R + 7, y); g.fillStyle = q.b === this.sel ? '#ffc21a' : '#f0e8d8'; g.fillText(name, x + R + 7, y);
+      g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; const name = tr(q.b.name); g.strokeText(name, x + R + 7, y); g.fillStyle = q.b === this.sel ? '#ffc21a' : '#f0e8d8'; g.fillText(name, x + R + 7, y);
     }
-    if (this.me) { let [x, y] = this.at(this.me); y -= this.me.up * Math.min(k, this.s); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 24); g.lineTo(x + 7, y - 10); g.lineTo(x, y - 2); g.lineTo(x - 7, y - 10); g.closePath(); g.fill(); g.stroke(); g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; g.strokeText('You', x - 12, y - 33); g.fillStyle = '#7dffe0'; g.fillText('You', x - 12, y - 33); }
+    if (this.me) { let [x, y] = this.at(this.me); y -= this.me.up * Math.min(k, this.s); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 24); g.lineTo(x + 7, y - 10); g.lineTo(x, y - 2); g.lineTo(x - 7, y - 10); g.closePath(); g.fill(); g.stroke(); g.font = '800 13px Nunito, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = '#080312'; g.strokeText(tr('You'), x - 12, y - 33); g.fillStyle = '#7dffe0'; g.fillText(tr('You'), x - 12, y - 33); }
   }
 }

@@ -1,3 +1,4 @@
+import { lang, tr } from './i18n.js';
 import { mercator } from './terrain.js';
 
 const unproject = (u, v) => [u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI];
@@ -52,7 +53,7 @@ export class FlatMap {
   }
   /** A street-map picture drawn by the worker. */
   _street(z, x, y) {
-    const k = `${z}/${x}/${y}`; let t = this.art.get(k); if (t) { this.art.delete(k); this.art.set(k, t); return t; } this.art.set(k, t = { ok: false }); this.worker.postMessage({ k, z, x, y });
+    const k = `${z}/${x}/${y}`; let t = this.art.get(k); if (t) { this.art.delete(k); this.art.set(k, t); return t; } this.art.set(k, t = { ok: false }); this.worker.postMessage({ k, z, x, y, lang: lang.on });
     if (this.art.size > 160) { const [o, q] = this.art.entries().next().value; q.image?.close(); this.art.delete(o); } return t;
   }
   later() { if (this.queued) return; this.queued = true; requestAnimationFrame(() => { this.queued = false; this.draw(); }); }
@@ -73,7 +74,7 @@ export class FlatMap {
     // Biggest cities first; a name is skipped when it would cover another.
     g.font = '600 13px "Avenir Next",system-ui,sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round'; this.shown = []; const min = this.z < 3 ? 9000 : this.z < 4.5 ? 3000 : this.z < 6 ? 800 : 0;
     const text = (t, x, y, col) => { g.lineWidth = 3.5; g.strokeStyle = '#ffffffee'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
-    for (const q of this.places.cities) { if (q[3] < min || this.shown.length > 60) break; const [x, y] = this.xy(q[1], q[2]); if (x < 0 || y < 0 || x > W || y > H) continue; const w = g.measureText(q[0]).width; if (this.shown.some((o) => x < o.x + o.w + 20 && o.x < x + w + 20 && Math.abs(y - o.y) < 18)) continue; this.shown.push({ c: q, x, y, w }); g.fillStyle = '#2b2433'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); text(q[0], x + 8, y, '#2b2433'); }
+    for (const q of this.places.cities) { if (q[3] < min || this.shown.length > 60) break; const [x, y] = this.xy(q[1], q[2]); if (x < 0 || y < 0 || x > W || y > H) continue; const name = tr(q[0]), w = g.measureText(name).width; if (this.shown.some((o) => x < o.x + o.w + 20 && o.x < x + w + 20 && Math.abs(y - o.y) < 18)) continue; this.shown.push({ c: q, x, y, w }); g.fillStyle = '#2b2433'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); text(name, x + 8, y, '#2b2433'); }
     {
       const used = this.shown.map((o) => [o.x - 6, o.y - 9, o.x + o.w + 12, o.y + 9]), INK = { country: '#4b3f5c', state: '#8d7fa0', city: '#2b2433', spot: '#5c5466', road: '#6b6257', poi: '#a5502a', water: '#2f7fae' }, done = new Set(this.shown.map((o) => o.c[0])); g.textAlign = 'center';
       for (const [t, u, v, kind, , turn] of names.sort((a, b) => a[4] - b[4]).slice(0, 700)) {
@@ -82,7 +83,7 @@ export class FlatMap {
     }
     if (this.me && this.mark) { const a = this.xy(this.me.lon, this.me.lat), b = this.xy(this.mark.lon, this.mark.lat); g.setLineDash([7, 6]); g.strokeStyle = '#ffb454'; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]); }
     if (this.mark) { const [x, y] = this.xy(this.mark.lon, this.mark.lat); g.fillStyle = '#ffb454'; g.strokeStyle = '#1c1204'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 17, 9, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#1c1204'; g.beginPath(); g.arc(x, y - 18, 3.2, 0, 7); g.fill(); }
-    if (this.me) { const [x, y] = this.xy(this.me.lon, this.me.lat); g.save(); g.translate(x, y); g.rotate(this.me.turn); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); text('You', x + 13, y, '#0b6b58'); }
+    if (this.me) { const [x, y] = this.xy(this.me.lon, this.me.lat); g.save(); g.translate(x, y); g.rotate(this.me.turn); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); text(tr('You'), x + 13, y, '#0b6b58'); }
     this._aim();
   }
 }

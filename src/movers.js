@@ -1,5 +1,6 @@
 // The real planes and ships that are moving right now. Planes: adsb.lol, almost everywhere. Ships: Digitraffic, only around Finland and in the Baltic.
 // No data means nothing is shown. Between two answers everything goes on with its real speed and direction.
+import { put } from './i18n.js';
 import { World } from './quality.js';
 import { Mesh, MeshBuilder, Color3, Matrix, Quaternion, Vector3, VertexData } from './babylon.js';
 import { mat, tint } from './models.js';
@@ -105,7 +106,7 @@ export class Movers {
   /** Names next to the closest ones. `see` turns a spot into a place on the screen, or null. */
   label(see, on) {
     const l = on ? [...this.list.values()].filter((q) => q.shown && q.e < (q.kind === 'plane' ? 45e3 : 7e3) && !(q.low && q.kind === 'plane' && q.e > 1500)).sort((a, b) => a.e - b.e) : [], used = []; let i = 0;
-    for (const q of l) { if (i >= this.tags.length) break; const s = see(this.home.pos.add(q.pos)); if (!s || used.some(([x, y]) => Math.abs(x - s[0]) < 210 && Math.abs(y - s[1]) < 20)) continue; used.push(s); const el = this.tags[i++], text = [q.name, q.what, fmt(q.e)].filter(Boolean).join(' · '); el.style.display = ''; el.style.transform = `translate(${s[0] + 12}px,${s[1] - 10}px)`; if (el.textContent !== text) el.textContent = text; }
+    for (const q of l) { if (i >= this.tags.length) break; const s = see(this.home.pos.add(q.pos)); if (!s || used.some(([x, y]) => Math.abs(x - s[0]) < 210 && Math.abs(y - s[1]) < 20)) continue; used.push(s); const el = this.tags[i++], text = [q.name, q.what, fmt(q.e)].filter(Boolean).join(' · '); el.style.display = ''; el.style.transform = `translate(${s[0] + 12}px,${s[1] - 10}px)`; put(el, text); }
     for (; i < this.tags.length; i++) if (this.tags[i].style.display !== 'none') this.tags[i].style.display = 'none';
   }
   /** Dots for the small map. */

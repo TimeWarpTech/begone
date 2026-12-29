@@ -23,7 +23,7 @@
   <div id="right"><div id="counts"><span id="crystals" title="Crystals"></span><span id="life" title="Life found"></span></div><div id="goto"><h4>Places</h4><div id="nav"></div><p id="navkeys"></p></div></div>
   <div id="flight">
     <div id="dial"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="face" cx="100" cy="100" r="92"/><g id="ticks"></g><path class="track" d="M43.4 156.6A80 80 0 1 1 156.6 156.6" pathLength="100"/><path id="arc" d="M43.4 156.6A80 80 0 1 1 156.6 156.6" pathLength="100"/><g id="needle"><path d="M96 104L100 34L104 104Z"/></g><circle class="hub" cx="100" cy="100" r="9"/></svg><div id="readout"><b id="speed"></b><small id="unit"></small></div></div>
-    <div id="gauges"><b id="alt"></b><label><span>Power</span><div class="bar"><i id="thr"></i></div></label><label id="hullrow"><span>Hull</span><div class="bar"><i id="hull"></i></div></label><span id="hullText"></span></div>
+    <div id="gauges"><b id="alt"></b><label><span>Power</span><div class="bar"><i id="thr"></i></div></label><div id="pace" hidden><button type="button" id="slower" aria-label="Slower">−</button><span>Set to</span><b id="paceText"></b><button type="button" id="faster" aria-label="Faster">+</button></div><label id="hullrow"><span>Hull</span><div class="bar"><i id="hull"></i></div></label><span id="hullText"></span></div>
   </div>
   <div id="fuel" class="bar"><i id="fuelbar"></i></div>
   <div id="prompt"></div>
@@ -32,7 +32,7 @@
 </div>
 <div id="fps"></div>
 <div id="flash"></div>
-<div id="death" hidden><h2 id="deathTitle"></h2><p id="deathWhy"></p><p class="go">Press Space to try again from orbit</p></div>
+<div id="death" hidden><h2 id="deathTitle"></h2><p id="deathWhy"></p><p class="go" data-tap="Tap to try again from orbit">Press Space to try again from orbit</p></div>
 <div id="splash">
   <img src="/img/logo.webp" alt="Be Gone" width="1400" height="467">
   <div class="loadbar"><i id="loadfill"></i></div>
@@ -103,7 +103,7 @@
     <div class="keys">
       <div><h3>On foot</h3><dl><dt>W A S D</dt><dd>Walk</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, hold for jetpack</dd><dt>E or click</dt><dd>Board the ship</dd></dl></div>
       <div><h3>Vehicles</h3><dl><dt>G</dt><dd>Choose one, or call your ship</dd><dt>W / S</dt><dd>Go, slow down</dd><dt>A / D</dt><dd>Steer</dd><dt>Space</dt><dd>Brake, hop, climb or nose up</dd><dt>C</dt><dd>Down or nose down</dd><dt>E</dt><dd>Get in, get out</dd></dl></div>
-      <div><h3>In the ship</h3><dl><dt>W / S</dt><dd>Faster, slower</dd><dt>B</dt><dd>Brake: stop right away</dd><dt>Mouse, arrows</dt><dd>Steer</dd><dt>A / D</dt><dd>Roll</dd><dt>Space / C</dt><dd>Up, down</dd><dt>Shift</dt><dd>Boost. Double-tap and hold for turbo</dd><dt>R</dt><dd>Warp drive</dd><dt>E</dt><dd>Land, then get out</dd></dl></div>
+      <div><h3>In the ship</h3><dl><dt>W / S</dt><dd>Faster, slower</dd><dt>+ / -, wheel</dt><dd>Set your speed in space. Hold for much more</dd><dt>B</dt><dd>Brake: stop right away</dd><dt>Mouse, arrows</dt><dd>Steer</dd><dt>A / D</dt><dd>Roll</dd><dt>Space / C</dt><dd>Up, down</dd><dt>Shift</dt><dd>Boost. Double-tap and hold for turbo</dd><dt>R</dt><dd>Warp drive</dd><dt>E</dt><dd>Land, then get out</dd></dl></div>
       <div><h3>On a phone</h3><dl><dt>Left thumb</dt><dd>Move. Push past the edge to run. In the ship: up and down is power, sideways rolls</dd><dt>Right thumb</dt><dd>Look around, steer the ship</dd><dt>Small map</dt><dd>Tap it to open the big one</dd><dt>Places</dt><dd>Pick one, then Fast travel</dd></dl></div>
       <div><h3>Travel</h3><dl><dt>1 to 9</dt><dd>Pick a place on the right</dd><dt>Q</dt><dd>What is that? Names the star or galaxy you point at</dd><dt>J</dt><dd>Fast travel there</dd><dt>M</dt><dd>Map: Earth and space, with search</dd><dt>Tab</dt><dd>Choose a destination</dd><dt>F</dt><dd>Fly there by itself</dd><dt>V</dt><dd>Cockpit view</dd><dt>Z</dt><dd>Engines off: free fall, orbits</dd><dt>N</dt><dd>Digger: go through the Earth</dd><dt>C on water</dt><dd>Dive</dd><dt>X</dt><dd>Safety off, to crash for real</dd><dt>T</dt><dd>Speed up time</dd><dt>H</dt><dd>Show the keys</dd><dt>Esc or P</dt><dd>Menu</dd></dl></div>
     </div>
@@ -114,7 +114,11 @@
     <div id="tabs" role="tablist" aria-label="Options"><kbd>Q</kbd><button role="tab" data-tab="graphics">Graphics</button><button role="tab" data-tab="world">World</button><button role="tab" data-tab="game">Game</button><button role="tab" data-tab="input">Sound and controls</button><kbd>E</kbd></div>
     <div class="paper options" id="tab-graphics"><div id="o-graphics"></div><aside class="tip" id="tip-graphics"></aside></div>
     <div class="paper options" id="tab-world" hidden><div id="o-world"></div><aside class="tip" id="tip-world"></aside></div>
-    <div class="paper options" id="tab-game" hidden><div><h3>On the screen</h3><div id="o-screen"></div><h3>Units</h3>
+    <div class="paper options" id="tab-game" hidden><div><h3>Ship</h3><div id="o-ship"></div><h3>On the screen</h3><div id="o-screen"></div><h3>Language</h3>
+    <div class="set">
+      <label>Language <select id="u-lang"><option value="auto">Automatic</option><option value="en" translate="no">English</option><option value="ja" translate="no" lang="ja">日本語</option><option value="pt" translate="no" lang="pt-BR">Português (Brasil)</option></select></label>
+    </div>
+    <h3>Units</h3>
     <div class="set">
       <label>Speed <select id="u-speed"><option value="auto">Automatic: cars km/h, ship m/s</option><option value="kmh">Kilometres per hour (km/h)</option><option value="mph">Miles per hour (mph)</option><option value="kn">Knots</option><option value="ms">Metres per second (m/s)</option></select></label>
       <label>Distance <select id="u-dist"><option value="km">Metres and kilometres</option><option value="mi">Feet and miles</option><option value="nmi">Nautical miles</option></select></label>
@@ -133,13 +137,13 @@
   <section id="s-credits" hidden>
     <div class="paper">
     <h2>Credits</h2>
-    <p>Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0.</p>
-    <p>Elevation: Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA, NASA MESSENGER and Magellan (USGS Astrogeology).</p>
-    <p>Northern and southern lights: OVATION aurora forecast, NOAA Space Weather Prediction Center. Weather, sea waves and water temperature: Open-Meteo.com, CC BY 4.0. Clouds from space: Live Cloud Maps by Matt Eason, contains modified EUMETSAT data. Sea ice: NASA Global Imagery Browse Services (GIBS). Live planes: adsb.lol contributors (adsb.lol), ODbL. Live ships and live trains in Finland: Fintraffic / digitraffic.fi, CC BY 4.0. Dust and smog: Copernicus Atmosphere Monitoring Service, through Open-Meteo. Stars: HYG database by David Nash, CC BY-SA 4.0. Galaxies: OpenNGC by Mattia Verga, CC BY-SA 4.0.</p>
-    <p>Volcanoes: Global Volcanism Program, Smithsonian Institution (volcano.si.edu).</p>
-    <p>Fonts: Bangers and Nunito, SIL Open Font License.</p>
-    <p>Planet maps: Solar System Scope, CC BY 4.0. Countries, seas and cities: Natural Earth.</p>
-    <p>Buildings, roads, water and parks: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p>
+    <p translate="no">Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0.</p>
+    <p translate="no">Elevation: Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA, NASA MESSENGER and Magellan (USGS Astrogeology).</p>
+    <p translate="no">Northern and southern lights: OVATION aurora forecast, NOAA Space Weather Prediction Center. Weather, sea waves and water temperature: Open-Meteo.com, CC BY 4.0. Clouds from space: Live Cloud Maps by Matt Eason, contains modified EUMETSAT data. Sea ice: NASA Global Imagery Browse Services (GIBS). Live planes: adsb.lol contributors (adsb.lol), ODbL. Live ships and live trains in Finland: Fintraffic / digitraffic.fi, CC BY 4.0. Dust and smog: Copernicus Atmosphere Monitoring Service, through Open-Meteo. Stars: HYG database by David Nash, CC BY-SA 4.0. Galaxies: OpenNGC by Mattia Verga, CC BY-SA 4.0.</p>
+    <p translate="no">Volcanoes: Global Volcanism Program, Smithsonian Institution (volcano.si.edu).</p>
+    <p translate="no">Fonts: Bangers and Nunito, SIL Open Font License.</p>
+    <p translate="no">Planet maps: Solar System Scope, CC BY 4.0. Countries, seas and cities: Natural Earth.</p>
+    <p translate="no">Buildings, roads, water and parks: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p>
     </div>
     <button class="back">Back</button>
   </section>

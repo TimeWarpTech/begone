@@ -52,7 +52,7 @@ set(state) {
   },
   /** "F to fly to the Moon, E to land" as buttons. */
   prompt(box, text) {
-    if (text === this.said) return; this.said = text; const parts = [], re = /(?:Click or press )?\b([A-Z]) (to|for) ([^,]+)/g; let m, first = null; while ((m = re.exec(text))) { first ??= m.index; const cancel = m[3] === 'cancel'; if (cancel || m[1] === 'E' || m[1] === 'F') parts.push([m[1], cancel ? 'Cancel' : m[3][0].toUpperCase() + m[3].slice(1)]); }
+    if (text === this.said && box.en === undefined) return; this.said = text; box.en = undefined; const parts = [], re = /(?:Click or press )?\b([A-Z]) (to|for) ([^,]+)/g; let m, first = null; while ((m = re.exec(text))) { first ??= m.index; const cancel = m[3] === 'cancel'; if (cancel || m[1] === 'E' || m[1] === 'F') parts.push([m[1], cancel ? 'Cancel' : m[3][0].toUpperCase() + m[3].slice(1)]); }
     const plain = (first === null ? text : text.slice(0, first)).replace(/\. $/, ''); box.replaceChildren(...(plain ? [Object.assign(document.createElement('span'), { textContent: plain })] : []), ...parts.map(([k, t]) => { const e = document.createElement('button'); e.textContent = t; e.addEventListener('pointerdown', (v) => { v.preventDefault(); v.stopPropagation(); tap(`Key${k}`); }); return e; }));
   },
 };

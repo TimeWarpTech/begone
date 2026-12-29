@@ -154,7 +154,7 @@ html,body{overscroll-behavior:none}
 .touch #prompt span{padding:3px 12px 1px;color:var(--cream);background:#1a0a2ed9}.touch #prompt.bad span{background:var(--red)}.touch #prompt button{padding:9px 18px 7px;font-size:19px;background:var(--yellow)}
 .touch #msg{font-size:clamp(26px,7.2vw,44px);padding:0 16px}.touch #msg p{font-size:14px}.touch #reticle{width:84px;height:84px;margin:-42px}.touch .lab{font-size:11.5px}
 .touch #flight{gap:8px}.touch #dial{width:96px;height:96px}.touch #speed{font-size:18px}.touch #unit{font-size:9px}.touch #readout{bottom:5px}.touch #ticks text{display:none}.touch #gauges{width:150px;padding:6px 9px;gap:4px;font-size:11px;border-width:2px}.touch #gauges .bar{height:9px}.touch #gauges label{grid-template-columns:38px 1fr}.touch #alt{font-size:14px}.touch #hullText{font-size:10.5px;line-height:1.25;margin-top:2px}
-.touch #death .go::after{content:"Tap to try again from orbit"}.touch #death .go{font-size:0}.touch #death .go::after{font-size:19px}
+.touch #death .go::after{content:attr(data-tap)}.touch #death .go{font-size:0}.touch #death .go::after{font-size:19px}
 .touch #fuel{bottom:auto;top:58%}
 @media(orientation:portrait){.touch #flight{left:calc(12px + var(--l));bottom:calc(172px + var(--b));align-items:flex-end}.touch #prompt{bottom:calc(168px + var(--b))}.touch #flight:not([hidden])~#prompt{bottom:calc(292px + var(--b))}.touch #msg{top:34%}.touch #thumbs{grid-template-columns:repeat(3,58px)}}
 @media(orientation:landscape){.touch #flight{left:50%;bottom:calc(10px + var(--b));translate:-54% 0}.touch #prompt{bottom:calc(20px + var(--b))}.touch #flight:not([hidden])~#prompt{bottom:calc(122px + var(--b))}.touch #where{max-width:34vw}.touch #msg{top:20%}}
@@ -172,3 +172,15 @@ html,body{overscroll-behavior:none}
 #matrix.off{opacity:0;pointer-events:none}
 #matrix canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.75}
 #matrix p{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,760px);margin:0;padding:18px 24px;background:#000c;color:#8dffa9;font:700 clamp(18px,3vw,28px)/1.4 monospace;text-align:center}
+
+/* Japanese: the letters of the system, bold where the English ones are heavy by themselves, and not spread out. */
+html[lang=ja]{--display:Bangers,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans CJK JP","Noto Sans JP",sans-serif;font-synthesis:none}
+html[lang=ja] body *{letter-spacing:0!important}
+html[lang=ja] :is(h2,h3,h4,button,select,#place,#msg,#prompt,#tagline,#loadtext,.chip,.opt b,.tip b){font-weight:800!important}
+
+/* The speed you set in space. The buttons are for thumbs. */
+#pace{display:flex;align-items:center;gap:8px;white-space:nowrap}#pace[hidden],#flight.ride #pace{display:none}#pace b{color:#ffc21a;font-variant-numeric:tabular-nums}#pace button{display:none}
+.touch #pace{justify-content:space-between;gap:4px}.touch #pace span{display:none}.touch #hud #pace button{display:grid;place-items:center;width:40px;height:34px;padding:0;font-size:22px;touch-action:none}
+@media(orientation:portrait){.touch #flight:not([hidden]):has(#pace:not([hidden]))~#prompt{bottom:calc(354px + var(--b))}}
+@media(orientation:landscape){.touch #flight:not([hidden]):has(#pace:not([hidden]))~#prompt{bottom:calc(164px + var(--b))}}
+html[lang=ja] #thumbs button,html[lang=ja] #more button{font-size:14px!important;white-space:nowrap}html[lang^=pt] #thumbs button{letter-spacing:0!important}

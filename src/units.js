@@ -18,7 +18,7 @@ export const tall = (m, d = 0) => (units.dist === 'mi' ? `${num(m / FOOT, d)} ft
 export const speedUnit = (auto = 'ms') => SPEED[units.speed] ?? SPEED[auto];
 export function fmtV(v, d = 0) {
   if (v >= 0.1 * LY) return `${big(v / LY)} ly/s`;
-  if (v >= 0.01 * C) return `${v < 10 * C ? (v / C).toFixed(2) : num(v / C)} × light speed`; if (units.speed === 'auto' && v >= 1000) return `${v < 1e5 ? num(v / 1000, 1) : num(v / 1000)} km/s`;
+  if (v >= 0.1 * C) return `${v < 10 * C ? (v / C).toFixed(2) : num(v / C)} × light speed`; if (units.speed === 'auto' && v >= 1000) return `${v < 1e5 ? num(v / 1000, 1) : num(v / 1000)} km/s`;
   const [k, name] = speedUnit(), x = v * k; return x < 1e6 ? `${num(x, d)} ${name}` : `${num(x / 1e6, 1)} million ${name}`;
 }
 export const degC = (k) => (units.temp === 'k' ? `${num(k)} K` : units.temp === 'f' ? `${num((k - 273.15) * 1.8 + 32)} °F` : `${num(k - 273.15)} °C`);

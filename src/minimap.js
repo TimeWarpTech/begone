@@ -1,4 +1,5 @@
 // The round map in the corner. Forward is always up. It uses the pictures of the big map, so nothing is loaded twice.
+import { tr } from './i18n.js';
 import { laid } from './map.js';
 import { mercator } from './terrain.js';
 
@@ -52,7 +53,7 @@ export class MiniMap {
     for (const [a, col, name, on, up] of sky.sort((p, q) => p[4] - q[4] || p[3] - q[3])) this._edge(W, a - me.turn, on ? '#ffc21a' : col, name.slice(0, 2), up, on);
     this._dot(W, Math.sin(-me.turn) * W, -Math.cos(-me.turn) * W, '#f0e8d8', 8, true, 'N'); g.restore(); this._me(W);
   }
-  _name(x, y, name) { const g = this.g; g.font = '800 10px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#120a24'; g.strokeText(name, x, y); g.fillStyle = '#f0e8d8'; g.fillText(name, x, y); }
+  _name(x, y, name) { const g = this.g; name = tr(name); g.font = '800 10px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#120a24'; g.strokeText(name, x, y); g.fillStyle = '#f0e8d8'; g.fillText(name, x, y); }
   /** In space: the worlds and stations around you. The way is right; near and far are squeezed together. */
   space(list, goal) {
     const W = this._start(); if (!W) return; const g = this.g, half = W / 2; g.fillStyle = '#120a24'; g.fillRect(0, 0, W, W); g.strokeStyle = '#ffffff2e'; g.lineWidth = 1; for (const k of [0.33, 0.66]) { g.beginPath(); g.arc(half, half, half * k, 0, TAU); g.stroke(); }

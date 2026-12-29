@@ -1,0 +1,1 @@
+{ "name": "Be Gone", "short_name": "Be Gone", "start_url": "/", "display": "fullscreen", "orientation": "any", "background_color": "#000000", "theme_color": "#04060c", "icons": [{ "src": "/img/touch.png", "sizes": "180x180", "type": "image/png" }, { "src": "/img/tab.png", "sizes": "64x64", "type": "image/png" }] }

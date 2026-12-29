@@ -17,6 +17,7 @@ export const World = { cars: 1, parked: true, trains: true, trams: true, planes:
 export function guess(engine) {
   const card = (engine.getGlInfo?.().renderer ?? '').toLowerCase(), cores = navigator.hardwareConcurrency || 4, memory = navigator.deviceMemory || 8;
   if (/swiftshader|llvmpipe|software|basic render|mali|adreno|powervr|gma|hd graphics|\buhd\b/.test(card) || cores <= 2 || memory <= 2) return 0;
+  if (matchMedia('(pointer: coarse)').matches) return 0; // phones and tablets: little memory, and they get hot
   const strong = /rtx|radeon rx|radeon pro|geforce gtx 1[06-9]|\barc\b|apple m\d/.test(card);
   return strong && cores >= 8 && memory >= 8 ? 2 : cores <= 4 || memory <= 4 ? Math.min(1, strong ? 1 : 0) : 1;
 }

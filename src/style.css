@@ -130,3 +130,41 @@ button:disabled{opacity:.45;cursor:default}#status{min-height:24px;margin-top:12
 .tip{position:sticky;top:8px;min-height:120px;padding:14px 16px;background:var(--night);color:var(--cream);border:3px solid var(--ink)}.tip:empty{visibility:hidden}.tip b{font:400 22px/1.2 var(--display);letter-spacing:.05em;color:var(--yellow)}#start .tip p{font-size:15px;line-height:1.45;margin:8px 0}.tip small{font-size:13px;font-weight:800;opacity:.8}
 .no-mini #mini,.no-places #goto,.no-names #labels,.no-keys #help:not(.all){display:none}
 @media(max-width:820px){#start .options{grid-template-columns:1fr}.tip{display:none}#start .opt{grid-template-columns:minmax(0,1fr) 170px}.opt u{display:none}}
+
+/* ---------- phones and tablets ---------- */
+html,body{overscroll-behavior:none}
+#stick,#thumbs,#more,#topkeys{display:none}
+.touch{--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.touch #c,.touch #hud button{touch-action:none}
+.touch #hud button{pointer-events:auto;margin:0;font:400 17px/1.1 var(--display);letter-spacing:.04em;color:var(--ink);background:var(--cream);border:3px solid var(--ink);border-radius:5px;box-shadow:3px 3px 0 #000a;padding:0;text-shadow:none}
+.touch #hud button.down,.touch #hud button:active{background:var(--yellow);transform:translate(2px,2px);box-shadow:1px 1px 0 #000a}
+.touch #stick{display:block;position:absolute;left:calc(86px + var(--l));bottom:calc(16px + var(--b));width:112px;height:112px;margin:0 0 0 -56px;border:3px solid #f0e8d866;border-radius:50%;background:#1a0a2e55;pointer-events:none;opacity:.6}
+.touch #stick.held{margin-top:-56px;opacity:1}.touch #stick.run{border-color:var(--orange)}
+.touch #stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#f0e8d8cc;border:3px solid var(--ink)}.touch #stick.run i{background:var(--orange)}
+.touch #thumbs{position:absolute;right:calc(14px + var(--r));bottom:calc(16px + var(--b));display:grid;grid-template-columns:repeat(3,62px);grid-auto-rows:56px;gap:9px;direction:rtl}
+.touch #thumbs .big{grid-column:span 1;grid-row:span 2;background:var(--orange)}.touch #thumbs button{direction:ltr;font-size:16px}
+.touch #thumbs:is([data-n="2"],[data-n="3"]){display:flex;align-items:flex-end;gap:11px}.touch #thumbs:is([data-n="2"],[data-n="3"]) button{width:80px;height:60px}.touch #thumbs:is([data-n="2"],[data-n="3"]) .big{width:88px;height:88px;font-size:20px}.touch .list #thumbs,.touch .list #more,.touch .list #counts{display:none}
+.touch #more{position:absolute;right:calc(14px + var(--r));bottom:calc(150px + var(--b));display:grid;grid-template-columns:repeat(2,98px);grid-auto-rows:48px;gap:9px}.touch #more[hidden]{display:none}
+.touch #topkeys{display:flex;gap:8px;position:absolute;top:calc(12px + var(--t));right:calc(14px + var(--r))}.touch #topkeys button{height:42px;min-width:44px;padding:0 11px}
+.touch #where{top:calc(12px + var(--t));left:calc(14px + var(--l));max-width:52vw}.touch #mini{width:96px;height:96px;margin-bottom:6px;border-width:3px;pointer-events:auto}.touch #place{font-size:20px;padding:2px 11px 0;border-width:2px;box-shadow:3px 3px 0 var(--ink)}
+.touch :is(#local,#env,#back){font-size:11.5px;line-height:1.35;margin-top:4px;padding:2px 8px;border-left-width:4px}
+.touch #right{top:calc(64px + var(--t));right:calc(14px + var(--r));width:min(238px,56vw)}.touch #counts{gap:7px}.touch #counts span{font-size:16px;padding:2px 8px 0;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+.touch #goto{display:none}.touch .list #goto{display:block;pointer-events:auto;background:#1a0a2ef5;margin-top:20px}.touch #nav div{padding:7px 7px 7px 4px;touch-action:none}.touch #nav kbd{display:none}.touch #nav div{grid-template-columns:1fr auto;gap:8px}.touch #navkeys{display:flex;gap:8px}.touch #navkeys button{flex:1;height:40px;font-size:15px}
+.touch #help,.touch #help.all{display:none}.touch #prompt{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:min(420px,80vw);padding:0;font-size:17px;background:none;border:0;box-shadow:none;transform:none;pointer-events:none}.touch #prompt:empty{display:none}
+.touch #prompt span{padding:3px 12px 1px;color:var(--cream);background:#1a0a2ed9}.touch #prompt.bad span{background:var(--red)}.touch #prompt button{padding:9px 18px 7px;font-size:19px;background:var(--yellow)}
+.touch #msg{font-size:clamp(26px,7.2vw,44px);padding:0 16px}.touch #msg p{font-size:14px}.touch #reticle{width:84px;height:84px;margin:-42px}.touch .lab{font-size:11.5px}
+.touch #flight{gap:8px}.touch #dial{width:96px;height:96px}.touch #speed{font-size:18px}.touch #unit{font-size:9px}.touch #readout{bottom:5px}.touch #ticks text{display:none}.touch #gauges{width:150px;padding:6px 9px;gap:4px;font-size:11px;border-width:2px}.touch #gauges .bar{height:9px}.touch #gauges label{grid-template-columns:38px 1fr}.touch #alt{font-size:14px}.touch #hullText{font-size:10.5px;line-height:1.25;margin-top:2px}
+.touch #death .go::after{content:"Tap to try again from orbit"}.touch #death .go{font-size:0}.touch #death .go::after{font-size:19px}
+.touch #fuel{bottom:auto;top:58%}
+@media(orientation:portrait){.touch #flight{left:calc(12px + var(--l));bottom:calc(172px + var(--b));align-items:flex-end}.touch #prompt{bottom:calc(168px + var(--b))}.touch #flight:not([hidden])~#prompt{bottom:calc(292px + var(--b))}.touch #msg{top:34%}.touch #thumbs{grid-template-columns:repeat(3,58px)}}
+@media(orientation:landscape){.touch #flight{left:50%;bottom:calc(10px + var(--b));translate:-54% 0}.touch #prompt{bottom:calc(20px + var(--b))}.touch #flight:not([hidden])~#prompt{bottom:calc(122px + var(--b))}.touch #where{max-width:34vw}.touch #msg{top:20%}}
+.touch #tabs kbd{display:none}.touch #start{padding:calc(16px + var(--t)) calc(18px + var(--r)) calc(16px + var(--b)) calc(18px + var(--l));touch-action:pan-y}.touch .paper{padding:16px 16px;max-height:calc(100dvh - 120px)}
+.touch #start #tabs button{font-size:16px;padding:7px 10px}.touch #start .options{height:calc(100dvh - 190px)}.touch #start .livebar{gap:8px}.touch #start .livebar h2{display:none}.touch #start .livebar button{font-size:16px;padding:7px 11px}.touch #find{font-size:16px;padding:6px 10px;width:min(210px,46vw)}.touch #liveinfo{font-size:14px;min-width:0;flex:1 1 100%}
+@media(orientation:landscape) and (max-height:520px){.touch #s-live{gap:7px}.touch #sights{display:none}.touch #live{min-height:120px}.touch #liveinfo{flex:1 1 0}.touch #s-home h1 img{width:min(250px,40vw);min-width:0}.touch .stickers{display:grid;grid-template-columns:1fr 1fr;gap:12px 26px;margin-bottom:12px}.touch #start .stick{width:min(270px,40vw);font-size:20px;padding:9px 16px}.touch .plates{margin-top:6px}.touch .poster{width:min(520px,80vw)}.touch .poster nav{grid-template-columns:1fr 1fr}.touch #pausestats{display:none}}
+.touch #sights,.touch #eclipses{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;width:100%;flex:none;padding:2px 4px 6px 2px;touch-action:pan-x}.touch :is(#sights,#eclipses) button{flex:none;white-space:nowrap}.touch #start #s-live{height:100%;min-height:0}
+.touch #hud.list #thumbs,.touch #hud.list #more,.touch #hud.list #counts{display:none}.touch #hud.list #goto{display:block;pointer-events:auto;background:#1a0a2ef5;margin-top:20px}
+@media(orientation:landscape) and (max-height:520px){.touch #start .options{height:calc(100dvh - 124px)}.touch #start .back{margin-top:10px;font-size:16px;padding:6px 16px}}
+.touch #s-garage{justify-content:flex-start}.touch #s-garage .row{order:1;margin-bottom:14px}.touch #rides{order:2}.touch #s-garage h2{margin-bottom:10px}
+.touch #hud.tray #thumbs{display:none}.touch #more{bottom:calc(16px + var(--b))}.touch #more button:last-child{grid-column:span 2;background:var(--orange)}.touch #start .tabs button:not(.on){background:var(--cream)}
+@media(orientation:portrait){.touch #hud:has(#thumbs[data-n="6"]) #flight{bottom:calc(222px + var(--b))}.touch #hud:has(#thumbs[data-n="6"]) #flight:not([hidden])~#prompt{bottom:calc(338px + var(--b))}}
+@media(orientation:landscape){.touch #thumbs[data-n="6"]{grid-template-columns:repeat(4,60px)}.touch #flight{translate:-62% 0}.touch #msg p{padding:0 90px}}

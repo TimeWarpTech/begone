@@ -29,6 +29,8 @@ The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). 
 | E | land, then get out |
 | V, X, Z | cockpit view, safety on/off, engines off (free fall and orbits) |
 
+On a phone or tablet, upright or sideways: the left thumb moves, the right thumb looks around or steers, and buttons do the rest (`src/touch.js`). Added to the home screen, it fills the whole screen.
+
 Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (streets, satellite or all of space) to mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
 
 ## What is real
@@ -41,6 +43,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Shooting stars come at the real rate for the date, with the yearly showers. The options have an action version with invented rocks.
 - Every planet and moon turns at its own real speed around its own tilted axis (`src/spin.js`, IAU values), so the Moon always shows us the same side and a day on Mars lasts 24.6 hours. For a few small worlds only the length of the day is real, because their axis is not well known.
 - Jupiter, Saturn, Uranus and Neptune are flat like the real ones, because they spin so fast: Saturn is 10% wider than tall. Their gravity uses the measured mass and bulge, so it is weaker at the equator than at the poles.
+- The ship keeps the speed of the world it leaves (`src/frame.js`). Away from everything it goes around the Sun by itself, and the autopilot matches the speed of the place it flies to. High above a planet the ground turns below you.
 - Sunlight gets weaker with distance and stronger near the Sun. The drop is softened, because eyes get used to dim light (real sunlight at Pluto is about 1,200 times weaker). Worlds hide the Sun from each other (`src/shade.js`): eclipses of the Sun and Moon happen at their real date and place, and moons throw their shadow on Jupiter. The map lists the eclipses of the next five years (`src/eclipses.js`, worked out by the game itself) and takes you to a good city at the right minute. The weather of another date is unknown, so there the sky is clear.
 - Not real yet: the black hole is invented.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.

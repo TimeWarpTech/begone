@@ -5,10 +5,10 @@ import { Matrix, Mesh, VertexData } from './babylon.js';
 export class Flocks {
   constructor(scene) { this.scene = scene; this.all = new Map(); this.place = Matrix.Identity(); this.drawn = 0; }
   begin() { for (const f of this.all.values()) f.list.length = 0; this.drawn = 0; }
-  /** Takes a piece that is switched on, if any of it can be in the picture. */
+  /** Takes a piece that is switched on, if any of it can be in the picture. The tiles of a far world lie in its own axes and are turned on the graphics card, so this test does not fit them; `_walk` has already left out what is not in view. */
   add(m) {
     const P = this.scene.frustumPlanes, o = m.position, b = m.box, r = m.rad;
-    for (let i = 0; i < 6; i++) { const p = P[i], n = p.normal; if (b ? n.x * (o.x + b[n.x > 0 ? 3 : 0]) + n.y * (o.y + b[n.y > 0 ? 4 : 1]) + n.z * (o.z + b[n.z > 0 ? 5 : 2]) + p.d < 0 : n.x * o.x + n.y * o.y + n.z * o.z + p.d < -r) return; }
+    if (!m.world?.wasTurned) for (let i = 0; i < 6; i++) { const p = P[i], n = p.normal; if (b ? n.x * (o.x + b[n.x > 0 ? 3 : 0]) + n.y * (o.y + b[n.y > 0 ? 4 : 1]) + n.z * (o.z + b[n.z > 0 ? 5 : 2]) + p.d < 0 : n.x * o.x + n.y * o.y + n.z * o.z + p.d < -r) return; }
     let f = this.all.get(m.material); if (!f) this.all.set(m.material, f = this._make(m.material)); f.list.push(m);
   }
   /** Hands the flocks that have something to draw to the library, each as one mesh. */

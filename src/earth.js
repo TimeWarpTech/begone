@@ -45,14 +45,14 @@ export class Elevation {
 const LEVELS = [14, 12, 10, 8, 6], TOP = [16e3, 70e3, 280e3, 1.1e6, 4.5e6], SIDE = 8;
 export class Photos {
   constructor(scene) {
-    this.engine = scene.getEngine(); this.blank = new Uint8Array(256 * 256 * 4); this.busy = 0; this.queue = []; this.cache = new Map(); this.uploads = [];
-    this.layers = LEVELS.map((z) => { const t = new RawTexture(null, SIDE * 256, SIDE * 256, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; return { z, t, slot: new Array(SIDE * SIDE).fill(null), cx: -1, cy: -1, on: false }; });
+    this.engine = scene.getEngine(); this.blank = new Uint8Array(256 * 256 * 4); this.busy = 0; this.queue = []; this.cache = new Map(); this.uploads = []; this.wipe = [];
+    this.layers = LEVELS.map((z) => { const t = new RawTexture(null, SIDE * 256, SIDE * 256, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; return { z, t, slot: new Array(SIDE * SIDE).fill(null), full: [], cx: -1, cy: -1, on: false }; });
     for (const l of this.layers) l.t.update(new Uint8Array(SIDE * SIDE * 256 * 256 * 4));
   }
   /** The pixels of one close-up photo, usually already here for the ground. */
   pixels(x, y) { const k = `${LEVELS[0]}/${x}/${y}`, c = this.cache.get(k); return c ? Promise.resolve(c) : (this.asked ??= new Map()).get(k) ?? this._ask(k, x, y); }
   _ask(k, x, y) { const p = decode({ url: PHOTO(LEVELS[0], x, y) }).then(({ a }) => { this.cache.set(k, a); return a; }).catch(() => null).finally(() => this.asked.delete(k)); this.asked.set(k, p); return p; }
-  _put(l, x, y, data) { this.engine.updateTextureData(l.t.getInternalTexture(), data, (x % SIDE) * 256, (y % SIDE) * 256, 256, 256); }
+  _put(l, x, y, data) { l.full[(y % SIDE) * SIDE + (x % SIDE)] = data !== this.blank; this.engine.updateTextureData(l.t.getInternalTexture(), data, (x % SIDE) * 256, (y % SIDE) * 256, 256, 256); }
   _load() {
     while (this.busy < 10 && this.queue.length) {
       const q = this.queue.shift(); if (!q.l.on || q.l.slot[q.s] !== q.k) continue; this.busy++;
@@ -68,12 +68,13 @@ export class Photos {
         if (cx !== l.cx || cy !== l.cy || l.retry && performance.now() > l.retry) {
           l.cx = cx; l.cy = cy; l.retry = 0; const want = [];
           for (let a = -SIDE / 2; a < SIDE / 2; a++) for (let b = -SIDE / 2; b < SIDE / 2; b++) { const y = cy + b; if (y >= 0 && y < n) want.push([((cx + a) % n + n) % n, y, Math.hypot(a + 0.5, b + 0.5)]); }
-          for (const [x, y, d] of want.sort((p, q) => p[2] - q[2])) { const s = (y % SIDE) * SIDE + (x % SIDE), k = `${l.z}/${x}/${y}`; if (l.slot[s] === k) continue; l.slot[s] = k; const c = this.cache.get(k); if (c) this._put(l, x, y, c); else { this._put(l, x, y, this.blank); this.queue.push({ l, s, k, x, y }); } }
+          for (const [x, y, d] of want.sort((p, q) => p[2] - q[2])) { const s = (y % SIDE) * SIDE + (x % SIDE), k = `${l.z}/${x}/${y}`; if (l.slot[s] === k) continue; l.slot[s] = k; const c = this.cache.get(k), q = { l, s, k, x, y }; if (c) this.uploads.unshift([q, c]); else { if (l.full[s]) this.wipe.push(q); this.queue.push(q); } }
         }
       }
       for (const m of materials) m.setVector4('uI' + i, { x: n, y: l.cx, z: l.cy, w: l.on ? 1 : 0 });
     });
-    for (let i = 0; i < 4 && this.uploads.length; i++) { const [q, a] = this.uploads.shift(); if (q.l.slot[q.s] === q.k) this._put(q.l, q.x, q.y, a); }
+    // Two pictures per frame at most: first the old ones are wiped, then the new ones come.
+    for (let n = 0; n < 2 && this.wipe.length + this.uploads.length;) { const [q, a] = this.wipe.length ? [this.wipe.shift(), this.blank] : this.uploads.shift(); if (q.l.slot[q.s] === q.k) { this._put(q.l, q.x, q.y, a); n++; } }
     this._load();
   }
 }

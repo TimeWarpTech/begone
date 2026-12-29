@@ -32,11 +32,11 @@ export class ShopSigns {
   update(d, r, focus, frame, on) {
     if (!on) { if (this.shown) { this.pool.forEach((s) => s.q.setEnabled(false)); this.shown = false; } return; }
     if (!this.shown) { this.shown = true; this.pool.forEach((s) => s.q.setEnabled(!!s.at)); }
-    if (frame % 12 === 0 || this.more && frame % 4 === 0) {
+    if (frame % 12 === 0 || this.more && frame % 2 === 0) { // one new sign at a time
       this.more = false;
       const eye = d.scale(r), list = []; for (const t of this.city.tiles.values()) for (const p of t.shops ?? []) { if (Vector3.Dot(p.d, d) < 0.99999999985) continue; const v = eye.subtract(p.d.scale(p.r)), e = v.length(); if (e < 105 && Vector3.Dot(v, p.n) > 0) list.push([e, p]); }
       list.sort((a, b) => a[0] - b[0]); const want = new Set(list.slice(0, Q.shops).map((q) => q[1])), free = []; for (const s of this.pool) { if (want.has(s.at)) want.delete(s.at); else { s.at = null; s.q.setEnabled(false); free.push(s); } }
-      let k = 0; for (const p of want) { if (k++ > 1) { this.more = true; break; } const s = free.pop() ?? this._new(); s.at = p; this._write(s, p); s.q.scaling.set(p.w, p.w * 0.1875, 1); s.q.rotationQuaternion = look(p.n.scale(-1), p.d); s.q.setEnabled(true); }
+      let k = 0; for (const p of want) { if (k++) { this.more = true; break; } const s = free.pop() ?? this._new(); s.at = p; this._write(s, p); s.q.scaling.set(p.w, p.w * 0.1875, 1); s.q.rotationQuaternion = look(p.n.scale(-1), p.d); s.q.setEnabled(true); }
     }
     for (const s of this.pool) if (s.at) s.q.position = this.earth.pos.add(s.at.d.scale(s.at.r)).addInPlace(s.at.n.scale(0.14)).subtractInPlace(focus);
   }

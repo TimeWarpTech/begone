@@ -121,7 +121,7 @@ export class Planet {
   _fill(n, d) {
     const old = n.mesh && { mesh: n.mesh, props: n.props }; n.props = null; n.pruned = undefined; n.dem = d.dem;
     const e = d.rad, m = solid('tile', this.scene, { pos: d.pos, nor: d.nor, col: d.col, idx: INDEX, box: [-e, -e, -e, e, e, e] });
-    m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); m.flock = true; m.rad = d.rad; // culled in _walk, which is much cheaper
+    m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); m.flock = true; m.rad = d.rad; m.world = this; // culled in _walk, which is much cheaper
     n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
     if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
       const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);

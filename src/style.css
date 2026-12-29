@@ -86,8 +86,6 @@ button:disabled{opacity:.45;cursor:default}#status{min-height:24px;margin-top:12
 #start input:focus-visible,#start select:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
 #s-live h2{margin-right:16px}
 @media(max-height:640px){#start{padding-top:12px;padding-bottom:12px}#s-home h1 img{width:min(330px,60vw)}#tagline{font-size:16px}.stickers{gap:9px;margin:10px 0 14px 6px}#start .stick{font-size:22px;padding-top:8px;padding-bottom:8px;width:min(290px,84vw)}}
-.parts{display:grid;gap:5px}.part{display:grid;grid-template-columns:170px 1fr 165px;gap:14px;align-items:center}.part .bar{height:15px;margin:0;border-radius:0;border:2px solid var(--ink);background:#0a0a0a1a}.part .bar i{background:var(--orange)}.part .bar i.full{background:var(--purple)}.big .part{font:400 25px/1.2 var(--display);letter-spacing:.04em}.big .part .bar{height:26px;border-width:3px;box-shadow:3px 3px 0 var(--ink)}.big .part .bar i{background:linear-gradient(90deg,var(--purple),var(--pink),var(--orange))}
-@media(max-width:700px){.part{grid-template-columns:120px 1fr}.part span:last-child{grid-column:2}}
 /* The pause menu: a poster in the middle of the frozen game. */
 #start.paused{background:radial-gradient(#1a0a2e80,#0a0512e6);backdrop-filter:blur(5px) saturate(.6)}
 #s-pause:not([hidden]){display:flex;align-items:center;justify-content:center}

@@ -5,6 +5,12 @@ A 3D space game in the browser, built with Babylon.js. Start anywhere on the rea
     npm install
     npm run dev
 
+## Put it online
+
+    docker compose up -d --build
+
+The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). The container only serves the finished files and passes on the question for live planes. Behind a public address it needs **https**, or browsers switch off the shared memory the game uses.
+
 ## Keys
 
 | On foot | |
@@ -29,7 +35,11 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 - Planet sizes, distances and air.
 - Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up. The second galaxy's worlds have invented values.
-- Planet positions and the day/night line come from the date and time.
+- Planets, dwarf planets, asteroids, Halley's comet and moons stand where they really are at this moment, on their real tilted orbits (`src/orbits.js`, checked against JPL Horizons: planets within 0.2°, our Moon within 0.04°, other moons within about 0.5°, Phobos 1°, Miranda 2.5°). Far planets shine as points of light with their real brightness.
+- The space map shows the real paths and about 2,100 of the brightest asteroids and icy worlds from JPL's database, each at its real place. Only the distances are squeezed.
+- Surfaces of the moons and Pluto are NASA maps. Parts that no spacecraft has photographed have the average colour. Hills and craters of the small worlds, Mercury and Venus are invented, and so is the shape of small asteroids: here they are round.
+- Shooting stars come at the real rate for the date, with the yearly showers. The options have an action version with invented rocks.
+- Not real yet: other worlds turn in step with the Earth's day, and the black hole is invented.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.
 - Names of shops, cafes, schools and hotels hang on the nearest wall of the right building, on the mapped floor.

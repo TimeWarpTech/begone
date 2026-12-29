@@ -52,15 +52,15 @@ const WORLD = [
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],
   ]],
   ['Space and more', [
-    ['meteors', 'Meteors', 'Rocks from space. They can damage your ship.', 'Graphics card: low'],
+    ['meteors', 'Meteors', 'Real: shooting stars at night, as many as there really are on this date. Action: rocks fall around you and cross your way in space, much more than in real life. They can damage your ship.', 'Graphics card: low', [['Off', 0], ['Real', 1], ['Action', 2]]],
     ['aliens', 'Aliens', 'Life on other worlds, and flying saucers.', 'Processor: low'],
     ['signs', 'Street and shop signs', 'The real names of streets, stops and shops.', 'Graphics card: low'],
   ]],
 ];
-export const HUD = { mini: true, places: true, names: true, keys: true };
+export const HUD = { mini: true, worlds: true, places: true, names: true, keys: true };
 const SCREEN = [
   ['stats', 'Performance display', 'Simple shows the pictures per second. Full also shows slow pictures, resolution and graphics card.', '', [['Off', 0], ['Simple', 1], ['Full', 2]]],
-  ['mini', 'Small map', 'The round map at the top left.', ''], ['places', 'Places list', 'The list of places on the right.', ''], ['names', 'Names in the world', 'Names of cities, planes and planets in the picture.', ''], ['keys', 'Key hints', 'The keys at the bottom right. H still shows all keys.', ''],
+  ['mini', 'Small map', 'The round map at the top left.', ''], ['worlds', 'All planets on the small map', 'Every planet shows on the small map, however far away it is. On Earth they stand at the edge, in their real direction. Off shows only what is near and where you are going.', ''], ['places', 'Places list', 'The list of places on the right.', ''], ['names', 'Names in the world', 'Names of cities, planes and planets in the picture.', ''], ['keys', 'Key hints', 'The keys at the bottom right. H still shows all keys.', ''],
 ];
 const same = (v) => Object.entries(v).every(([k, x]) => Q[k] === x);
 

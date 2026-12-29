@@ -6,6 +6,8 @@ const dot = Vector3.Dot, rnd = (a, b) => a + Math.random() * (b - a);
 const side = (up) => { const v = new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), t = v.subtract(up.scale(dot(v, up))); return t.lengthSquared() < 1e-6 ? side(up) : t.normalize(); };
 const aimQ = (f) => { const z = f.normalizeToNew(), x = Vector3.Cross(Math.abs(z.y) < 0.9 ? Vector3.Up() : Vector3.Right(), z).normalize(); return Quaternion.RotationQuaternionFromAxis(x, Vector3.Cross(z, x), z); };
 
+// Yearly showers: day of the year, how many days they last, and shooting stars per hour at their best under a dark sky (International Meteor Organization).
+const SHOWERS = [[2.6, 0.6, 110], [111.5, 1.5, 18], [125, 4, 50], [210, 6, 25], [223.5, 2.5, 100], [293.5, 5, 20], [320.5, 2, 12], [346.8, 1.6, 150], [355.5, 1, 10]];
 /**
  * Random meteors, at realistic speeds.
  * burn: shooting star that dies high up. fall: reaches the ground. rock: tumbles past the ship in space. dive: comet falling into a star.
@@ -45,6 +47,9 @@ export class Meteors {
   /** Keep everything in place when the planets move along their orbits. */
   shift(body, d) { for (const m of this.items) if (m.body === body) { m.pos = m.pos.add(d); if (m.end) m.end = m.end.add(d); } for (const b of this.blasts) b.pos = b.pos.add(d); }
 
+  /** How many shooting stars an eye sees in an hour right now: a few from everywhere, and more on the nights of the yearly showers. */
+  rate(t, sinSun) { if (sinSun > -0.1) return 0; const d = new Date(t), day = (t - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5; let n = 7; for (const [at, wide, top] of SHOWERS) { let q = Math.abs(day - at); q = Math.min(q, 365 - q); n += top * 0.6 * Math.exp(-((q / wide) ** 2)); } return n; }
+  _real(dt, s) { if (!s.air || s.body.name !== 'Earth' || s.h > 70000) return; const n = this.rate(s.time, s.sinSun); if (Math.random() < n / 3600 * dt * Math.min(60, s.pace)) this.spawn('burn', s); }
   _choose(s) {
     if (s.body.def.type === 'sun') return s.h > 0 && s.h < s.body.R * 14 ? 'dive' : null;
     if (s.body.landable && s.h < 70000) return s.air && Math.random() < 0.72 ? 'burn' : 'fall';
@@ -52,7 +57,7 @@ export class Meteors {
   }
 
   update(dt, s) {
-    if (s.active && (this.wait -= dt) <= 0) { const k = this._choose(s); if (k) this.spawn(k, s); this.wait = k === 'rock' ? rnd(4, 11) : k === 'fall' ? rnd(14, 26) : rnd(4, 12); }
+    if (s.active && !s.film) this._real(dt, s); else if (s.active && (this.wait -= dt) <= 0) { const k = this._choose(s); if (k) this.spawn(k, s); this.wait = k === 'rock' ? rnd(4, 11) : k === 'fall' ? rnd(14, 26) : rnd(4, 12); }
     this.items = this.items.filter((m) => {
       m.t += dt; const { rock, trail, glow } = m.g, gone = (m.kind === 'fall' ? m.landed && m.t > m.life + 45 : m.kind === 'dive' ? m.done : m.t > m.life) || m.body !== s.body && m.kind !== 'rock' || !s.active;
       if (!gone && !m.landed) {

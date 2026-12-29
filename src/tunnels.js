@@ -3,6 +3,7 @@ import { Constants, Mesh, RawTexture, Texture, Vector3, VertexData } from './bab
 import { asker } from './ask.js';
 import { EXT, Z, tileDir } from './tile.js';
 import { lonLatOf, mercator, TZ_MAX } from './terrain.js';
+import { paper } from './paper.js';
 
 const N = 2 ** Z, WORLD = N * EXT, HIGH = 4.8, COVER = 5.6, STEP = 8, CELL = 64, SLOPE = 0.085, PX = 1024, VIEW = 640;
 const FLOOR = [0.29, 0.3, 0.31], WALL = [0.72, 0.7, 0.64], ROOF = [0.42, 0.41, 0.39], RIM = [0.56, 0.55, 0.52], LINE = [0.9, 0.89, 0.85], LAMP = [1, 0.86, 0.6], BED = [0.3, 0.28, 0.26], STEEL = [0.66, 0.64, 0.61], TILE = [0.9, 0.9, 0.87], PAVE = [0.56, 0.55, 0.54], EDGE = [0.95, 0.76, 0.12];
@@ -12,7 +13,7 @@ export class Tunnels {
   constructor(scene, earth, city, elevation, materials) {
     Object.assign(this, { scene, earth, city, elevation, materials, asked: new Map(), any: false, list: new Map(), grid: new Map(), busy: 0, holeAt: null, dirty: false, stops: new Map(), halts: [], tmp: new Vector3() }); this.ask = asker(new Worker(new URL('./tunnelWorker.js', import.meta.url), { type: 'module' }));
     const built = earth.blocked; earth.blocked = (d) => built(d) || !!this.at(d, 1e9)?.open;
-    this.canvas = new OffscreenCanvas(PX, PX).getContext('2d', { willReadFrequently: true }); this.holes = new RawTexture(new Uint8Array(PX * PX * 4), PX, PX, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); this.holes.wrapU = this.holes.wrapV = Texture.CLAMP_ADDRESSMODE; for (const m of materials) { m.setTexture('uHoles', this.holes); m.setVector3('uHoleP', new Vector3(0, 0, 0)); }
+    this.canvas = paper(PX, PX); this.holes = new RawTexture(new Uint8Array(PX * PX * 4), PX, PX, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); this.holes.wrapU = this.holes.wrapV = Texture.CLAMP_ADDRESSMODE; for (const m of materials) { m.setTexture('uHoles', this.holes); m.setVector3('uHoleP', new Vector3(0, 0, 0)); }
   }
   _spot(d) { const [lon, lat] = lonLatOf(d.x, d.y, d.z); if (Math.abs(lat) > 84) return null; const [u, v] = mercator(lon, lat); return [u * WORLD, v * WORLD, 40075017 * Math.cos(lat * Math.PI / 180) / WORLD]; }
 

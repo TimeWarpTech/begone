@@ -1,10 +1,13 @@
 // Turns the live satellite picture into a map of clouds. The picture shows warmth: cold ground looks like cloud in it, and near the poles it is only a mirror image.
 // So live cloud numbers from a coarse grid say how much of each region is covered, and the picture says where.
+import readJpeg from 'jpeg-js/lib/decoder.js';
+import { SAFARI } from './paper.js';
 export const COLS = 18, ROWS = 12; // every 20° of longitude and 15° of latitude, from the south
+async function draw(f) { const pic = await createImageBitmap(new Blob([f])), g = new OffscreenCanvas(pic.width, pic.height).getContext('2d', { willReadFrequently: true }); g.drawImage(pic, 0, 0); pic.close(); return g.getImageData(0, 0, g.canvas.width, g.canvas.height); }
 onmessage = async ({ data: { id, url, cover } }) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(40000) }); if (!r.ok) throw new Error(r.status); const pic = await createImageBitmap(await r.blob()), W = pic.width, H = pic.height, c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(pic, 0, 0); pic.close();
-    const v = new Uint8Array(W * H); for (let y = 0; y < H; y += 128) { const h = Math.min(128, H - y), d = g.getImageData(0, y, W, h).data; for (let i = 0; i < W * h; i++) v[(H - 1 - y - (i / W | 0)) * W + i % W] = d[i * 4]; } // the first row becomes the south
+    const r = await fetch(url, { signal: AbortSignal.timeout(40000) }); if (!r.ok) throw new Error(r.status); const f = await r.arrayBuffer(), { width: W, height: H, data: d } = SAFARI ? readJpeg(f, { useTArray: true }) : await draw(f);
+    const v = new Uint8Array(W * H); for (let y = 0, i = 0; y < H; y++) for (let x = 0, o = (H - 1 - y) * W; x < W; x++, i += 4) v[o + x] = d[i]; // the first row becomes the south
     const T = new Float32Array(COLS * ROWS).fill(170); if (cover) {
       const hist = Array.from({ length: COLS * ROWS }, () => new Uint32Array(256)); for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) hist[Math.min(ROWS - 1, y * ROWS / H | 0) * COLS + (x * COLS / W | 0)][v[y * W + x]]++;
       // The limit between cloud and ground is where the covered part of the picture is as big as the live numbers say, counted together with the neighbours.

@@ -4,8 +4,11 @@ import * as PBF from 'pbf';
 import { lowland } from './terrain.js';
 import { ROCKS, apron, banks, bare } from './ground.js';
 import { cutLine } from './tile.js';
-const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
-async function pixels(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); g.drawImage(b, 0, 0); b.close(); return g.getImageData(0, 0, 256, 256).data; }
+import { readPng } from './png.js';
+import { SAFARI, paper } from './paper.js';
+import readJpeg from 'jpeg-js/lib/decoder.js';
+let g = null;
+async function pixels(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); const f = await r.arrayBuffer(), p = await readPng(f).catch(() => null); if (p?.width === 256 && p.height === 256) return p.data; if (SAFARI) try { const j = readJpeg(f, { useTArray: true }); if (j.width === 256 && j.height === 256) return j.data; } catch { /* another kind of picture */ } g ??= new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true }); const b = await createImageBitmap(new Blob([f]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); g.drawImage(b, 0, 0); b.close(); return g.getImageData(0, 0, 256, 256).data; }
 const raw = new Map();
 /** Heights of one tile in metres. The last few are kept, because neighbours need each other's edges. */
 function metres(tpl, z, x, y) {
@@ -18,7 +21,7 @@ async function mend(a, tpl, z, x, y) {
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const u = Math.min(255, Math.max(0, ((x - X * f) * 256 + i + 0.5) / f - 0.5)), v = Math.min(255, Math.max(0, ((y - Y * f) * 256 + j + 0.5) / f - 0.5)), p = Math.min(254, Math.floor(u)), q = Math.min(254, Math.floor(v)), s = u - p, t = v - q, o = q * 256 + p, h = (b[o] * (1 - s) + b[o + 1] * s) * (1 - t) + (b[o + 256] * (1 - s) + b[o + 257] * s) * t; if (h < -50) a[j * 256 + i] = h; } return a;
 }
 // ---------- land that falls dry at low tide ----------
-const Reader = PBF.PbfReader ?? PBF.default; let source = null; const shores = new Map(), sc = new OffscreenCanvas(256, 256), sg = sc.getContext('2d', { willReadFrequently: true });
+const Reader = PBF.PbfReader ?? PBF.default; let source = null; const shores = new Map(), sg = paper(256, 256);
 const link = () => (source ??= fetch('https://tiles.openfreemap.org/planet', { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));
 /** The layers of one map square. Several steps need the same square, so the last ones are kept. */
 const squares = new Map();
@@ -36,15 +39,24 @@ function shore(z, x, y) {
     if (!any) return null; const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] < 128 ? 0 : d[i * 4] > 127 ? 1 : 2; return o;
   })(); p.catch(() => shores.delete(k)); shores.set(k, p); if (shores.size > 60) shores.delete(shores.keys().next().value); return p;
 }
+/** Marks the pixels of one shape in a square of 256: its lines, and its inside if it is an area. */
+function mark(on, rings, s, X, Y, area) {
+  const cuts = new Map(); for (const g of rings) for (let i = 1; i < g.length; i++) {
+    const x = X + g[i - 1].x * s, y = Y + g[i - 1].y * s, u = X + g[i].x * s - x, v = Y + g[i].y * s - y, n = Math.ceil(Math.max(Math.abs(u), Math.abs(v))) || 1;
+    for (let k = 0; k <= n; k++) { const p = Math.floor(x + u * k / n), q = Math.floor(y + v * k / n); if (p >= 0 && q >= 0 && p < 256 && q < 256) on[q * 256 + p] = 1; }
+    if (area && v) for (let r = Math.max(0, Math.ceil(Math.min(y, y + v) - 0.5)), e = Math.min(256, Math.ceil(Math.max(y, y + v) - 0.5)); r < e; r++) { const c = x + u * (r + 0.5 - y) / v, l = cuts.get(r); if (l) l.push(c); else cuts.set(r, [c]); }
+  }
+  for (const [r, l] of cuts) { l.sort((a, b) => a - b); for (let i = 1; i < l.length; i += 2) { const a = Math.max(0, Math.ceil(l[i - 1] - 0.5)), b = Math.min(256, Math.ceil(l[i] - 0.5)); if (b > a) on.fill(1, r * 256 + a, r * 256 + b); } }
+}
 /** Buildings and piers in one tile, a little wider than they are because the radar saw them blurred. The map has them from zoom 13. */
 const towns = new Map();
 function town(z, x, y) {
   const n = 2 ** z; x = (x % n + n) % n; const k = z + '/' + x + '/' + y; let p = towns.get(k); if (p) return p; const Z = Math.max(13, z), f = 2 ** (Z - z), S = 256 / f;
   p = (async () => {
     const all = await Promise.all(Array.from({ length: f * f }, (_, i) => square(Z, x * f + i % f, y * f + Math.floor(i / f))));
-    sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, 256, 256); sg.fillStyle = sg.strokeStyle = '#fff'; sg.lineJoin = 'round'; sg.lineWidth = z > 12 ? 5 : 3;
-    all.forEach((l, i) => { for (const b of [l?.building, l?.transportation]) if (b) for (let j = 0; j < b.length; j++) { const q = b.feature(j); if (b === l.transportation && q.properties.class !== 'pier') continue; const s = S / q.extent, X = i % f * S, Y = Math.floor(i / f) * S; sg.beginPath(); for (const g of q.loadGeometry()) g.forEach((v, w) => (w ? sg.lineTo(X + v.x * s, Y + v.y * s) : sg.moveTo(X + v.x * s, Y + v.y * s))); if (q.type === 3) sg.fill('evenodd'); sg.stroke(); } });
-    const d = sg.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4 + 3] > 100 ? 1 : 0; return o;
+    const on = new Uint8Array(65536);
+    all.forEach((l, i) => { for (const b of [l?.building, l?.transportation]) if (b) for (let j = 0; j < b.length; j++) { const q = b.feature(j); if (b === l.transportation && q.properties.class !== 'pier') continue; mark(on, q.loadGeometry(), S / q.extent, i % f * S, Math.floor(i / f) * S, q.type === 3); } });
+    const d = reach(on, 256, 9), w = z > 12 ? 2.5 : 1.5, o = new Uint8Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i] <= w ? 1 : 0; return o;
   })(); p.catch(() => towns.delete(k)); towns.set(k, p); if (towns.size > 40) towns.delete(towns.keys().next().value); return p;
 }
 /** Which of the tall pixels around a tile are made by people; only the tiles that hold some are asked for. */

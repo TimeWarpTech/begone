@@ -135,6 +135,11 @@ export function makeTerrain(def, data) {
     };
   } else if (def.terrain === 'mercury') {
     height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * 2600 + detail(X, Y, Z, 60000, w, 420, 0.95, 0) + craters(X, Y, Z, [420000, 130000, 42000, 13000, 4200, 1400, 450, 140, 40], 0.8, w); };
+  } else if (def.terrain === 'small') {
+    // The shape of the ground is invented: soft hills and craters of every size that fits on this world.
+    const tall = Math.min(2600, R * 0.012), S = []; for (let s = Math.min(420000, R * 0.45); s > 24 && S.length < 9; s *= 0.32) S.push(s);
+    height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * tall + detail(X, Y, Z, Math.min(60000, R * 0.12), w, tall * 0.16, 0.95, 0) + craters(X, Y, Z, S, 0.72, w); };
+    if (!def.map) { const c = [1, 3, 5].map((i) => (parseInt(def.rock.slice(i, i + 2), 16) / 255) ** 2.2 * 1.3); color = (h, s, x, y, z) => { const k = 0.85 + 0.3 * n.n3(x * 7, y * 7, z * 7); return c.map((v) => v * k); }; }
   } else if (def.terrain === 'venus') {
     height = (x, y, z, w = 5) => {
       const X = x * R, Y = y * R, Z = z * R, c = n.fbm(x, y, z, 1.7, 4), m = smooth(0.12, 0.42, c);
@@ -179,8 +184,8 @@ export function makeTerrain(def, data) {
     };
   })();
 
-  const maxLevel = Math.round(Math.log2(R * Math.PI / 2 / GRID / 2.4));
-  const propLevel = Math.round(Math.log2(R * Math.PI / 2 / 620));
+  const maxLevel = Math.max(1, Math.round(Math.log2(R * Math.PI / 2 / GRID / 2.4)));
+  const propLevel = R < 2000 ? 99 : Math.round(Math.log2(R * Math.PI / 2 / 620));
 
   /** Exact radius and normal of the finest rendered triangle under a unit direction. */
   const N = GRID * 2 ** maxLevel, tide = { now: 0, low: 0, high: 0 }; // metres above the middle sea level; only the page knows them, the workers build for a flat sea

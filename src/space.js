@@ -1,6 +1,8 @@
 import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
+import { toGame } from './clock.js';
+import { pole } from './orbits.js';
 
 const none = { T: 0, P: 0, rho: 0 };
 class Body {
@@ -22,7 +24,7 @@ export class Giant extends Body {
       const r = this.ringMesh = new Mesh('ring', scene), vd = new VertexData(), p = [], idx = [], N = 256;
       for (let i = 0; i <= N; i++) for (const q of [def.ring.inner * 0.999, def.ring.outer * 1.001]) p.push(Math.cos(i / N * 2 * Math.PI) * q, 0, Math.sin(i / N * 2 * Math.PI) * q);
       for (let i = 0; i < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
-      vd.positions = p; vd.indices = idx; vd.applyToMesh(r); r.rotation.x = tilt; r.isPickable = false; r.alwaysSelectAsActiveMesh = true; r.alphaIndex = 3; this.meshes.push(r);
+      vd.positions = p; vd.indices = idx; vd.applyToMesh(r); r.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), tilt); r.isPickable = false; r.alwaysSelectAsActiveMesh = true; r.alphaIndex = 3; this.meshes.push(r);
       const m = r.material = shader(scene, 'ring', ['uCenter', 'uSun', 'uN', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
       m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', def.R / 1000);
     }
@@ -31,6 +33,7 @@ export class Giant extends Body {
   ringGap(pos) { if (!this.def.ring) return null; const d = pos.subtract(this.pos), h = Vector3.Dot(d, this.ringN), r = Math.sqrt(Math.max(0, d.lengthSquared() - h * h)); return r > this.def.ring.inner && r < this.def.ring.outer ? h : null; }
   update(ctx) {
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
+    if (this.def.pole && this.spun !== ctx.spin) { this.spun = ctx.spin; this.ringN.copyFromFloats(...toGame(this.axis ??= pole(...this.def.pole), ctx.spin)); this.mesh.material.setVector3('uRingN', this.ringN); this.ringMesh.material.setVector3('uN', this.ringN); Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, this.ringN, this.ringMesh.rotationQuaternion); }
     this.mesh.setEnabled(this.R / r > 0.0006); this.mesh.position = at; setAir(this.mesh.material, this, cam.scale(1 / r), r - this.R);
     if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', this.sun); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
   }

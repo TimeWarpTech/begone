@@ -1,4 +1,5 @@
 import { WORLDS } from './worlds.js';
+import { SMALL_WORLDS } from './smallworlds.js';
 
 export const AU = 1.495978707e11, C = 299792458;
 const exp = (P0, H, T, M) => (h) => { const P = P0 * Math.exp(-h / H); return { T, P, rho: P * M / (8.314 * T) }; };
@@ -51,7 +52,7 @@ export const SOL = [
   { name: 'Jupiter', type: 'giant', R: 69911000, gravity: 24.79, map: 'jupiter', deep: [0.32, 0.17, 0.08], glint: '#ffe6c4',
     air: giantAir(165, 27000, 1.9, 0.0022), atmo: { ray: [0.0011, 0.0018, 0.0034], HR: 27, top: 260 },
     facts: 'There is no ground: only gas that gets hotter and heavier until it crushes you.' },
-  { name: 'Saturn', type: 'giant', R: 58232000, gravity: 10.44, map: 'saturn', deep: [0.36, 0.25, 0.1], ring: { inner: 74500000, outer: 140220000, tilt: 26.7 }, glint: '#ffeec2',
+  { name: 'Saturn', type: 'giant', R: 58232000, gravity: 10.44, map: 'saturn', deep: [0.36, 0.25, 0.1], ring: { inner: 74500000, outer: 140220000 }, pole: [40.589, 83.537], glint: '#ffeec2',
     air: giantAir(134, 59500, 0.7, 0.0021), atmo: { ray: [0.0008, 0.0011, 0.0014], HR: 59, top: 480 },
     facts: 'The rings span 280,000 km but are mostly only about 10 m thick.' },
   { name: 'Uranus', type: 'giant', R: 25362000, gravity: 8.87, map: 'uranus', deep: [0.06, 0.2, 0.25], glint: '#c4f4ff',
@@ -60,6 +61,7 @@ export const SOL = [
   { name: 'Neptune', type: 'giant', R: 24622000, gravity: 11.15, map: 'neptune', deep: [0.02, 0.07, 0.24], glint: '#9dbcff',
     air: giantAir(72, 20000, 0.85, 0.0026), atmo: { ray: [0.0012, 0.003, 0.0072], HR: 20, top: 200 },
     facts: 'The fastest winds in the solar system, over 2,000 km/h.' },
+  ...SMALL_WORLDS,
   { name: 'Sun', type: 'sun', R: 695700000, gravity: 274, facts: '5,500 °C at the surface, 15 million °C in the core. Your shield lets you fly inside; with safety off you melt.' },
   { name: 'Black hole', type: 'hole', R: 1.27e10, gravity: 3.54e6, facts: 'It has the mass of Sagittarius A*, 4.3 million Suns. Its gravity bends light around it.' },
 ];

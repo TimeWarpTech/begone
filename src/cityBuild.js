@@ -7,6 +7,7 @@ import { famous, landmarks, replaced } from './landmarks.js';
 import { crossed, wayFinder } from './gates.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 import { HIGH, deckHeight, lift, onPlatform, pillars, platforms, raise, shelter, stationFinder } from './station.js';
+import { paper } from './paper.js';
 const Reader = PBF.PbfReader ?? PBF.default;
 
 const CHUNKS = 4, BIG = 22, N = 2 ** Z, RAD = Math.PI / 180;
@@ -207,10 +208,10 @@ function bridges(layers, t, tx, ty, unit, bucket, put, tri, slabs, tracks, known
 }
 
 // ---------- trees ----------
-const CELL2 = 512; let paper;
+const CELL2 = 512; let sheet;
 /** Trees where the map says there is a forest or a city park, kept off roads, buildings and water. The map's own layer of parks is not used: it holds whole protected areas, and those can be bare. */
 function trees(layers, t, tx, ty, unit, mapped) {
-  paper ??= new OffscreenCanvas(CELL2, CELL2).getContext('2d', { willReadFrequently: true }); const g = paper, s = CELL2 / EXT; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, CELL2, CELL2); g.setTransform(s, 0, 0, s, 0, 0);
+  sheet ??= paper(CELL2, CELL2); const g = sheet, s = CELL2 / EXT; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, CELL2, CELL2); g.setTransform(s, 0, 0, s, 0, 0);
   const each = (n, fn) => { const l = layers[n]; for (let i = 0; l && i < l.length; i++) { const f = l.feature(i); if (f.type > 1 && fn(f.properties, f.type) !== false) { g.beginPath(); for (const r of f.loadGeometry()) r.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); if (f.type === 3) g.fill('evenodd'); else g.stroke(); } } };
   each('landcover', (p, k) => { if (k !== 3) return false; if (p.class === 'wood') g.fillStyle = '#f00'; else if (p.class === 'grass' && /park|garden|village_green/.test(p.subclass)) g.fillStyle = '#080'; else if (['sand', 'ice', 'rock', 'farmland'].includes(p.class)) g.fillStyle = '#000'; else return false; });
   g.fillStyle = g.strokeStyle = '#000'; each('water', (p, k) => k === 3); each('building', () => true); g.lineCap = 'round'; each('transportation', (p, k) => { if (p.brunnel === 'tunnel') return false; if (k === 2) g.lineWidth = ((LANE[p.class] ?? 4) + 3) / unit; });

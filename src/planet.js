@@ -95,9 +95,11 @@ export class Planet {
   sees(v, rad) { const w = this.view; if (!w) return true; const z = Vector3.Dot(v, w.f), l = v.lengthSquared(); return l < rad * rad || Math.sqrt(Math.max(0, l - z * z)) * w.c - z * w.s < rad * 1.05; }
   discard(p) { p.low?.dispose(); p.dispose(); }
 
+  /** The first six tiles. A world gets them when you come close enough to see it. */
+  _begin() { if (!this.roots.length) for (let f = 0; f < 6; f++) { const n = this._node(f, 0, 0, 0, null); this.roots.push(n); this._request(n); } }
   setActive(on) {
     this.active = on;
-    if (on && !this.roots.length) for (let f = 0; f < 6; f++) { const n = this._node(f, 0, 0, 0, null); this.roots.push(n); this._request(n); }
+    if (on && this.name === 'Earth') this._begin();
     if (!on) { for (const n of this.live) n.mesh?.setEnabled(false), n.props?.forEach((p) => this.show(p, false)); this.sky?.setEnabled(false); }
   }
 
@@ -140,9 +142,9 @@ export class Planet {
     this._clean();
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), up = cam.scale(1 / r), h = r - this.R;
     this.camH = h; this.frame = (this.frame ?? 0) + 1; this.propTiles.length = 0; this.wanted = [];
+    if (this.R / r < 0.0008) { if (!this.gone) { this.gone = true; this.sky?.setEnabled(false); this.roots.forEach((n) => this._hide(n)); } else if (this.frame % 60 === 0) this.roots.forEach((n) => this._hide(n)); return; } this.gone = false; this._begin();
     for (const m of this.materials) { setAir(m, this, up, h); m.setVector3('uCenter', this.pos.subtract(ctx.focus)); }
-    if (this.sky) { this.sky.setEnabled(this.R / r > 0.0008); this.sky.position = this.pos.subtract(ctx.focus); setAir(this.sky.material, this, up, h, ctx); }
-    if (this.R / r < 0.0008) { this.roots.forEach((n) => this._hide(n)); return; }
+    if (this.sky) { this.sky.setEnabled(true); this.sky.position = this.pos.subtract(ctx.focus); setAir(this.sky.material, this, up, h, ctx); }
     this.horizon = Math.acos(Math.min(1, this.R / Math.max(this.R + 2, r)));
     this.finest = 0; this.view = ctx.view;
     for (const n of this.roots) this._walk(n, cam, up, ctx.focus);

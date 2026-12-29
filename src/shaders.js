@@ -653,6 +653,10 @@ Effect.ShadersStore.starsVertexShader = `precision highp float; attribute vec3 p
 void main(){ vec3 p = position, x = normalize(cross(p, abs(p.y) < .9 ? vec3(0.,1.,0.) : vec3(1.,0.,0.))), y = cross(x, p); vU = uv * 3.; vC = color.rgb; vec4 w = world * vec4((p + (x * uv.x + y * uv.y) * color.a * 3.) * 9., 1.); vW = w.xyz; vFD = 1.; gl_Position = viewProjection * w; }`;
 Effect.ShadersStore.starsFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC;
 void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; vec3 c = vC * g; gl_FragColor = vec4(c, clamp(max(c.r, max(c.g, c.b)) * 6., 0., 1.)); gl_FragDepthEXT = .5; }`;
+// Planets too far away to have a size: points of light among the stars.
+Effect.ShadersStore.farlightVertexShader = Effect.ShadersStore.starsVertexShader;
+Effect.ShadersStore.farlightFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC; uniform float uDim;
+void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; gl_FragColor = vec4(vC * g * uDim, 1.); gl_FragDepthEXT = .99998; }`;
 Effect.ShadersStore.deepskyVertexShader = VERT;
 Effect.ShadersStore.deepskyFragmentShader = HEAD + `uniform samplerCube uSky; uniform float uDim, uSpin, uAir;
 void main(){ vec3 d = normalize(vW - uCam); d.xz = vec2(d.x * cos(uSpin) - d.z * sin(uSpin), d.x * sin(uSpin) + d.z * cos(uSpin)); vec4 s = textureCube(uSky, d * vec3(1., -1., 1.)); // the painted cube is stored upside down
@@ -671,13 +675,15 @@ export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
 const v3 = (a) => new Vector3(...a), cache = {};
 // Pictures of planets arrive only when you get close enough to see them, small ones first. Until then a planet has its average colour.
 const HUE = { mercury: [142, 134, 128], venus: [190, 150, 90], venus_clouds: [222, 200, 160], earth: [60, 78, 96], earth_night: [6, 6, 12], earth_clouds: [0, 0, 0], moon: [128, 126, 122], mars: [176, 112, 76], jupiter: [186, 164, 142], saturn: [214, 194, 152], uranus: [160, 212, 220], neptune: [72, 104, 200] }, maps = {};
+// These have one size only.
+const ONE = { callisto: [147, 134, 122], charon: [133, 116, 100], deimos: [140, 129, 116], enceladus: [214, 217, 219], europa: [184, 175, 157], ganymede: [166, 157, 143], iapetus: [127, 116, 103], io: [170, 144, 83], miranda: [125, 125, 125], oberon: [121, 113, 109], phobos: [120, 110, 100], pluto: [191, 162, 136], rhea: [189, 187, 181], titania: [162, 153, 146], triton: [116, 104, 94] }; Object.assign(HUE, ONE);
 const heavy = []; export const setLite = (on) => heavy.forEach((m) => { if (m.options.defines.some((d) => d.startsWith('LITE')) !== on) m.setDefine('LITE', on); });
 function lazyMap(m, uniform, name, scene) { if (!name) { m.setTexture(uniform, tex(scene)); return; } const q = maps[name] ??= { users: [], level: 0, t: null, hue: RawTexture.CreateRGBATexture(new Uint8Array([...HUE[name], 255]), 1, 1, scene, false) }; q.users.push([m, uniform]); m.setTexture(uniform, q.t ?? q.hue); }
 /** Level 0 frees a picture, 1 is the small one, 2 the full one. */
 export function wantMap(scene, name, level) {
   const q = maps[name]; if (!q || q.busy || performance.now() < (q.retry ?? 0)) return; const give = (t) => { const old = q.t; q.t = t; for (const [m, u] of q.users) m.setTexture(u, t ?? q.hue); old?.dispose(); };
-  if (!level) { if (q.level) { q.level = 0; give(null); } return; } const next = q.level ? level : 1; if (next <= q.level) return; q.busy = true;
-  const t = new Texture(`/tex/${next > 1 ? '' : 's/'}${name}.jpg`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE, () => { q.busy = false; q.level = next; give(t); }, () => { q.busy = false; q.retry = performance.now() + 8000; t.dispose(); }); t.anisotropicFilteringLevel = 8; t.wrapV = Texture.CLAMP_ADDRESSMODE;
+  if (!level) { if (q.level) { q.level = 0; give(null); } return; } const one = name in ONE, next = one ? 2 : q.level ? level : 1; if (next <= q.level) return; q.busy = true;
+  const t = new Texture(`/tex/${next > 1 && !one ? '' : 's/'}${name}.jpg`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE, () => { q.busy = false; q.level = next; give(t); }, () => { q.busy = false; q.retry = performance.now() + 8000; t.dispose(); }); t.anisotropicFilteringLevel = 8; t.wrapV = Texture.CLAMP_ADDRESSMODE;
 }
 /** Puts a picture that was made while playing in the place of one from a file. */
 export function giveMap(name, t) { const q = maps[name], old = q.t; q.t = t; for (const [m, u] of q.users) m.setTexture(u, t ?? q.hue); old?.dispose(); }

@@ -26,6 +26,7 @@ import { Meteors } from './meteors.js';
 import { clock, planetPos, moonOffset, fromStars, fromGame, solarHour, earthSun, turning, turnFrame } from './clock.js';
 import { into, outOf, rateOf } from './spin.js';
 import { toWorld, starTurn } from './turned.js';
+import { coming } from './eclipses.js';
 import { daylight, free, sunFree, shadeWorlds } from './shade.js';
 import { FarLights } from './farlights.js';
 import { Elevation, Photos, Places } from './earth.js';
@@ -405,7 +406,7 @@ const visited = new Set([home]);
 function updatePlayer(dt) {
   const P = player.planet, rel = player.pos.subtract(P.pos); let r = rel.length(), up = rel.scale(1 / r); const G = P.pull(up, r);
   const ax = key('ArrowRight') - key('ArrowLeft'), ay = key('ArrowDown') - key('ArrowUp');
-  player.heading = rot(tangent(player.heading, up), Quaternion.RotationAxis(up, mx * 0.0024 + ax * dt * 2)); player.pitch = clamp(player.pitch + my * 0.0022 + ay * dt * 1.4, -1.2, 1.35);
+  player.heading = rot(tangent(player.heading, up), Quaternion.RotationAxis(up, mx * 0.0024 + ax * dt * 2)); player.pitch = clamp(player.pitch + my * 0.0022 + ay * dt * 1.4, -1.5, 1.35);
   const right = Vector3.Cross(up, player.heading), move = player.heading.scale(key('KeyW') - key('KeyS')).add(right.scale(key('KeyD') - key('KeyA')));
   const moving = move.lengthSquared() > 0.01; if (moving) move.normalize();
   const run = key('ShiftLeft', 'ShiftRight'), speed = player.swim ? 5 : run ? 15 : 7.5;
@@ -640,7 +641,7 @@ let roofed = false; // under a bridge it stays dry
 const moonDir = new Vector3(), moonU = new Vector4(); let dusk = 0, moonGain = 0, moonK = 0, eveningSet = 0; const AMB = home.def.atmo.amb, ambNow = new Vector3(...AMB);
 function evening(u, h) {
   const s = dot(u, home.sun), air = Math.exp(-Math.max(0, h) / 25000), moon = systems[0].find((b) => b.name === 'Moon'); dusk = smooth(0.12, -0.1, s) * air; moonDir.copyFrom(moon.pos).subtractInPlace(camAbs).normalize();
-  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air * (0.03 + 0.97 * sunFree(moon, moon.pos)); moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
+  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air * (0.03 + 0.97 * sunFree(moon, moon.pos)); moon.gain = 1 + 5 * (1 - sunFree(moon, moon.pos)) * smooth(-0.03, -0.16, s) * air; moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
   ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
   const g = 0.85 * (1 + 3 * smooth(0.02, -0.12, s) * air); if (Math.abs(g - moonGain) > 0.01) { moonGain = g; for (const m of moon.materials) m.setVector4('uLook', { x: 1, y: moon.def.sat, z: g, w: 0 }); } // a dark-adapted eye sees the Moon dazzling white
 }
@@ -786,7 +787,7 @@ function moveTrains(dt) {
 // ---------- frame ----------
 let time = 0, frame = 0, shade = 0, stopNow = null, doorNow = null; const eh0 = (p) => Vector3.Distance(p, home.pos) - home.R;
 function step(dt) {
-  time += dt; frame++; moveSky(dt);
+  time += dt; frame++; moveSky(dt); if (frame % 30 === 7) skyOfDate();
   if (playing) {
     if (ship.dead) { ship.dead.t += dt; if (ship.dead.t > 0.8 && (pressed.has('Space') || pressed.has('Enter'))) respawn(); }
     if (warp > 0) { warp = Math.min(1, warp + dt / 5.5); ship.vel.setAll(0); if (warp >= 1) { warp = 0; tunnel.setEnabled(false); enterSystem(1 - sysId); $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.opacity = 0; }, 120); } }
@@ -987,6 +988,23 @@ function lightsNow() {
   let top = 2, at = null; for (let y = -85; y <= 85; y++) for (let x = -180; x < 180; x += 2) { const c = lights.a[(y + 90) * 360 + (x + 360) % 360]; if (c > top && dark(lonLat(x, y))) { top = c; at = [y > 0 ? 'Northern lights' : 'Southern lights', x, y]; } } return at;
 }
 $('sights').replaceChildren(...SIGHTS.map((s) => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => { const to = s[1] === null ? lightsNow() : s; if (to) travel(to); else { b.textContent = lights.on ? 'None on Earth right now' : 'No live data, try again soon'; setTimeout(() => { b.textContent = s[0]; }, 2500); } }; return b; }));
+// The coming eclipses. Each button takes you to a good city, just before it is at its best.
+const TIME_AWAY = 3 * 864e5, KIND = { total: 'total', ring: 'ring of fire', part: 'partial' }; let away = false, listedAt = 0;
+const chipFor = (text, go) => { const b = document.createElement('button'); b.textContent = text; b.onclick = go; return b; };
+async function toEclipse(e) {
+  if ($('play').disabled) return; const set = () => { clock.t = e.from; clock.rate = 1; skyWait = 0; }; set(); seenEclipse = ''; await travel([e.name, e.lon, e.lat]); set(); moveSky(0);
+  if (mode !== 'foot') return; const v = byName(e.body).pos.subtract(player.pos).normalize(); player.heading = tangent(v, player.up); player.face = player.heading.clone(); player.pitch = clamp(-Math.asin(dot(v, player.up)), -1.5, 0);
+}
+const today = chipFor('Back to today', () => { clock.t = Date.now(); clock.rate = 1; skyWait = 0; today.hidden = true; skyOfDate(); });
+function listEclipses() {
+  if (Date.now() - listedAt < 36e5) return; listedAt = Date.now(); $('eclipses').replaceChildren();
+  coming(Date.now(), 365.25 * 5, places, (e) => $('eclipses').append(chipFor(`${new Date(e.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · ${e.body}, ${KIND[e.kind]} · ${e.name}`, () => toEclipse(e)))).catch((x) => { listedAt = 0; console.warn('Eclipses', x); });
+}
+/** The list takes the place of the sights, so that the map keeps its size. */
+function showEclipses(on) { $('eclipses').hidden = !on; eclipseButton.classList.toggle('on', on); eclipseButton.setAttribute('aria-expanded', on); for (const b of $('sights').children) if (b !== eclipseButton && b !== today) b.hidden = on; if (on) listEclipses(); }
+const eclipseButton = chipFor('Eclipses', () => showEclipses($('eclipses').hidden)); $('sights').prepend(eclipseButton, today); showEclipses(false);
+/** Nobody knows the weather of another date, so far from today the sky is clear. */
+function skyOfDate() { const far = Math.abs(clock.t - Date.now()) > TIME_AWAY; if (far !== away) { away = far; weather.fake = far ? weather.read({ cloud_cover: 0, cloud_cover_low: 0, cloud_cover_mid: 0, cloud_cover_high: 0, visibility: 60000 }) : null; } }
 $('lucky').onclick = () => { const c = places.cities[Math.floor(Math.random() * places.cities.length)]; travel([c[0], c[1], c[2]]); };
 let pausedAt = 0;
 // ---------- the map (M) ----------
@@ -1008,7 +1026,7 @@ let picked = null; const spaceMap = new SpaceMap($('live'), (b, sys) => { picked
 function mapKind(kind) {
   $('tip').hidden = true; flatMap.seen = null;
   if (kind !== 'space') { opts.map = kind; keep(); flatMap.kind = kind; flatMap.space = null; } else { picked = null; spaceMap.sel = null; spaceMap.set({ systems, craft: craft.list.filter((c) => !c.minor), me: { sys: sysId, pos: mode === 'ship' ? ship.pos : player.pos }, now: clock.jd, flat: fromGame }); flatMap.space = spaceMap; spaceMap.fit(sysId); }
-  if (flatMap.kind === 'photo') flatMap.z = Math.min(flatMap.z, 14.5); document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('find').hidden = $('sights').hidden = kind === 'space'; mapInfo();
+  if (flatMap.kind === 'photo') flatMap.z = Math.min(flatMap.z, 14.5); document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('find').hidden = $('sights').hidden = kind === 'space'; today.hidden = Math.abs(clock.t - Date.now()) < TIME_AWAY; if (kind === 'space') showEclipses(false); mapInfo();
 }
 document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if (b.dataset.map !== 'space') { flatMap.me = sysId || !started ? null : whereAmI(); if (flatMap.space && flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 7); } mapKind(b.dataset.map); }; });
 function jump(b, sys) {

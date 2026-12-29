@@ -3,14 +3,17 @@
 import { moonAt, sunward, toEcliptic, toEquator } from './orbits.js';
 import { axesOf, into, outOf } from './spin.js';
 const R = Math.PI / 180, LATE = 69.2 / 86400; // the planets follow an even clock, which is this many days ahead of ours
+const daysAt = (t) => (t - Date.UTC(2000, 0, 1, 12)) / 86400000;
+/** The same two for any moment. */
+export const jdAt = (t) => daysAt(t) + 2451545 + LATE, spinAt = (t) => { const d = daysAt(t); return ((280.4606184 + 0.98561228809 * d + 360 * (d % 1)) % 360) * R; };
 export const clock = {
   t: Date.now(), rate: 1,
   /** Days since noon on 1 January 2000 (UTC). */
-  get days() { return (this.t - Date.UTC(2000, 0, 1, 12)) / 86400000; },
+  get days() { return daysAt(this.t); },
   /** The same moment as a Julian day of the even clock. */
   get jd() { return this.days + 2451545 + LATE; },
   /** Earth's rotation angle in radians, counted among the stars of the year 2000. */
-  get spin() { const d = this.days; return ((280.4606184 + 0.98561228809 * d + 360 * (d % 1)) % 360) * R; },
+  get spin() { return spinAt(this.t); },
 };
 /** The world whose axes the game uses, and those axes among the stars. */
 export const turning = { def: { name: 'Earth' }, axes: null, n: 0 };

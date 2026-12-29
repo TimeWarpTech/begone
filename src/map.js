@@ -1,6 +1,5 @@
 import { mercator } from './terrain.js';
 
-const TILE = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`;
 const unproject = (u, v) => [u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (u) => u - Math.floor(u);
 
@@ -11,7 +10,7 @@ export function laid(g, pic, x, y, s, l, t, r, b) {
 /** The flat map of the Earth: drag to move, wheel to zoom, click to mark. The mouse is always the select pointer; while it is not on the map, the pointer waits in the middle. */
 export class FlatMap {
   constructor(canvas, places, on) {
-    Object.assign(this, { c: canvas, g: canvas.getContext('2d'), places, on, kind: 'street', space: null, art: new Map(), u: 0.5, v: 0.5, z: 4, tiles: new Map(), me: null, ship: null, mark: null });
+    Object.assign(this, { c: canvas, g: canvas.getContext('2d'), places, on, space: null, art: new Map(), u: 0.5, v: 0.5, z: 4, me: null, ship: null, mark: null });
     let from = null, moved = false; this.worker = new Worker(new URL('./mapWorker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data: d }) => { const t = this.art.get(d.k); if (!t) return; if (d.error) { setTimeout(() => { this.art.delete(d.k); if (this.c.clientWidth) this.later(); }, 3000); return; } t.image = d.image; t.names = d.names; t.ok = true; this.later(); };
     const fingers = new Map(); let gap = 0; const two = () => { const [a, b] = [...fingers.values()], r = canvas.getBoundingClientRect(); return [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; }; // two fingers zoom
@@ -30,7 +29,7 @@ export class FlatMap {
   span() { return 256 * 2 ** this.z; }
   zoom(dz, x = this.c.clientWidth / 2, y = this.c.clientHeight / 2) {
     if (this.space) { this.space.zoom(dz, x, y); return; }
-    const a = this.span(), ox = x - this.c.clientWidth / 2, oy = y - this.c.clientHeight / 2; this.z = clamp(this.z + dz, 1.5, this.kind === 'street' ? 17.5 : 14.5); const b = this.span();
+    const a = this.span(), ox = x - this.c.clientWidth / 2, oy = y - this.c.clientHeight / 2; this.z = clamp(this.z + dz, 1.5, 17.5); const b = this.span();
     this.u = wrap(this.u + ox / a - ox / b); this.v = clamp(this.v + oy / a - oy / b, 0.02, 0.98); this.draw();
   }
   centre(lon, lat, z) { [this.u, this.v] = mercator(lon, clamp(lat, -84, 84)); if (z) this.z = z; this.draw(); }
@@ -51,11 +50,6 @@ export class FlatMap {
     if (this.space) { this.space.click(e.offsetX, e.offsetY); return; }
     this.on(this.pick(e.offsetX, e.offsetY));
   }
-  _tile(z, x, y) {
-    const k = `${z}/${x}/${y}`; let t = this.tiles.get(k); if (t) { this.tiles.delete(k); this.tiles.set(k, t); return t; }
-    t = new Image(); t.crossOrigin = 'anonymous'; t.onload = () => { t.ok = true; this.later(); }; t.onerror = () => setTimeout(() => { this.tiles.delete(k); if (this.c.clientWidth) this.later(); }, 3000); t.src = TILE(z, x, y); this.tiles.set(k, t);
-    if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value); return t;
-  }
   /** A street-map picture drawn by the worker. */
   _street(z, x, y) {
     const k = `${z}/${x}/${y}`; let t = this.art.get(k); if (t) { this.art.delete(k); this.art.set(k, t); return t; } this.art.set(k, t = { ok: false }); this.worker.postMessage({ k, z, x, y });
@@ -65,23 +59,22 @@ export class FlatMap {
   draw() {
     if (this.space) { this.space.draw(); this._aim(); return; }
     const { c, g } = this, W = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!W) return; if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
-    g.setTransform(r, 0, 0, r, 0, 0); const s = this.span(), lo = Math.floor(this.z), street = this.kind === 'street', names = []; g.fillStyle = street ? '#a9d9f5' : '#0b2036'; g.fillRect(0, 0, W, H);
+    g.setTransform(r, 0, 0, r, 0, 0); const s = this.span(), lo = Math.floor(this.z), names = []; g.fillStyle = '#a9d9f5'; g.fillRect(0, 0, W, H);
     // Country shapes first, so the map still works without a connection.
     const outline = () => { g.beginPath(); for (const q of this.places.countries) for (const p of q.p) { let last = null; for (let i = 0; i < p.length; i += 2) { const [x, y] = this.xy(p[i], p[i + 1]); if (last === null || Math.abs(x - last) > s / 2) g.moveTo(x, y); else g.lineTo(x, y); last = x; } } };
-    outline(); g.fillStyle = street ? '#f4f1ea' : '#2f4a35'; g.fill();
+    outline(); g.fillStyle = '#f4f1ea'; g.fill();
     // While the sharp pictures load, the coarser ones that are already here fill the space.
-    const top = clamp(street ? Math.round(this.z) : lo, 0, street ? 17 : 14), have = street ? this.art : this.tiles; for (let z = 0; z < top; z++) { const n = 2 ** z, d = s / n; if (z === Math.max(0, lo - 2)) continue; for (let y = Math.max(0, Math.floor((this.v - H / 2 / s) * n)); y <= Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n)); y++) for (let x = Math.floor((this.u - W / 2 / s) * n); x <= Math.floor((this.u + W / 2 / s) * n); x++) { const t = have.get(`${z}/${((x % n) + n) % n}/${y}`); if (t?.ok) g.drawImage(t.image ?? t, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); } }
+    const top = clamp(Math.round(this.z), 0, 17), have = this.art; for (let z = 0; z < top; z++) { const n = 2 ** z, d = s / n; if (z === Math.max(0, lo - 2)) continue; for (let y = Math.max(0, Math.floor((this.v - H / 2 / s) * n)); y <= Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n)); y++) for (let x = Math.floor((this.u - W / 2 / s) * n); x <= Math.floor((this.u + W / 2 / s) * n); x++) { const t = have.get(`${z}/${((x % n) + n) % n}/${y}`); if (t?.ok) g.drawImage(t.image, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); } }
     for (const z of [Math.max(0, lo - 2), top]) {
       const n = 2 ** z, d = s / n, x0 = Math.floor((this.u - W / 2 / s) * n), x1 = Math.floor((this.u + W / 2 / s) * n), y0 = Math.max(0, Math.floor((this.v - H / 2 / s) * n)), y1 = Math.min(n - 1, Math.floor((this.v + H / 2 / s) * n));
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = this[street ? '_street' : '_tile'](z, ((x % n) + n) % n, y); if (t.names && z >= lo) names.push(...t.names); if (t.ok) g.drawImage(t.image ?? t, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); }
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = this._street(z, ((x % n) + n) % n, y); if (t.names && z >= lo) names.push(...t.names); if (t.ok) g.drawImage(t.image, W / 2 + (x / n - this.u) * s, H / 2 + (y / n - this.v) * s, d + 0.6, d + 0.6); }
     }
     const ice = this.ice?.(); if (ice) laid(g, ice, W / 2 - this.u * s, H / 2 - this.v * s, s, 0, 0, W, H);
-    if (this.z < 7 && !street) { outline(); g.strokeStyle = '#ffffff66'; g.lineWidth = 1; g.stroke(); }
     // Biggest cities first; a name is skipped when it would cover another.
     g.font = '600 13px "Avenir Next",system-ui,sans-serif'; g.textBaseline = 'middle'; g.lineJoin = 'round'; this.shown = []; const min = this.z < 3 ? 9000 : this.z < 4.5 ? 3000 : this.z < 6 ? 800 : 0;
-    const text = (t, x, y, col) => { g.lineWidth = 3.5; g.strokeStyle = street ? '#ffffffee' : '#04060ccc'; if (street && col === '#fff') col = '#2b2433'; if (street && col === '#7dffe0') col = '#0b6b58'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
-    for (const q of this.places.cities) { if (q[3] < min || this.shown.length > 60) break; const [x, y] = this.xy(q[1], q[2]); if (x < 0 || y < 0 || x > W || y > H) continue; const w = g.measureText(q[0]).width; if (this.shown.some((o) => x < o.x + o.w + 20 && o.x < x + w + 20 && Math.abs(y - o.y) < 18)) continue; this.shown.push({ c: q, x, y, w }); g.fillStyle = street ? '#2b2433' : '#fff'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); text(q[0], x + 8, y, '#fff'); }
-    if (street) {
+    const text = (t, x, y, col) => { g.lineWidth = 3.5; g.strokeStyle = '#ffffffee'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
+    for (const q of this.places.cities) { if (q[3] < min || this.shown.length > 60) break; const [x, y] = this.xy(q[1], q[2]); if (x < 0 || y < 0 || x > W || y > H) continue; const w = g.measureText(q[0]).width; if (this.shown.some((o) => x < o.x + o.w + 20 && o.x < x + w + 20 && Math.abs(y - o.y) < 18)) continue; this.shown.push({ c: q, x, y, w }); g.fillStyle = '#2b2433'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); text(q[0], x + 8, y, '#2b2433'); }
+    {
       const used = this.shown.map((o) => [o.x - 6, o.y - 9, o.x + o.w + 12, o.y + 9]), INK = { country: '#4b3f5c', state: '#8d7fa0', city: '#2b2433', spot: '#5c5466', road: '#6b6257', poi: '#a5502a', water: '#2f7fae' }, done = new Set(this.shown.map((o) => o.c[0])); g.textAlign = 'center';
       for (const [t, u, v, kind, , turn] of names.sort((a, b) => a[4] - b[4]).slice(0, 700)) {
         if (used.length > 130 || kind !== 'road' && done.has(t)) continue; let du = u - this.u; du -= Math.round(du); const x = W / 2 + du * s, y = H / 2 + (v - this.v) * s; if (x < 0 || y < 0 || x > W || y > H) continue; g.font = `${kind === 'road' ? 700 : 800} ${{ country: 15, city: 14, road: 11.5, poi: 11.5 }[kind] ?? 12.5}px Nunito, sans-serif`; const w = g.measureText(t).width / 2 + 5, bw = Math.abs(Math.cos(turn)) * w + 6, bh = Math.abs(Math.sin(turn)) * w + 8; if (used.some((o) => x - bw < o[2] && x + bw > o[0] && y - bh < o[3] && y + bh > o[1])) continue; used.push([x - bw, y - bh, x + bw, y + bh]); if (kind !== 'road') done.add(t); if (kind === 'road' && names.length && used.some((o) => o.t === t && Math.hypot(o[0] - x, o[1] - y) < 260)) continue; used[used.length - 1].t = t; g.save(); g.translate(x, y); g.rotate(turn); text(t, 0, 0, INK[kind] ?? '#444444'); g.restore();
@@ -89,7 +82,7 @@ export class FlatMap {
     }
     if (this.me && this.mark) { const a = this.xy(this.me.lon, this.me.lat), b = this.xy(this.mark.lon, this.mark.lat); g.setLineDash([7, 6]); g.strokeStyle = '#ffb454'; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]); }
     if (this.mark) { const [x, y] = this.xy(this.mark.lon, this.mark.lat); g.fillStyle = '#ffb454'; g.strokeStyle = '#1c1204'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 17, 9, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#1c1204'; g.beginPath(); g.arc(x, y - 18, 3.2, 0, 7); g.fill(); }
-    if (this.me) { const [x, y] = this.xy(this.me.lon, this.me.lat); g.save(); g.translate(x, y); g.rotate(this.me.turn); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); text('You', x + 13, y, '#7dffe0'); }
+    if (this.me) { const [x, y] = this.xy(this.me.lon, this.me.lat); g.save(); g.translate(x, y); g.rotate(this.me.turn); g.fillStyle = '#7dffe0'; g.strokeStyle = '#04201a'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore(); text('You', x + 13, y, '#0b6b58'); }
     this._aim();
   }
 }

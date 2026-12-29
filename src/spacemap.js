@@ -27,6 +27,13 @@ export class SpaceMap {
   at(q) { return [this.c.clientWidth / 2 + (q.x - this.x) * this.s, this.c.clientHeight / 2 + (q.y - this.y) * this.s]; }
   /** How large something is drawn, in points. It never reaches the paths of its moons. */
   big(q) { return q.size * Math.min(Math.sqrt(this.s), this.s * 1.0); }
+  /** Goes to a planet, star or galaxy and marks it. */
+  show(b) {
+    this.sel = b; this.far.sel = null; const q = this.bodies.find((o) => o.b === b);
+    if (q) { this.wide = false; this.x = q.x; this.y = q.y; this.s = clamp(Math.max(this.s, (q.small || 0) * 1.3, 2.2), 0.25, 30); }
+    else { const l = Math.hypot(...b.p); this.wide = true; this.far.sel = b; this.far.look(b.p, b.galaxy ? b.R / 9.4607304725808e15 * 9 : b.kind === 'hole' ? 6000 : Math.max(24, Math.min(l * 0.6, 400))); }
+    this.on(b);
+  }
   shows(q) { return !q.small || this.s > q.small || q.b === this.sel; }
   click(px, py) { if (this.wide) { this.far.click(px, py); this.draw(); return; } let best = null, bd = 26; for (const q of this.bodies) { if (!this.shows(q)) continue; const [x, y] = this.at(q), d = Math.hypot(px - x, py - y) - this.big(q) * 0.6; if (d < bd) { bd = d; best = q; } } if (best) { this.sel = best.b; this.on(best.b, best.sys); } }
   draw() {

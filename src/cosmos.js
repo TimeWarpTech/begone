@@ -80,6 +80,18 @@ export class Cosmos {
     const g = []; for (const q of this.galaxies(at)) g.push([q[3].M + 5 * Math.log10(Math.max(1, dist(q[2], at))), q]); g.sort((a, b) => a[0] - b[0]); for (const [, q] of g.slice(0, 5)) add(this.thing(...q)); return l;
   }
   named(name) { const l = this.names; let i = l.stars.indexOf(name); if (i >= 0) return this.thing('star', i); for (const k in l.galaxies) if (l.galaxies[k][0] === name) return this.thing('galaxy', +k); return name === 'Milky Way' ? this.thing('milky', 0) : name === 'Sun' ? this.thing('sun', 0) : null; }
+  /** Stars and galaxies people know by name, for the search. */
+  famous() { return ['Milky Way', 'Sagittarius A*', ...new Set(Object.values(this.names.galaxies).map((g) => g[0]).filter((n) => !/^(ESO|PGC|UGC)/.test(n))), ...this.names.stars.filter((n) => !/\d/.test(n))]; }
+  /** Looks a name up: "sirius", "andromeda", "m 31", "ngc 224". `q` is in small letters without accents. */
+  find(q, exact = false) {
+    if (!this.ready) return null; const plain = (n) => n.normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase(), G = this.names.galaxies; let m;
+    if (/^(sagittarius a\*?|sgr a\*?)$/.test(q)) return this.holeOf(this.thing('milky', 0)); if (q === 'milky way') return this.thing('milky', 0); if (q === 'alpha centauri') return this.named('Rigil Kentaurus');
+    if ((m = /^(?:m|messier) ?(\d+)$/.exec(q))) { const k = Object.keys(G).find((i) => G[i][1] === +m[1]); return k ? this.thing('galaxy', +k) : null; }
+    if ((m = /^(ngc|ic) ?(\d+)$/.exec(q))) { const id = m[1] === 'ic' ? -m[2] : +m[2], k = this.gal.findIndex((g) => g.id === id); return k < 0 ? null : this.thing('galaxy', k); }
+    if (exact && q.length < 2) return null; this.plain ??= { s: this.names.stars.map(plain), g: Object.keys(G).map((k) => [+k, plain(G[k][0])]) };
+    for (const f of exact ? [(n) => n === q] : [(n) => n.startsWith(q), (n) => n.includes(q)]) { const g = this.plain.g.find((e) => f(e[1])); if (g) return this.thing('galaxy', g[0]); const i = this.plain.s.findIndex(f); if (i >= 0) return this.thing('star', i); }
+    return null;
+  }
   /** Where a galaxy without a name is, for somebody at `at`. */
   _gen(q, at) { return q.b.map((b, k) => { const w = (((b - at[k]) % BOX) + BOX) % BOX; return at[k] + (w > BOX / 2 ? w - BOX : w); }); }
   /** All galaxies around a place, as [kind, index, place, data]. */

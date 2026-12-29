@@ -48,7 +48,7 @@ button:disabled{opacity:.45;cursor:default}#status{min-height:24px;margin-top:12
 
 
 #s-live{gap:12px;height:100%}.livebar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;width:100%}#start .livebar h2{margin:0}.livebar .zoom{display:flex;gap:8px;margin-left:auto}#liveinfo{font-size:18px;flex:1;min-width:240px}
-#find{font:inherit;font-size:18px;padding:9px 14px;border-radius:8px;border:1px solid #ffffff55;background:#04060ccc;color:#eef3fa;width:min(280px,100%)}
+#find{font:inherit;font-size:18px;padding:9px 14px;border-radius:8px;border:1px solid #ffffff55;background:#04060ccc;color:#eef3fa;width:min(320px,100%)}
 #live{position:static;flex:1;min-height:220px;width:100%;border-radius:8px;cursor:var(--aim) 16 16,crosshair;touch-action:none}#live.rest{cursor:none}#aim{position:fixed;z-index:4;width:32px;height:32px;margin:-16px 0 0 -16px;pointer-events:none;background:var(--aim)}#aim[hidden]{display:none}
 :root{--aim:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='white' stroke-width='6'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3Cg stroke='%23d92f8a' stroke-width='3'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2' fill='%23d92f8a'/%3E%3C/svg%3E")}
 #start{user-select:none;-webkit-user-select:none}#find{user-select:text;-webkit-user-select:text}

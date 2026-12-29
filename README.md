@@ -31,7 +31,7 @@ The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). 
 
 On a phone or tablet, upright or sideways: the left thumb moves, the right thumb looks around or steers, and buttons do the rest (`src/touch.js`). Added to the home screen, it fills the whole screen.
 
-Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (streets, satellite or all of space) to mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
+Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (Earth or all of space) to search for a city, planet, star or galaxy, mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
 
 ## What is real
 
@@ -57,7 +57,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Cars, vans, lorries and buses drive on the real streets: one-way streets, the side of the road of each country, bridges, tunnels, level crossings and rush hours. They stop for you. Each single car, its speed and who goes first at a junction are made up. There are no live traffic jams yet (`src/traffic.js`).
 - Traffic lights stand where they are mapped, and cars stop at red. When they change is made up, because cities do not publish it (`src/lights.js`).
 - Options lets you choose the units: speed (km/h, mph, knots, m/s), distance (kilometres, miles, nautical miles), long distances in space (AU, millions, light time) and temperature (`src/units.js`).
-- A round map in the corner turns with you (`src/minimap.js`). On the Earth it shows streets or photos, on other worlds the ground and its named places, and above 100 km the space around you. The title menu uses the same big map as the M key.
+- A round map in the corner turns with you (`src/minimap.js`). On the Earth it shows streets, on other worlds the ground and its named places, and above 100 km the space around you. The title menu uses the same big map as the M key.
 - Parked cars stand only where OpenStreetMap says that parking is allowed: along streets and in car parks. The cars themselves are made up, and streets without parking data stay empty (`src/parked.js`).
 - The weather is live: the clouds over the whole Earth come from satellites, and where you are the game shows the real cloud cover, rain, snow, snow on the ground, fog, thunder, wind, warmth and air pressure. Wind pushes parachutes, balloons and planes. No data means no weather. The shapes of small clouds, single drops and where lightning strikes are invented (`src/weather.js`, `src/skyWorker.js`).
 - The sky is the real one: 8,920 stars at their true places, the Milky Way, the Sun, the Moon with its true shape, and low, middle and high clouds from the live numbers, at the height where the air turns to cloud. Moonlight, red evenings, a rainbow when sun and rain meet, a ring around the Sun in ice clouds. Climb and the blue thins out until you see space.

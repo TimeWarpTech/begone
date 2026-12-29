@@ -36,10 +36,12 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 ## What is real
 
 - Planet sizes, distances and air.
+- The ship can dive in the sea (`src/ocean.js`). The sea floor has its real depth, light fades as it does in clear sea water, and pressure and warmth follow the depth. Small bumps and the look of the floor are invented.
+- With the digger on (N) the ship can go through the Earth and come out on the other side (`src/deep.js`). Layers, pressure, gravity and density come from the PREM model, temperatures are estimates. The digger and its shield are invented: no real machine can do this.
 - Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up. The second galaxy's worlds have invented values.
 - Planets, dwarf planets, asteroids, Halley's comet and moons stand where they really are at this moment, on their real tilted orbits (`src/orbits.js`, checked against JPL Horizons: planets within 0.2°, our Moon within 0.04°, other moons within about 0.5°, Phobos 1°, Miranda 2.5°). Far planets shine as points of light with their real brightness.
 - The space map shows the real paths and about 2,100 of the brightest asteroids and icy worlds from JPL's database, each at its real place. Only the distances are squeezed.
-- Surfaces of the moons and Pluto are NASA maps. Parts that no spacecraft has photographed have the average colour. Hills and craters of the small worlds, Mercury and Venus are invented, and so is the shape of small asteroids: here they are round.
+- Surfaces of the moons and Pluto are NASA maps. Parts that no spacecraft has photographed have the average colour. Mercury and Venus have their real heights (`tools/usgs-dem.mjs`), measured by MESSENGER every 3.7 km and by Magellan every 9 km; only smaller hills and craters are invented. 8 % of Venus was never measured and is filled in smoothly. Hills and craters of the small worlds are invented, and so is the shape of small asteroids: here they are round.
 - Shooting stars come at the real rate for the date, with the yearly showers. The options have an action version with invented rocks.
 - Every planet and moon turns at its own real speed around its own tilted axis (`src/spin.js`, IAU values), so the Moon always shows us the same side and a day on Mars lasts 24.6 hours. For a few small worlds only the length of the day is real, because their axis is not well known.
 - Jupiter, Saturn, Uranus and Neptune are flat like the real ones, because they spin so fast: Saturn is 10% wider than tall. Their gravity uses the measured mass and bulge, so it is weaker at the equator than at the poles.
@@ -84,7 +86,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - In Finland the trains above ground are the real ones: each has its real GPS position, speed, number, stops and direction right now, passenger trains also their real length, and you can ride them (`src/liveTrains.js`). GPS cannot tell two tracks side by side apart, so the exact track can be wrong. The look of the trains and the length of freight trains are invented. When there is no data, no trains run there. The Helsinki metro and the trams are still made up, like the trains in all other countries.
 - Ships are live too, but only around Finland and in the Baltic, because no other free source covers more (`src/movers.js`).
 - The Space Station, Tiangong, Hubble and about 840 satellites and rocket stages are where they really are now (`src/satellites.js`). Orbits come from CelesTrak, asked for at most twice a day. Bright ones cross the night sky as moving lights. More than 20 days from today their places are only plausible; without internet the stations circle on a rough path.
-- Named places on other worlds (`src/worldplaces.js`) are real: landing sites, craters, volcanoes. The shapes of the ground there are mostly invented.
+- Named places on other worlds (`src/worldplaces.js`) are real: landing sites, craters, volcanoes. The ground there is real on the Moon, Mars, Mercury and Venus, and mostly invented elsewhere.
 - Sound follows the real air pressure (`src/sound.js`): in space you only hear your own engine through the hull, on Mars almost nothing. Engines and rotors run at a real pace; the sounds themselves are made by the game, not recorded.
 
 ## Speed
@@ -106,7 +108,7 @@ Animals are placed by region in a simplified way. Other planets turn in step wit
 
 - Satellite orbits: CelesTrak, https://celestrak.org
 - Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, https://s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0
-- Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA
+- Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA, Mercury from MESSENGER and Venus from Magellan (USGS Astrogeology)
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth
 - Aurora: OVATION forecast, NOAA Space Weather Prediction Center

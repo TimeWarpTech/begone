@@ -105,7 +105,7 @@ export class Life {
   constructor(scene, on) { this.scene = scene; this.on = on; this.t = templates(scene); this.groups = []; this.wait = 0; this.saucerWait = 14; this.seen = new Set(on.saved); this.time = 0; }
 
   _one(name, body, dir) {
-    const t = this.t(name), root = new TransformNode(name, this.scene), b = t.body.createInstance('b'); b.parent = root; b.isPickable = false; root.rotationQuaternion = new Quaternion();
+    const t = this.t(name), root = new TransformNode(name, this.scene), b = t.body.createInstance('b'); b.parent = root; b.isPickable = false; if (t.swim) b.layerMask = 0x1fffffff; root.rotationQuaternion = new Quaternion();
     const legs = t.legs.map(([x, z, ph]) => { const l = t.leg.createInstance('l'); l.parent = root; l.position.set(x, t.H, z); l.isPickable = false; if (t.fly && ph) l.rotation.y = Math.PI; return { l, ph }; });
     const g = body.ground(dir); return { t, name, root, b, legs, dir, r: g.r, n: g.n, liquid: g.liquid, head: flat(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), dir).normalize(), v: 0, goal: 0, wait: rnd(0, 4), ph: rnd(0, 6), size: rnd(0.88, 1.1), alt: 0 };
   }

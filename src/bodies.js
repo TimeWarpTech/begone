@@ -32,9 +32,9 @@ const earthAir = (z) => {
  * top: height in km above which the air is treated as gone.
  */
 export const SOL = [
-  { name: 'Mercury', type: 'rock', R: 2439700, gravity: 3.7, terrain: 'mercury', seed: 3, map: 'mercury', sat: 0.6, gain: 0.8, rock: '#6e675f', surfaceT: [100, 700], glint: '#c9beb0',
+  { name: 'Mercury', type: 'rock', R: 2439700, gravity: 3.7, terrain: 'mercury', dem: 'mercury', seed: 3, map: 'mercury', sat: 0.6, gain: 0.8, rock: '#6e675f', surfaceT: [100, 700], glint: '#c9beb0',
     facts: 'No air and no weather. It is about 430 °C by day and -180 °C at night.' },
-  { name: 'Venus', type: 'rock', R: 6051800, gravity: 8.87, terrain: 'venus', seed: 9, map: 'venus', sat: 0.8, gain: 0.7, rock: '#6b4a30', glint: '#fff1cf',
+  { name: 'Venus', type: 'rock', R: 6051800, gravity: 8.87, terrain: 'venus', dem: 'venus', seed: 9, map: 'venus', sat: 0.8, gain: 0.7, rock: '#6b4a30', glint: '#fff1cf',
     air: table([[0, 9.21e6, 735], [10, 4.74e6, 658], [20, 2.25e6, 580], [30, 9.85e5, 495], [40, 3.5e5, 416], [50, 1.066e5, 348], [60, 23570, 263], [70, 3690, 230], [80, 476, 197], [90, 37, 169], [100, 2.7, 175]], 0.0434),
     atmo: { ray: [0.0035, 0.0045, 0.006], HR: 15.9, mie: [0.03, 0.021, 0.009], ext: [0.032, 0.026, 0.018], HM: 14, g: 0.6, top: 110, amb: [0.34, 0.21, 0.09], under: [1.0, 0.62, 0.26] },
     clouds: { alt: 62, cover: 1, map: 'venus_clouds', tint: [1.0, 0.93, 0.76] },

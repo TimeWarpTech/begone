@@ -110,7 +110,7 @@ export function makeTerrain(def, data) {
   };
   let dem = data?.dem;
   let height, color = () => [1, 1, 1];
-  if (def.terrain === 'earth' || def.terrain === 'mars' || def.terrain === 'moon') {
+  if (def.dem) {
     const earth = def.terrain === 'earth', mars = def.terrain === 'mars';
     height = (x, y, z, w = 5) => {
       if (earth && data.tiles?.size) {
@@ -130,21 +130,16 @@ export function makeTerrain(def, data) {
         const coast = b > 0 ? 0.05 + 0.95 * smooth(0, 260, b) : 0.05;
         return b + 4 * smooth(-20, 6, b) + detail(X, Y, Z, 15000, w, (45 + 900 * rel) * coast, 1.02, rel);
       }
+      if (def.terrain === 'venus') return b + detail(X, Y, Z, 18000, w, 35 + 420 * rel, 0.98, 0.2 + rel * 0.5); // its thick air stops small rocks, so there are no small craters
+      if (def.terrain === 'mercury') return b + detail(X, Y, Z, 7000, w, 25 + 180 * rel, 1.05, 0) + craters(X, Y, Z, [8000, 3000, 1100, 380, 120, 36], 0.8, w);
       if (mars) return b + detail(X, Y, Z, 9000, w, 25 + 420 * rel, 0.98, rel * 0.8) + craters(X, Y, Z, [9000, 2500, 700, 180], 0.35, w);
       return b + detail(X, Y, Z, 5000, w, 22 + 160 * rel, 1.05, 0) + craters(X, Y, Z, [9000, 3200, 1100, 380, 120, 36], 0.8, w);
     };
-  } else if (def.terrain === 'mercury') {
-    height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * 2600 + detail(X, Y, Z, 60000, w, 420, 0.95, 0) + craters(X, Y, Z, [420000, 130000, 42000, 13000, 4200, 1400, 450, 140, 40], 0.8, w); };
   } else if (def.terrain === 'small') {
     // The shape of the ground is invented: soft hills and craters of every size that fits on this world.
     const tall = Math.min(2600, R * 0.012), S = []; for (let s = Math.min(420000, R * 0.45); s > 24 && S.length < 9; s *= 0.32) S.push(s);
     height = (x, y, z, w = 5) => { const X = x * R, Y = y * R, Z = z * R; return n.fbm(x, y, z, 2, 4) * tall + detail(X, Y, Z, Math.min(60000, R * 0.12), w, tall * 0.16, 0.95, 0) + craters(X, Y, Z, S, 0.72, w); };
     if (!def.map) { const c = [1, 3, 5].map((i) => (parseInt(def.rock.slice(i, i + 2), 16) / 255) ** 2.2 * 1.3); color = (h, s, x, y, z) => { const k = 0.85 + 0.3 * n.n3(x * 7, y * 7, z * 7); return c.map((v) => v * k); }; }
-  } else if (def.terrain === 'venus') {
-    height = (x, y, z, w = 5) => {
-      const X = x * R, Y = y * R, Z = z * R, c = n.fbm(x, y, z, 1.7, 4), m = smooth(0.12, 0.42, c);
-      return c * 3200 + n.ridge(x, y, z, 7, 4) ** 2 * m * 4200 + detail(X, Y, Z, 70000, w, 380 + 900 * m, 0.98, 0.35 + m * 0.4);
-    };
   } else {
     const wd = WORLDS.find((q) => q.name === def.world), VS = 58, airless = !wd.atmo;
     height = (x, y, z, w = 5) => {

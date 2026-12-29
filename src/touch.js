@@ -8,7 +8,7 @@ export const tap = (code) => { send('keydown', code); setTimeout(() => send('key
 const SETS = {
   foot: [['Jump', 'Space', 1], ['Vehicles', 'KeyG']], drive: [['Boost', 'ShiftLeft', 1], ['Brake', 'Space']], plane: [['Up', 'Space', 1], ['Down', 'KeyC']], hover: [['Up', 'Space', 1], ['Down', 'KeyC'], ['Boost', 'ShiftLeft']], ride: [], dead: [],
   landed: [['Take off', 'Space', 1], ['Vehicles', 'KeyG']], fly: [['Boost', 'ShiftLeft', 1], ['Stop', 'KeyB'], ['Up', 'Space'], ['Down', 'KeyC'], ['Warp', 'KeyR'], ['More', '']],
-}, MORE = [['Cockpit', 'KeyV'], ['Engines', 'KeyZ'], ['Safety', 'KeyX'], ['Time', 'KeyT'], ['Close', '']];
+}, MORE = [['Cockpit', 'KeyV'], ['Engines', 'KeyZ'], ['Safety', 'KeyX'], ['Digger', 'KeyN'], ['Time', 'KeyT'], ['Close', '']];
 /** The same sentence for people without a keyboard. */
 export const thumbs = (t) => (touch.on && t ? t.replace(/\bpress G\b/g, 'tap Vehicles').replace(/\bpress F\b/g, 'tap Fly there').replace(/^W and S to go, A and D to steer.*$/, 'Left thumb to go and steer').replace(/^Hold W for power, then Space to lift the nose.*$/, 'Push the left thumb up for power, then hold Up').replace(/^Space goes up, C goes down, W goes forward.*$/, 'Hold Up to climb, left thumb to move').replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap') : t);
 export const touch = {

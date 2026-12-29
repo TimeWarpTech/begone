@@ -4,11 +4,11 @@ import { GALAXY_DIR } from './bodies.js';
 export const FAR = 1e14;
 const LOGC = 2 / Math.log2(FAR + 1), F = (x) => { const s = String(x); return /[.e]/.test(s) ? s : s + '.'; };
 
-const VERT = `precision highp float;
+export const VERT = `precision highp float;
 attribute vec3 position; uniform mat4 world, viewProjection; varying vec3 vW; varying float vFD;
 void main(){ vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)}; }`;
 const VERT_T = VERT.replace('uniform mat4 world', 'uniform mat4 uTurn, world').replace('viewProjection * w;', 'viewProjection * (uTurn * w);'); // for worlds that turn on their own
-const HEAD = `#extension GL_EXT_frag_depth : enable
+export const HEAD = `#extension GL_EXT_frag_depth : enable
 precision highp float; precision highp sampler2D; precision highp samplerCube;
 varying vec3 vW; varying float vFD; uniform vec3 uCam, uFwd; uniform float uTime;
 #define PI 3.14159265
@@ -27,7 +27,7 @@ vec4 globe(sampler2D s, vec3 d){ vec2 u = lonlat(d), a = dFdx(u), b = dFdy(u); a
 vec3 lin(vec3 c){ return c * c * (c * .305 + .682) + c * .0125; }
 float dith(){ return (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 160.; }
 `;
-const DEPTH = `gl_FragDepthEXT = log2(vFD) * ${F(LOGC / 2)};`;
+export const DEPTH = `gl_FragDepthEXT = log2(vFD) * ${F(LOGC / 2)};`;
 const depthAt = (m) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 2)};`;
 
 // Single scattering with an analytic (Chapman) sunlight path. Lengths are km, heights are above the reference radius.

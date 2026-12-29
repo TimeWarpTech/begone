@@ -81,7 +81,7 @@ export default {
   'Trees and plants': '木と植物', 'Forests, parks and the trees in the streets.': '森、公園、街路樹です。', 'Animals': '動物',
   'Animals that live in the place where you are.': '今いる場所にすむ動物です。', 'Rain, snow and storms': '雨・雪・嵐',
   'What falls from the sky right now in the real place. The clouds stay.': '現実のその場所で今降っているものです。雲は残ります。',
-  'Northern and southern lights': 'オーロラ', 'Only seen when they are really there.': '本当に出ているときだけ見えます。', 'Volcano eruptions': '火山の噴火',
+  'Northern and southern lights': 'オーロラ', 'Only seen when they are really there.': '本当に出ているときだけ見えます。', 'City light in the night sky': '夜空の街明かり', 'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.': '現実どおり、街の近くでは空が明るく、ほとんどの星が見えません。オフにすると、すべての明かりが消えたときの空になります。', 'Volcano eruptions': '火山の噴火',
   'Lava and smoke at active volcanoes.': '活火山の溶岩と煙です。', 'Meteors': '流星',
   'Real: shooting stars at night, as many as there really are on this date. Action: rocks fall around you and cross your way in space, much more than in real life. They can damage your ship.': 'リアル：この日に実際に見えるのと同じ数の流れ星が夜に見えます。アクション：現実よりずっと多くの岩が周りに落ち、宇宙でも行く手を横切ります。宇宙船が壊れることもあります。',
   'Street and shop signs': '通りと店の看板', 'The real names of streets, stops and shops.': '通り、停留所、店の本物の名前です。', 'Performance display': '性能表示',

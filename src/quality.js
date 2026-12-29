@@ -11,7 +11,7 @@ export const Q = { ...LEVELS[1], street: 1024, sky: 1024 };
 /** Takes a level, and on top of it what the player chose by hand. */
 export const use = (i, own) => Object.assign(Q, LEVELS[i], own);
 /** What fills the world. Everything can be switched off; `cars` is how many of the usual number drive. */
-export const World = { cars: 1, parked: true, trains: true, trams: true, planes: true, ships: true, craft: true, life: true, trees: true, signs: true, rain: true, aurora: true, volcanoes: true, meteors: 1 };
+export const World = { cars: 1, parked: true, trains: true, trams: true, planes: true, ships: true, craft: true, life: true, trees: true, signs: true, rain: true, aurora: true, cityGlow: true, volcanoes: true, meteors: 1 };
 
 /** A first guess from the graphics card and the processor. The game corrects it while you play. */
 export function guess(engine) {

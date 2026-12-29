@@ -49,16 +49,16 @@ export class Satellites {
   static place(s, t, [c, n], out = [0, 0, 0]) { const p = s.at(t); if (!p) return null; const x = p[0] * c + p[1] * n, z = p[1] * c - p[0] * n, r = Math.hypot(x, p[2], z), k = p[2] / r, w = Math.hypot(x, z) || 1e-9, h = r - 6378.137 * (1 - k * k / 298.257); // the real Earth is a bit flat, the game's is a ball: keep the height and the latitude of the map
     const a = Math.asin(k) + 2 * k * (w / r) / 298.257 * 6378.137 / r, R = (6371 + h) * 1000, q = R * Math.cos(a) / w; out[0] = x * q; out[1] = R * Math.sin(a); out[2] = z * q; return out; }
   /** The satellites that shine in the sunlight, as moving points. `eye` counts from the centre of the Earth, `sun` is the way to the Sun, both in the Earth's axes; `turned` brings a direction into the game's axes. */
-  lights(t, eye, sun, camera, dim, on, turned) {
+  lights(t, eye, sun, camera, s0, on, turned) {
     this.mesh.setEnabled(on && this.list.length > 0); if (!on || !this.list.length) { this.shown = 0; return; }
     const T = this.turn(t), o = this._o ??= [0, 0, 0], R = Math.hypot(...eye), ground = R < 6.6e6; let i = 0; this.high = null;
     for (const s of this.list) {
       if (s.mag == null || i >= this.N || !Satellites.place(s, t, T, o)) continue; const x = o[0] - eye[0], y = o[1] - eye[1], z = o[2] - eye[2], l = Math.hypot(x, y, z); if (l < 6e4 || l > 8e6) continue;
       const up = (x * eye[0] + y * eye[1] + z * eye[2]) / l / R; if (ground && up < 0.03) continue; const b = o[0] * sun.x + o[1] * sun.y + o[2] * sun.z; if (b < 0 && o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - b * b < 6.40e6 ** 2) continue; // in the shadow of the Earth
-      const a = Math.acos(Math.max(-1, Math.min(1, -(x * sun.x + y * sun.y + z * sun.z) / l))), lit = Math.max(0.03, (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI), m = s.mag + 5 * Math.log10(l / 1e6) - 2.5 * Math.log10(lit) - 1.2 + (ground ? 0.25 / (up + 0.05) - 0.24 : 0); if (m > 6) continue;
-      if (s.id === 25544 && up > 0.35) this.high = s; const k = Math.min(9, 3 * 10 ** (-0.2 * (m - 1))), size = 0.0011 * (0.75 + 0.22 * Math.min(6, Math.max(0, 3 - m))), v = turned(x / l, y / l, z / l);
+      const a = Math.acos(Math.max(-1, Math.min(1, -(x * sun.x + y * sun.y + z * sun.z) / l))), lit = Math.max(0.03, (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI), m = s.mag + 5 * Math.log10(l / 1e6) - 2.5 * Math.log10(lit) - 1.2 + (ground ? 0.25 / (up + 0.05) - 0.24 : 0); if (m > Math.min(6, s0.limit)) continue;
+      if (s.id === 25544 && up > 0.35) this.high = s; const k = Math.min(9, 3 * 10 ** (-0.2 * (m - 1))) * Math.min(1, (s0.limit - m) * 1.2), size = Math.max(0.62 * s0.px, 0.0005) * (1 + 0.25 * Math.min(5, Math.max(0, 1.5 - m))), v = turned(x / l, y / l, z / l);
       for (let q = 0; q < 4; q++) { const p = (i * 4 + q) * 3, c = (i * 4 + q) * 4; this.pos[p] = v.x; this.pos[p + 1] = v.y; this.pos[p + 2] = v.z; this.col[c] = k; this.col[c + 1] = k * 0.96; this.col[c + 2] = k * 0.88; this.col[c + 3] = size; } i++;
     }
-    this.mesh.position = camera; this.mesh.material.setFloat('uDim', dim); if (!i && !this.shown) return; this.pos.fill(1, i * 12); this.col.fill(0, i * 16); this.shown = i; this.mesh.updateVerticesData('position', this.pos); this.mesh.updateVerticesData('color', this.col);
+    this.mesh.position = camera; this.mesh.material.setFloat('uDim', s0.dim); if (!i && !this.shown) return; this.pos.fill(1, i * 12); this.col.fill(0, i * 16); this.shown = i; this.mesh.updateVerticesData('position', this.pos); this.mesh.updateVerticesData('color', this.col);
   }
 }

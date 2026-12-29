@@ -89,24 +89,26 @@ export class DeepSky {
   constructor(scene) {
     const src = MeshBuilder.CreateBox('skySource', { size: 20 }, scene); this.bake = src.material = shader(scene, 'skybake', ['uBand']); src.material.disableDepthWrite = true; src.alwaysSelectAsActiveMesh = true; this.src = src;
     this.probe = new ReflectionProbe('sky', Q.sky, scene, false, true); this.probe.renderList.push(src); this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; this.cube = this.probe.cubeTexture; scene.customRenderTargets.push(this.cube);
-    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uStars', 'uAir'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
+    this.mesh = MeshBuilder.CreateBox('sky', { size: 100 }, scene); this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false; const m = this.mesh.material = shader(scene, 'deepsky', ['uDim', 'uStars'], ['uSky']); m.disableDepthWrite = true; m.setTexture('uSky', this.cube); this.set(0);
     fetch('/tex/stars.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this._stars(scene, b)).catch((e) => console.warn('Stars', e));
   }
   /** The 8,920 stars the eye can see, each at its real place, brightness and colour. 8 bytes per star: direction, magnitude, colour index. */
   _stars(scene, b) {
-    const v = new DataView(b), n = b.byteLength / 8, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 16), idx = new Uint16Array(n * 6), px = Math.PI / 2 / Q.sky;
+    const v = new DataView(b), n = b.byteLength / 8, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 16), idx = new Uint16Array(n * 6);
     for (let i = 0; i < n; i++) {
-      const o = i * 8, m = v.getUint8(o + 6) / 28 - 2, ci = v.getUint8(o + 7) / 90 - 0.5, k = 3 * 10 ** (-0.2 * (m - 1)), w = Math.min(1, Math.max(0, (ci + 0.3) / 1.9)), c = w < 0.4 ? [0.68 + w * 0.8, 0.8 + w * 0.45, 1] : [1, 0.98 - (w - 0.4) * 0.55, 1 - (w - 0.4) * 1.05], size = px * (0.75 + 0.22 * Math.max(0, 3 - m));
-      for (let q = 0; q < 4; q++) { const p = i * 4 + q; for (let a = 0; a < 3; a++) { pos[p * 3 + a] = v.getInt16(o + a * 2, true) / 32767; col[p * 4 + a] = c[a] * k; } col[p * 4 + 3] = size; uv[p * 2] = q & 1 ? 1 : -1; uv[p * 2 + 1] = q & 2 ? 1 : -1; } idx.set([0, 1, 2, 2, 1, 3].map((a) => a + i * 4), i * 6);
+      const o = i * 8, m = v.getUint8(o + 6) / 28 - 2, ci = v.getUint8(o + 7) / 90 - 0.5, w = Math.min(1, Math.max(0, (ci + 0.3) / 1.9)), c = w < 0.4 ? [0.68 + w * 0.8, 0.8 + w * 0.45, 1] : [1, 0.98 - (w - 0.4) * 0.55, 1 - (w - 0.4) * 1.05];
+      for (let q = 0; q < 4; q++) { const p = i * 4 + q; for (let a = 0; a < 3; a++) { pos[p * 3 + a] = v.getInt16(o + a * 2, true) / 32767; col[p * 4 + a] = c[a]; } col[p * 4 + 3] = m; uv[p * 2] = q & 1 ? 1 : -1; uv[p * 2 + 1] = q & 2 ? 1 : -1; } idx.set([0, 1, 2, 2, 1, 3].map((a) => a + i * 4), i * 6);
     }
     const s = this.stars = new Mesh('stars', scene), d = new VertexData(); d.positions = pos; d.uvs = uv; d.colors = col; d.indices = idx; d.applyToMesh(s); s.alwaysSelectAsActiveMesh = true; s.isPickable = false; s.hasVertexAlpha = false;
-    s.material = shader(scene, 'stars', [], [], { blend: 'pre', attributes: ['position', 'uv', 'color'] }); s.material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF; this.set(this.mode);
+    s.alphaIndex = 0; s.material = shader(scene, 'stars0', ['uTurn', 'uUp', 'uLimit', 'uAir', 'uPx', 'uDim'], [], { blend: 'add', attributes: ['position', 'uv', 'color'] }); s.setEnabled(false);
   }
-  /** `mode` 0: the sky of home. 1: only the band of the Milky Way, the stars are drawn one by one. `list`: more to paint, for a black hole to bend. */
-  set(mode, list = [], band = 1) { this.mode = mode; this.stars?.setEnabled(!mode); this.bake.setFloat('uBand', band); this.probe.renderList = [this.src, ...(this.stars && !mode ? [this.stars] : []), ...list]; this.wait = 6; this.src.setEnabled(true); }
-  update(camPos, dim, stars, air = 0) {
-    this.mesh.material.setMatrix('uStars', stars);
-    if (this.wait > 0) { this.src.position.copyFrom(camPos); this.stars?.position.copyFrom(camPos); this.probe.position = camPos.clone(); }
+  /** `mode` 0: the sky of home, with its stars. 1: far from home, `Cosmos` draws the stars there. `list`: more to paint, for a black hole to bend. */
+  set(mode, list = [], band = 1) { this.mode = mode; this.bake.setFloat('uBand', band); this.probe.renderList = [this.src, ...list]; this.wait = 6; this.src.setEnabled(true); }
+  /** `dim`: how much of the Milky Way shows. `s`: what the eye sees of the stars: { limit, air, up, px, dim }. */
+  update(camPos, dim, stars, s) {
+    this.mesh.material.setMatrix('uStars', stars); this.mesh.setEnabled(dim > 0.002 || this.wait > 0);
+    const S = this.stars, on = !!s && !this.mode && s.limit > -1.6 && s.dim > 0.01; if (S) { S.setEnabled(on); if (on) { const m = S.material; S.position.copyFrom(camPos); m.setMatrix('uTurn', stars.transpose()); m.setVector3('uUp', s.up); m.setFloat('uLimit', s.limit); m.setFloat('uAir', s.air); m.setFloat('uPx', s.px); m.setFloat('uDim', s.dim); } }
+    if (this.wait > 0) { this.src.position.copyFrom(camPos); this.probe.position = camPos.clone(); }
     // Paint once, but only after the shader has finished compiling.
-    if (this.wait > 0 && this.bake.isReady(this.src) && (!this.stars?.isEnabled() || this.stars.material.isReady(this.stars))) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) { this.src.setEnabled(false); this.stars?.setEnabled(false); } } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); this.mesh.material.setFloat('uAir', air); }
+    if (this.wait > 0 && this.bake.isReady(this.src)) { if (--this.wait === 3) this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE; if (!this.wait) this.src.setEnabled(false); } this.mesh.position = camPos; this.mesh.material.setFloat('uDim', dim); }
 }

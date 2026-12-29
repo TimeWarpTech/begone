@@ -50,6 +50,7 @@ const WORLD = [
     ['life', 'Animals', 'Animals that live in the place where you are.', 'Processor: low'],
     ['rain', 'Rain, snow and storms', 'What falls from the sky right now in the real place. The clouds stay.', 'Graphics card: low'],
     ['aurora', 'Northern and southern lights', 'Only seen when they are really there.', 'Graphics card: medium'],
+    ['cityGlow', 'City light in the night sky', 'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.', ''],
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],
   ]],
   ['Space and more', [

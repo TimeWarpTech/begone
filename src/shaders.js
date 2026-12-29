@@ -37,6 +37,8 @@ uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint;
 uniform vec4 uWx, uFog, uDrift; uniform float uFlash;
 // uMoon = the way to the Moon and how strongly it lights the night. uOz = 1 where ozone colours the air (it makes the evening sky blue).
 uniform vec4 uMoon; uniform float uOz;
+// uCity = light of the cities in the night sky: towards the brightest side, and how strong.
+uniform vec4 uCity;
 // uLit = how bright daylight is this far from the Sun. uEcA, uEcB = worlds that may hide the Sun (place in km, radius). uEs = half the width of the Sun, 1 / its distance, 1 when the shadow is the Earth's.
 uniform float uLit; uniform vec4 uEcA, uEcB, uEs;
 #ifdef FLAT
@@ -405,7 +407,7 @@ vec4 lowClouds(vec3 rd, float mu, out float tc){
   t1 = min(t1, t0 + CLONG); float dt = (t1 - t0) / float(CSTEPS), lod = clamp(log2(max(t0, .5) * .12), 0., 4.), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
   float lim = uSkyK.x; if (t0 > 35.) lim = mix(lim, mix(.74, .26, globe(uCloudMap, normalize(uUp * (uR + uCamH) + rd * t0)).r), smoothstep(35., 110., t0));
   vec3 d = normalize(uUp * (uR + uCamH) + rd * t0); float ms = dot(d, uSun), nu = dot(rd, uSun), ex = sqrt(uE / 9.);
-  float full = uCloud.z; vec3 ec = ecl(uUp * (uR + uCamH) + rd * t0), sun = sunT(uSkyO.z + uSkyO.w * .6, ms) * ec * ex * (1. - full * .8 * smoothstep(.25, .05, ms)); sun = mix(sun, vec3(dot(sun, vec3(.3333))), full * .8); vec3 amb = uLit * uAmb * (ec * .97 + .03) * smoothstep(-.16, .3, ms) + uMoon.w * vec3(.55, .68, 1.) * .55 * (.5 + .5 * pow(max(0., dot(rd, uMoon.xyz)), 6.)) + vec3(.0012, .0014, .002);
+  float full = uCloud.z; vec3 ec = ecl(uUp * (uR + uCamH) + rd * t0), sun = sunT(uSkyO.z + uSkyO.w * .6, ms) * ec * ex * (1. - full * .8 * smoothstep(.25, .05, ms)); sun = mix(sun, vec3(dot(sun, vec3(.3333))), full * .8); vec3 amb = uLit * uAmb * (ec * .97 + .03) * smoothstep(-.16, .3, ms) + uMoon.w * vec3(.55, .68, 1.) * .55 * (.5 + .5 * pow(max(0., dot(rd, uMoon.xyz)), 6.)) + vec3(.0012, .0014, .002) + uCity.w * vec3(1., .76, .52) * 1.6 * exp(-t0 / 22.);
   vec2 toSun = vec2(dot(uSun, uSkyE), dot(uSun, uSkyN)) * .45; float edge = 1.1 * pow(max(0., nu), 10.), T = 1.; vec3 L = vec3(0.); float sumT = 0., sumW = 0.;
   for (int i = 0; i < CSTEPS; i++) {
     float t = t0 + dt * (float(i) + j), z = clamp((hAt(t, mu) - uSkyO.z) / uSkyO.w, 0., 1.); vec2 p = over(rd, t);
@@ -434,7 +436,7 @@ vec4 thinCloud(vec3 rd, float mu, float h, float lim, bool ice){
   else n = nz(p / 96. + .43, l) * .5 + nz(p / 12. + .29, l + 1.) * .5;
   float a = ice ? smoothstep(lim - .06, lim + .28, n) * .62 : smoothstep(lim - .015, lim + .11, n) * .86; if (a <= 0.) return vec4(0.);
   float ms = dot(normalize(uUp * (uR + uCamH) + rd * t), uSun), nu = max(0., dot(rd, uSun)), body = ice ? 1. : 1. - .3 * smoothstep(lim, lim + .25, n);
-  vec3 ec = ecl(uUp * (uR + uCamH) + rd * t), c = sunT(h, ms) * ec * sqrt(uE / 9.) * (.62 + .5 * pow(nu, 12.)) * body + uLit * uAmb * ec * smoothstep(-.16, .3, ms) * .6 + uMoon.w * vec3(.55, .68, 1.) * (.25 + pow(max(0., dot(rd, uMoon.xyz)), 30.)); return vec4(c * a, a);
+  vec3 ec = ecl(uUp * (uR + uCamH) + rd * t), c = sunT(h, ms) * ec * sqrt(uE / 9.) * (.62 + .5 * pow(nu, 12.)) * body + uLit * uAmb * ec * smoothstep(-.16, .3, ms) * .6 + uMoon.w * vec3(.55, .68, 1.) * (.25 + pow(max(0., dot(rd, uMoon.xyz)), 30.)) + uCity.w * vec3(1., .76, .52) * .7 * exp(-t / 30.); return vec4(c * a, a);
 }
 #endif
 void main(){
@@ -446,10 +448,10 @@ void main(){
 #else
 #define SKYSTEPS 16
 #endif
-  vec3 T, L; float day = -1.;
+  vec3 T, L; float day = -1.; vec3 city = vec3(0.); if (uCity.w > 0.) { float side = length(uCity.xyz); city = uCity.w * vec3(1., .79, .58) * (.24 * (1. - side) + .76 * exp(-max(0., mu) * (4. + side * 5.))) * mix(1., 2.4 * pow(.5 + .5 * dot(rd, uCity.xyz / max(side, .001)), 4.), side); } // outside a city only the side towards it glows, low above the horizon
 #ifdef CLOUDS3D
   if (uWx.x >= 0. && uCamH < uSkyO.z + uSkyO.w && mu > -.05) {
-    day = 0.; L = march(rd, t0, t1, SKYSTEPS, T); L += dusk(rd) * (1. - T) * (1. - .85 * uCloud.z); L = mix(L, vec3(dot(L, vec3(.3333))), .85 * uCloud.z); float mo = max(0., dot(rd, uMoon.xyz)), nu = dot(rd, uSun); L += uMoon.w * (vec3(.10, .17, .34) * (1. - T) + vec3(.8, .9, 1.) * (exp((mo - 1.) * 9000.) * 2.4 + exp((mo - 1.) * 500.) * .5));
+    day = 0.; L = march(rd, t0, t1, SKYSTEPS, T); L += city + dusk(rd) * (1. - T) * (1. - .85 * uCloud.z); L = mix(L, vec3(dot(L, vec3(.3333))), .85 * uCloud.z); float mo = max(0., dot(rd, uMoon.xyz)), nu = dot(rd, uSun); L += uMoon.w * (vec3(.10, .17, .34) * (1. - T) + vec3(.8, .9, 1.) * (exp((mo - 1.) * 9000.) * 2.4 + exp((mo - 1.) * 500.) * .5));
     vec4 hi = thinCloud(rd, mu, 9.5, uSkyK.z, true), mid = thinCloud(rd, mu, max(4.6, uSkyO.z + uSkyO.w + .6), uSkyK.y, false);
     L = L * (1. - hi.a * .4) + T * hi.rgb; T *= 1. - hi.a; vec3 Ta; L = L * (1. - mid.a * .55) + T * mid.rgb / max(.05, 1. - hi.a); T *= 1. - mid.a;
     float tc; if (hi.a > 0.) { float r = acos(clamp(nu, -1., 1.)) * 57.2958; L += sunT(9.5, dot(uUp, uSun)) * hi.a * .28 * (smoothstep(21.4, 22.2, r) * smoothstep(25., 22.2, r)) * mix(vec3(1., .8, .65), vec3(.9, .95, 1.), smoothstep(21.6, 23., r)); } // ring of light around the sun in ice clouds
@@ -458,7 +460,7 @@ void main(){
       float r = acos(clamp(-nu, -1., 1.)) * 57.2958; vec3 q = (vec3(42.2, 41.5, 40.7) - r) / .55, w = (vec3(50.4, 51.4, 52.8) - r) / .85; vec3 bow = exp(-q*q) + exp(-w*w) * .3 + vec3(.10) * smoothstep(41.5, 38., r) * smoothstep(10., 38., r); L += bow * uSkyK.w * sunT(.5, dot(uUp, uSun)) * .30; }
   }
 #endif
-  if (day < 0.) { L = air(rd, t0, t1, vec3(0.), SKYSTEPS, T); if (uOz > .5 && uCamH < 40.) L += dusk(rd) * (1. - T) * exp(-max(0., uCamH) / 12.); day = uOz > .5 ? 0. : clamp(dot(L, vec3(.33)) * 9., 0., 1.); } // on the Earth the Moon shines through the blue of the day
+  if (day < 0.) { L = air(rd, t0, t1, vec3(0.), SKYSTEPS, T); L += city; if (uOz > .5 && uCamH < 40.) L += dusk(rd) * (1. - T) * exp(-max(0., uCamH) / 12.); day = uOz > .5 ? 0. : clamp(dot(L, vec3(.33)) * 9., 0., 1.); } // on the Earth the Moon shines through the blue of the day
   float a = 1. - dot(T, vec3(.3333)) * (1. - day * .9); if (uWx.z > 0.) { float f = exp(-uWx.z * min(60., .45 / max(.004, mu))); L = mix(uFog.rgb, L, f); a = 1. - (1. - a) * f; }
   gl_FragColor = vec4(L + dith() * min(1., L.g * 20.), a);
 }`;
@@ -658,24 +660,30 @@ void main(){
   vec3 c = mix(vec3(.16,.19,.27), vec3(.42,.31,.2), core) * band * (.25 + 1.1 * n * fine * 2.) * (.4 + core * .75) * (1. - dust * .88);
   c += vec3(.0006,.0009,.0016) + stars(d) * .1 * band; gl_FragColor = vec4(c * uBand, 1.);
 }`;
-// The real stars, painted into the same picture. uv = corner, color = tint and size.
+// The real stars, each a point of its own. uv = corner, color = tint and magnitude. uLimit = the faintest star that shows, uPx = the size of a pixel. What cannot be seen is not drawn at all.
+Effect.ShadersStore.stars0VertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; attribute vec4 color; uniform mat4 world, viewProjection, uTurn; uniform vec3 uUp; uniform float uTime, uLimit, uAir, uPx, uDim; varying vec2 vU; varying vec3 vC, vW; varying float vFD;
+void main(){ vec3 p = (uTurn * vec4(position, 0.)).xyz; float m = color.a, high = max(0., dot(p, uUp)), far = 1. / (high + .05), see = smoothstep(-.1, 1., uLimit - m - uAir * .2 * (far - .95)) * uDim; vU = uv * 3.; vC = vec3(0.); vW = p; vFD = 1.;
+  if (see <= 0. || uAir > .5 && dot(p, uUp) < -.06) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float a = position.x * 91.7 + position.y * 57.3, blink = sin(uTime * 17. + a * 40.) * sin(uTime * 11.3 + a * 23.) + .5 * sin(uTime * 29. + a * 71.); see *= 1. + uAir * min(.55, .07 * pow(far, 1.5)) * blink * .6; // low stars twinkle most
+  vC = mix(vec3(dot(color.rgb, vec3(.3333))), color.rgb, mix(1., smoothstep(4.5, 1.5, m), uAir * .8)) * 3. * exp2(-.66439 * (m - 1.)) * see; float size = max(.62 * uPx, .0005) * (1. + .25 * max(0., 1.5 - m));
+  vec3 x = normalize(cross(p, abs(p.y) < .9 ? vec3(0.,1.,0.) : vec3(1.,0.,0.))), y = cross(x, p); vec4 w = world * vec4((p + (x * uv.x + y * uv.y) * size * 3.) * 9., 1.); vW = w.xyz; gl_Position = viewProjection * w; }`;
+Effect.ShadersStore.stars0FragmentShader = HEAD + `varying vec2 vU; varying vec3 vC;
+void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; gl_FragColor = vec4(vC * g, 1.); gl_FragDepthEXT = .99998; }`;
+// Lights that move among the stars: uv = corner, color = colour and size.
 Effect.ShadersStore.starsVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; attribute vec4 color; uniform mat4 world, viewProjection; varying vec2 vU; varying vec3 vC, vW; varying float vFD;
 void main(){ vec3 p = position, x = normalize(cross(p, abs(p.y) < .9 ? vec3(0.,1.,0.) : vec3(1.,0.,0.))), y = cross(x, p); vU = uv * 3.; vC = color.rgb; vec4 w = world * vec4((p + (x * uv.x + y * uv.y) * color.a * 3.) * 9., 1.); vW = w.xyz; vFD = 1.; gl_Position = viewProjection * w; }`;
-Effect.ShadersStore.starsFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC;
-void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; vec3 c = vC * g; gl_FragColor = vec4(c, clamp(max(c.r, max(c.g, c.b)) * 6., 0., 1.)); gl_FragDepthEXT = .5; }`;
 // Planets too far away to have a size: points of light among the stars.
 Effect.ShadersStore.farlightVertexShader = Effect.ShadersStore.starsVertexShader;
 Effect.ShadersStore.farlightFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC; uniform float uDim;
 void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; gl_FragColor = vec4(vC * g * uDim, 1.); gl_FragDepthEXT = .99998; }`;
 Effect.ShadersStore.deepskyVertexShader = VERT;
-Effect.ShadersStore.deepskyFragmentShader = HEAD + `uniform samplerCube uSky; uniform float uDim, uAir; uniform mat4 uStars;
+Effect.ShadersStore.deepskyFragmentShader = HEAD + `uniform samplerCube uSky; uniform float uDim; uniform mat4 uStars;
 void main(){ vec3 d = normalize(vW - uCam); d = (uStars * vec4(d, 0.)).xyz; vec4 s = textureCube(uSky, d * vec3(1., -1., 1.)); // the painted cube is stored upside down
-  vec3 c = s.rgb * mix(1., s.a, uAir); c = mix(vec3(dot(c, vec3(.3333))), c, mix(1., smoothstep(0., .6, s.a), uAir)); float b = max(c.r, max(c.g, c.b)); // stars twinkle in the air
-  if (uAir > 0. && b > .12) c *= 1. + .45 * uAir * (vn(d * 90. + uTime * 6.) - .5); gl_FragColor = vec4(c * uDim, 1.); gl_FragDepthEXT = .99999; }`;
+  gl_FragColor = vec4(s.rgb * uDim, 1.); gl_FragDepthEXT = .99999; }`;
 
 // ---------- material helpers ----------
 const UNI = ['world', 'viewProjection', 'uCam', 'uFwd', 'uTime'];
-const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz'];
+const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz', 'uCity'];
 export const live = new Set(); // every material that needs the camera uniforms
 export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
   const m = new ShaderMaterial(name, scene, { vertex: name, fragment: name }, { attributes: o.attributes ?? ['position'], uniforms: [...UNI, ...uniforms], samplers, defines: o.defines ?? [], needAlphaBlending: !!o.blend });
@@ -735,7 +743,7 @@ export async function ringTexture(scene) {
 /** The materials that show the weather of the Earth. */
 export const earthAir = [];
 function airConst(m, scene, def) {
-  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setFloat('uLit', 1); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
+  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setVector4('uCity', none); m.setFloat('uLit', 1); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
   const a = def.atmo, z = [0, 0, 0], c = def.clouds;
   m.setFloat('uR', def.R / 1000); m.setFloat('uHas', a ? 1 : 0); m.setFloat('uHR', a?.HR ?? 8); m.setFloat('uHM', a?.HM ?? 2); m.setFloat('uG', a?.g ?? 0.7); m.setFloat('uTop', a?.top ?? 1); m.setFloat('uE', 9);
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));

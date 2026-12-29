@@ -112,6 +112,8 @@ export default {
   'What falls from the sky right now in the real place. The clouds stay.': 'O que cai do céu agora no lugar real. As nuvens continuam.',
   'Northern and southern lights': 'Auroras boreal e austral',
   'Only seen when they are really there.': 'Só aparecem quando existem de verdade.',
+  'City light in the night sky': 'Luz das cidades no céu noturno',
+  'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.': 'Real: perto de uma cidade o céu é claro e esconde a maioria das estrelas. Desligado mostra o céu como se todas as luzes estivessem apagadas.',
   'Volcano eruptions': 'Erupções de vulcões',
   'Lava and smoke at active volcanoes.': 'Lava e fumaça nos vulcões ativos.',
   'Meteors': 'Meteoros',

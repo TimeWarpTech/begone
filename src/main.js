@@ -37,6 +37,7 @@ import { toLocal, toWorld, starTurn } from './turned.js';
 import { coming } from './eclipses.js';
 import { daylight, free, sunFree, shadeWorlds } from './shade.js';
 import { FarLights } from './farlights.js';
+import { NightSky, SPACE } from './nightsky.js';
 import { Elevation, Photos, Places } from './earth.js';
 import { Life, SPECIES } from './life.js';
 import { Craft } from './craft.js';
@@ -768,15 +769,16 @@ const nearStop = () => { if (mode !== 'foot' || car?.on || ride || player.planet
 function useStop({ s, below }) { const at = below ? { d: s.dir ?? stopSpot(s) ?? s.d, along: s.at.along } : (s.at ??= tunnels.platform(s)), r = below ? home.ground(at.d).r : at.r, f = tangent(at.along, at.d); Object.assign(player, { up: at.d.clone(), pos: home.pos.add(at.d.scale(r + 0.1)).add(f.scale(below ? 1.8 : 0)), v: Vector3.Zero(), vr: 0, heading: f, face: f, grounded: true, chute: false }); say(s.name, below ? 'Back in the street' : s.out ? 'Wait for a train, or press E to go down' : 'Walk along the tracks, or press E to go up', 3000); }
 let roofed = false; // under a bridge it stays dry
 // The eye gets used to the dark, and the Moon lights the night as much as its shape and height allow.
-const moonDir = new Vector3(), moonU = new Vector4(); let dusk = 0, moonGain = 0, moonK = 0, eveningSet = 0; const AMB = home.def.atmo.amb, ambNow = new Vector3(...AMB);
-function evening(u, h) {
+const moonDir = new Vector3(), moonU = new Vector4(); const night = new NightSky(); let dusk = 0, moonGain = 0, moonK = 0, eveningSet = 0; const AMB = home.def.atmo.amb, ambNow = new Vector3(...AMB);
+function evening(u, h, dt) {
   const s = dot(u, home.sun), air = Math.exp(-Math.max(0, h) / 25000), moon = systems[0].find((b) => b.name === 'Moon'); dusk = smooth(0.12, -0.1, s) * air; moonDir.copyFrom(moon.pos).subtractInPlace(camAbs).normalize();
-  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 1.6 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air * (0.03 + 0.97 * sunFree(moon, moon.pos)); moon.gain = 1 + 5 * (1 - sunFree(moon, moon.pos)) * smooth(-0.03, -0.16, s) * air; moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
-  ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
+  const full = (1 - dot(moonDir, home.sun)) / 2; moonK = full ** 3.5 * smooth(-0.01, 0.2, dot(u, moonDir)) * smooth(-0.03, -0.16, s) * air * (0.03 + 0.97 * sunFree(moon, moon.pos)); moon.gain = 1 + 5 * (1 - sunFree(moon, moon.pos)) * smooth(-0.03, -0.16, s) * air; moonU.set(moonDir.x, moonDir.y, moonDir.z, moonK * 0.085);
+  ambNow.set(...AMB).scaleInPlace(1 + dusk * 1.3); if (eveningSet !== earthAir.length) { eveningSet = earthAir.length; for (const m of earthAir) { m.setVector4('uMoon', moonU); m.setVector4('uCity', night.light); m.setVector3('uAmb', ambNow); } } for (const m of earthAir) m.setFloat('uE', 9 * (1 + dusk * 4));
   const g = 0.85 * (1 + 3 * smooth(0.02, -0.12, s) * air); if (Math.abs(g - moonGain) > 0.01) { moonGain = g; for (const m of moon.materials) m.setVector4('uLook', { x: 1, y: moon.def.sat, z: g, w: 0 }); } // a dark-adapted eye sees the Moon dazzling white
 }
 let unsure = false; // the ship was parked before the map of rivers had arrived
 let walled = 0; // seconds inside a building that arrived late, on top of you
+let hidden = 0; // how total an eclipse of the Sun is
 function updateEarth(dt, focus, body) {
   if (playing && mode === 'foot' && body === home && !sysId && !car?.on && !ride) {
     const v = player.pos.subtract(home.pos), r = v.length(), d = v.scale(1 / r); walled = city.inside(d, r + 1) ? walled + dt : 0;
@@ -788,7 +790,7 @@ function updateEarth(dt, focus, body) {
   }
   const e = camAbs.subtract(home.pos), l = e.length(), u = e.scale(1 / l), h = l - home.R, on = !sysId && !ship.dead && !warp;
   const show = World.aurora && on && l < home.R * 14 && lights.on && (h > 340e3 || dot(u, home.sun) < 0.12 && lights.near(u)); if (on) lights.update(dt); seaIce.update(dt, on); sea.update(playing ? dt : 0, camAbs, focus, on && body === home, clock.t); aurora.setEnabled(show); if (show) { aurora.position = home.pos.subtract(focus); setAir(aurora.material, home, u, h); }
-  { if (!opened) weather.map = 0.5; const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h);
+  { if (!opened) weather.map = 0.5; const live = on && body === home, foot = mode === 'foot', here = live && playing; weather.update(dt, u, h, focus, foot ? player.up : u, smooth(-0.14, 0.3, dot(u, home.sun)), on, here, shade > 0.4 || !!ride || (roofed = frame % 12 ? roofed : foot && city.roof(player.up, 1e9) > Vector3.Distance(player.pos, home.pos) + 2.5), home.sun); evening(u, h, dt); night.update(dt, u, h, dot(u, home.sun), moonK, hidden, World.cityGlow);
     if (here && foot && !ride && sea.flow.lengthSquared() > 1e-4 && (car?.on ? car.T.water && car.grounded : player.swim)) { // the current carries boats and swimmers, but not onto land
       const v = sea.flow.scale(dt), to = player.pos.add(v).subtractInPlace(home.pos).normalize(); if (home.ground(to).liquid) { player.pos.addInPlace(v); if (car?.on && car.pos !== player.pos) car.pos.addInPlace(v); } }
     if (here && sea.icy > 0.02 && !ride) for (const p of new Set([foot && (!car?.on || car.grounded) ? player.pos : null, car && (!car.on || car.grounded) ? car.pos : null, ship.landed ? ship.pos : null])) { if (!p) continue; const q = p.subtract(home.pos), l = q.length(), g = home.ground(q.scale(1 / l)); if (g.ice && l - g.r < 4) p.addInPlace(seaIce.move.scale(dt)); } // whatever stands on the ice goes with it
@@ -903,8 +905,8 @@ function updateHud() {
 /** Colour of sunlight after it crosses the air to height h (km), matching the planet shader. */
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']; let passing = null;
 function satellites(dt, dim, onEarth, up) {
-  const S = craft.sats, e = camAbs.subtract(home.pos), v = toLocal(home, e), on = !sysId && World.craft && e.length() < 3e7; S.tick(dt, opened && World.craft); S.lights(clock.t, [v.x, v.y, v.z], earthSun(), camera.position, dim, on && dim > 0.02, (x, y, z) => toWorld(home, new Vector3(x, y, z)));
-  const h = on && dim > 0.4 && onEarth && playing && mode === 'foot' && !roofed && !ride && (weather.dim ?? 0) < 0.5 ? S.high : null; if (h && h !== passing) { const d = byStation(h).pos.subtract(player.pos), n = tangent(UP, up), a = Math.atan2(dot(d, Vector3.Cross(up, n)), dot(d, n)); say('Space Station', `It is passing over you now. Look ${COMPASS[Math.round(a / Math.PI * 4 + 8) % 8]} for a bright moving light`, 8000); } if (!on || h || !S.high) passing = h;
+  const S = craft.sats, e = camAbs.subtract(home.pos), v = toLocal(home, e), on = !sysId && World.craft && e.length() < 3e7; S.tick(dt, opened && World.craft); S.lights(clock.t, [v.x, v.y, v.z], earthSun(), camera.position, dim, on && dim.dim > 0.02 && dim.limit > -4, (x, y, z) => toWorld(home, new Vector3(x, y, z)));
+  const h = on && dim.limit > 0 && onEarth && playing && mode === 'foot' && !roofed && !ride && (weather.dim ?? 0) < 0.5 ? S.high : null; if (h && h !== passing) { const d = byStation(h).pos.subtract(player.pos), n = tangent(UP, up), a = Math.atan2(dot(d, Vector3.Cross(up, n)), dot(d, n)); say('Space Station', `It is passing over you now. Look ${COMPASS[Math.round(a / Math.PI * 4 + 8) % 8]} for a bright moving light`, 8000); } if (!on || h || !S.high) passing = h;
 }
 const byStation = (s) => craft.list.find((c) => c.id === s.id);
 let eyes = null, seenEclipse = ''; // the world your eyes are used to, and the eclipse you were told about
@@ -997,9 +999,9 @@ function step(dt) {
   const onEarth = body === home && !sysId, veil = ctx.veil = onEarth && thick > 0.001 ? 1 - smooth(22, 110, hk) : 0; // 1 on the ground, 0 in space
   for (const b of bodies) b.update(ctx);
   if (frame % 30 === 1) nearMaps();
-  updateEarth(dt, focus, body);
+  hidden = total; updateEarth(dt, focus, body);
   for (const m of body.materials ?? []) { m.setFloat('uLamp', lamp * 0.9); m.setVector3('uLampP', torch.position); m.setVector3('uLampD', torch.direction); m.setTexture('uShadow', shadows.getShadowMap()); m.setMatrix('uShadowM', shadows.getTransformMatrix()); m.setFloat('uShadowOn', Q.shadow && (nearGround || ship.alt < 300) ? 1 : 0); }
-  const starlight = onEarth ? (1 - veil * smooth(-0.3, -0.09, mu) * (1 - 0.35 * total)) * (1 - 0.4 * moonK) : 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0); { const band = drawDeep(ctx, starlight); sky.update(camera.position, starlight * band, ctx.stars, veil); }
+  const starlight = onEarth ? night.deep * 0.5 : 1 - 0.985 * thick * smooth(-0.22, 0.05, mu) - 0.35 * (a ? 0 : body.landable && hk < 50 ? day : 0); const eye = { limit: onEarth ? night.limit : SPACE, air: veil, up, dim: onEarth ? 1 : starlight, px: 2 * Math.tan(camera.fov / 2) / canvas.clientHeight }; { const band = drawDeep(ctx, starlight); sky.update(camera.position, starlight * band, ctx.stars, eye); }
   if (frame % 20 === 1) shadows.getShadowMap().renderList = [...casters, ...(car?.meshes ?? []), ...(city.casters ?? []), ...(Q.casters ? [...traffic.meshes, ...parked.meshes] : []), ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : [])];
 
   for (const c of crystals) {
@@ -1027,7 +1029,7 @@ function step(dt) {
   if (body.def.type === 'sun' && hk < 0) sky.update(camera.position, 0, ctx.stars);
   if (body.def.type === 'sun') sunLight.intensity *= hk < 0 ? 0.5 : 1;
   meteors.update(dt, { film: World.meteors === 2, time: clock.t, pace: clock.rate, sinSun: dot(up, body.sun), active: !!World.meteors && !sysId && playing && !ship.dead && !warp && !ship.drive, body, focus, up, h: hk * 1000, vel: mode === 'ship' ? ship.vel : player.v, speed: ship.vel.length(), forward: ship.vel.length() > 5 ? ship.vel.normalizeToNew() : rot(FWD, ship.q), inShip: mode === 'ship', air: !!a, cam: camAbs, q: ctx.q });
-  farLights.update(bodies, camAbs, camera.position, starlight, !sysId); craft.update(focus, !sysId, look); satellites(dt, starlight, onEarth, up); drawMark(focus); { const e = camAbs.subtract(home.pos), l = e.length(); movers.update(dt, e.scaleInPlace(1 / l), l - home.R, focus, camera.position, started && !sysId && !ship.dead && !warp && l < home.R * 1.2, look, home.sun); }
+  farLights.update(bodies, camAbs, camera.position, eye, !sysId); craft.update(focus, !sysId, look); satellites(dt, eye, onEarth, up); drawMark(focus); { const e = camAbs.subtract(home.pos), l = e.length(); movers.update(dt, e.scaleInPlace(1 / l), l - home.R, focus, camera.position, started && !sysId && !ship.dead && !warp && l < home.R * 1.2, look, home.sun); }
   const on = playing || !started || !!dive, walker = mode === 'foot';
   life.update(on ? dt : 0, { on: on && !(ship.rock > 200 && mode === 'ship') && World.life && body === home, playing, body, focus, up, alt: walker ? 0 : ship.alt + (ship.deep || 0), frame, inShip: !walker, landed: ship.landed, speed: walker ? player.v.length() : ship.vel.length(), forward: tangent(walker ? player.heading : ship.vel.length() > 5 ? ship.vel : rot(FWD, ship.q), up), place: placeOf });
   floaters(focus, body, thick);
@@ -1345,4 +1347,4 @@ addEventListener('resize', () => { engine.resize(); applyQuality(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on) pause(); }); // a call or another app
 status('Shaping the ground', 0.7);
 const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; if (goOn) resume(); else loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { flocks, lit, cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { night, flocks, lit, cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };

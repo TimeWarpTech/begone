@@ -1,10 +1,12 @@
 // Downloads and decodes map pictures away from the page, so slow computers do not stutter while flying.
+
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import readJpeg from 'jpeg-js/lib/decoder.js';
 import * as PBF from 'pbf';
 import { paper, SAFARI } from '#core/paper.ts';
 import { readPng } from '#core/png.ts';
 import { apron, banks, bare, ROCKS, type Track } from './ground.ts';
+import { seaBed } from './seabed.ts';
 import { lowland } from './terrain.ts';
 import { cutLine } from './tile.ts';
 import type { HeightAnswer, MapSquare, PictureAnswer, PixelRequest } from './types.ts';
@@ -110,7 +112,7 @@ async function mend(a: Float32Array, tpl: string, z: number, x: number, y: numbe
         t = v - q,
         o = q * 256 + p,
         h = (b[o] * (1 - s) + b[o + 1] * s) * (1 - t) + (b[o + 256] * (1 - s) + b[o + 257] * s) * t;
-      if (h < -50) a[j * 256 + i] = h;
+      a[j * 256 + i] = seaBed(a[j * 256 + i], h);
     }
   return a;
 }

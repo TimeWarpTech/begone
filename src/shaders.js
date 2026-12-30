@@ -563,7 +563,8 @@ uniform sampler2D uMap, uRingTex; uniform vec3 uDeep, uRingN; uniform vec2 uRing
 vec3 real(vec3 d){ return normalize(vec3(d.x, d.y / uFlat, d.z)); } // the pictures count latitude from the centre: the Great Red Spot is 20 degrees south on them
 // Storms (storms.js). uPhA, uPhB = days that two copies of the picture have moved, and how much of the second to show. uSpot = place and half size of the painted spot; uSpotK = 1 turns it, 2 takes it away; radians per day.
 // uPole: 1 = Saturn's hexagon, 2 = Jupiter's rings of cyclones; how far those have turned; how often lightning strikes.
-uniform sampler2D uJet; uniform vec3 uPhA, uPhB, uPole; uniform vec4 uSpot; uniform vec2 uSpotK;
+uniform sampler2D uJet; uniform vec3 uPhA, uPhB, uPole; uniform vec4 uSpot; uniform vec2 uSpotK; uniform vec4 uWhite, uWhiteT;
+// The great white storm of Saturn: longitude, latitude, strength of head and tail. Then the reach of the tail and the distance of its vortex.
 vec3 from(float lon, float lat){ return vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)); }
 vec3 paint(vec3 q, vec2 a, vec2 b){ return textureGrad(uMap, lonlat(q), a, b).rgb; }
 vec2 swing(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
@@ -581,6 +582,16 @@ vec3 weather(vec3 q){
     else c = mix(paint(from(lon + 1.9, lat), a, b), c, smoothstep(.95, 1.3, off));
   }
   c = lin(c) * dark;
+  if (uWhite.z + uWhite.w > .001) {
+    float y = (lat - uWhite.y) * 57.29578, x = mod(lon - uWhite.x, 2. * PI), xs = x > PI ? x - 2. * PI : x, k = cos(uWhite.y); // x: to the east of the head
+    if (abs(y) < 14.) {
+      vec3 at = vec3(cos(x) * 9., sin(x) * 9., y * .42); float n = fbm(at + 2.3 * fbm(at * .9 + 5.)), m = fbm(at * 3.7 + 1.9 * n + 11.), along = smoothstep(0., .06, x) * mix(1., smoothstep(uWhiteT.x, uWhiteT.x * .7, x), step(uWhiteT.x, 6.28)) * mix(1., .55, x / (2. * PI)), sway = 1.6 * sin(x * 7. + 4. * n);
+      float tail = along * smoothstep(1., .35, abs(y - sway) / (5.6 + 2.5 * (n - .5))) * smoothstep(.22, .62, n * .6 + m * .55) * uWhite.w;
+      vec2 h = vec2(xs * 57.29578 * k / 6., y / 5.) + (vec2(n, m) - .5) * .9; float front = xs * 57.29578 * k < -1. ? 1.5 : .85, head = smoothstep(1.15, .35, length(h * vec2(front, 1.))) * uWhite.z;
+      float puffs = .78 + .5 * m; c = mix(c, vec3(1., .97, .9) * puffs, clamp(max(tail * .8, head), 0., 1.) * .92);
+      if (uWhiteT.y > .01) { float g = mod(x - uWhiteT.y + PI, 2. * PI) - PI; float o = length(vec2(g * 57.29578 * k / 5.7, (y - 1.5) / 5.2)); c = mix(c, vec3(.42, .5, .55) * (.85 + .4 * n), smoothstep(1., .55, o) * .75 * uWhite.w); c = mix(c, vec3(.95, .92, .85), exp(-pow((o - 1.02) / .16, 2.)) * .5 * uWhite.w); }
+    }
+  }
   if (uPole.x > 1.5 && far < 15.) { // 1 + 8 cyclones in the north, 1 + 5 in the south, each as wide as a continent. They turn like cyclones on Earth
     float n = q.y > 0. ? 8. : 5., s = q.y > 0. ? 1. : -1., big = q.y > 0. ? 2.1 : 2.8, ring = q.y > 0. ? 6.8 : 6.6, id = mod(floor(atan(pole.y, pole.x) / (2. * PI) * n + .5), n) * 2. * PI / n, v = (fbm(vec3(pole * .7, 3.)) - .5) * .7, cover = 0.;
     for (int i = 0; i < 2; i++) { vec2 at = i == 0 ? vec2(0.) : ring * vec2(cos(id), sin(id)); vec2 o = pole - at; float r = length(o) / big; if (r > 1.25) continue; float k = smoothstep(1.25, .8, r), turn = -s * uPole.y + s * 2.6 * log(r + .12); v = mix(v, (fbm(vec3(swing(o, turn) / big * 2.4, 4.37 + float(i) * (9. + id))) - .5) * 1.5 + .16 * cos(r * 9.) - .5 * exp(-r * r * 45.), k); cover = max(cover, k); }
@@ -590,7 +601,7 @@ vec3 weather(vec3 q){
 }
 // Lightning on the night side: spots of light some hundred km wide, mostly far from the equator.
 vec3 bolts(vec3 d, float m, float dist){
-  if (uPole.z <= 0. || m > .02) return vec3(0.); vec3 p = d * uR / 1100., i = floor(p); float now = floor(uTime * 8.), on = step(1. - .0009 * uPole.z * smoothstep(.25, .75, abs(d.y)), h13(i + vec3(now * 1.7, now * .37, 5.))); if (on < .5) return vec3(0.);
+  if (uPole.z <= 0. || m > .02) return vec3(0.); vec3 p = d * uR / 1100., i = floor(p); float now = floor(uTime * 8.), on = step(1. - .0009 * uPole.z * (smoothstep(.25, .75, abs(d.y)) + 60. * uWhite.z * smoothstep(.985, .995, dot(real(d), from(uWhite.x, uWhite.y)))), h13(i + vec3(now * 1.7, now * .37, 5.))); if (on < .5) return vec3(0.);
   vec3 o = fract(p) - .3 - .4 * vec3(h13(i + 3.), h13(i + 7.), h13(i + 11.)); float wide = max(.13, dist * 2.2e-6); return vec3(.55, .7, 1.) * exp(-dot(o, o) / (wide * wide)) * 9. * smoothstep(.02, -.1, m);
 }
 vec3 deck(vec3 d, float dist){
@@ -888,7 +899,7 @@ Effect.ShadersStore.cloudshadowFragmentShader = HEAD + ATMO + CLOUD_DENSITY_GLSL
 Effect.ShadersStore.cloudcompFragmentShader = HEAD + cloudCompositeMain(F(LOGC / 2));
 
 export function giantMaterial(scene, def) {
-  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm', 'uFlat', 'uSunT', 'uPhA', 'uPhB', 'uPole', 'uSpot', 'uSpotK'], ['uCloudMap', 'uMap', 'uRingTex', 'uAirTab', 'uJet'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
+  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm', 'uFlat', 'uSunT', 'uPhA', 'uPhB', 'uPole', 'uSpot', 'uSpotK', 'uWhite', 'uWhiteT'], ['uCloudMap', 'uMap', 'uRingTex', 'uAirTab', 'uJet'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
   const jet = RawTexture.CreateRGBATexture(driftPicture(def.name), 1, 256, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); jet.wrapU = jet.wrapV = Texture.CLAMP_ADDRESSMODE; m.setTexture('uJet', jet); // the winds by latitude
   m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260); m.setFloat('uR', (def.shape?.[0] ?? def.R) / 1000); m.setFloat('uFlat', def.shape ? def.shape[0] / def.shape[1] : 1); m.setVector3('uSunT', Vector3.Up());
   m.setVector2('uRing', new Vector2(def.ring ? def.ring.inner / 1000 : 0, def.ring ? def.ring.outer / 1000 : 0)); return m;

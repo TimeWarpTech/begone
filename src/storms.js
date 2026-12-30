@@ -29,11 +29,21 @@ export const SPOTS = {
   Jupiter: { lon: -47, lat: -20.5, w: 8.5, h: 5.5, turn: 5 }, // the Great Red Spot, 16,500 km wide
   Neptune: { lon: 20, lat: -16, w: 24, h: 12, until: Date.UTC(1994, 5, 1) }, // the Great Dark Spot of 1989. Hubble found it gone in 1994
 };
-/** All that the picture of a giant needs for a moment: t in ms, days since 2000. */
-export function stormsAt(name, t, days) {
+// The Great White Spots of Saturn: day it broke out, latitude, how long its head lived (days). The dates before 1990 are good to some weeks.
+// 2010 is measured best (Sayanagi and others 2013, Cassini): 33 degrees north, 2.79 degrees a day to the west, 10,000 km from north to south, dead soon after 14 June 2011.
+const DAY = 86400000;
+export const WHITE = [[Date.UTC(1876, 11, 7), 5, 40], [Date.UTC(1903, 5, 15), 36, 90], [Date.UTC(1933, 7, 3), 5, 50], [Date.UTC(1960, 2, 31), 58, 60], [Date.UTC(1990, 8, 24), 5, 55], [Date.UTC(2010, 11, 5), 33, 191]];
+/** The great white storm at a moment, or null: longitude and latitude of its head, how strong head and tail are, how far the tail reaches to the east and how far off its blue vortex is (degrees). `now`: one like 2010, seven weeks old. */
+export function whiteStorm(t, now = false) {
+  const s = now ? [t - 48 * DAY, 33, 1e9] : WHITE.find(([from, , life]) => t >= from && t < from + (life + 150) * DAY); if (!s) return null;
+  const [from, lat, life] = s, d = (t - from) / DAY, drift = lat === 33 ? -2.79 : lat < 20 ? driftAt('Saturn', lat) : 0, moved = now ? t / DAY * drift : d * drift, lon = ((117 + moved) % 360 + 540) % 360 - 180, slow = lat === 33 ? 55 : 30; // days until the tail has gone round the planet
+  return { lon, lat, head: smooth(0, 12, d) * (1 - smooth(life, life + 25, d)), tail: smooth(3, 25, d) * (1 - smooth(life, life + 150, d)), reach: Math.min(360, d / slow * 360), vortex: lat === 33 ? clamp(1.94 * (d - 16.5), 0, 358) : 0 };
+}
+/** All that the picture of a giant needs for a moment: t in ms, days since 2000. white: show the white storm of Saturn whatever the date. */
+export function stormsAt(name, t, days, white = false) {
   const s = SPOTS[name], mode = !s ? 0 : s.turn ? 1 : t > s.until ? 2 : 0;
   return { spot: s ? [s.lon * RAD, s.lat * RAD, s.w * RAD, s.h * RAD] : [0, 0, 1, 1], mode, spin: s?.turn ? 2 * Math.PI / s.turn : 0, slow: phase(days, 1), quick: phase(days, 0.5),
-    pole: name === 'Saturn' ? 1 : name === 'Jupiter' ? 2 : 0, whirl: (days / 0.75 % 1) * 2 * Math.PI, bolts: name === 'Jupiter' ? 1 : name === 'Saturn' ? 0.12 : 0 };
+    pole: name === 'Saturn' ? 1 : name === 'Jupiter' ? 2 : 0, whirl: (days / 0.75 % 1) * 2 * Math.PI, bolts: name === 'Jupiter' ? 1 : name === 'Saturn' ? 0.12 : 0, white: name === 'Saturn' ? whiteStorm(t, white) : null };
 }
 /** The clouds of Venus go round towards the west once in about four days: how far they are now (radians). */
 export const venusTurn = (days) => (days / 4 % 1) * 2 * Math.PI;
@@ -60,3 +70,27 @@ export function dustTau(ls, lat, lon, year, now = false) {
 }
 /** Wind near the ground on Mars: some 6 m/s, up to 27 m/s in a great storm. */
 export const marsWind = (tau) => 6 + 21 * smooth(1, 8, tau);
+
+// ---------- Titan ----------
+const YEAR = 10759.22, WET = Date.UTC(2010, 8, 27); // days in a year of Saturn; the day Cassini saw the great storm at the equator, a year after spring began in the north
+/** The latitude where the methane clouds stand: over the pole that has summer, and at the equator soon after spring and autumn begin. Seen in the south in 2004, at the equator in 2010 and in the north in 2022 and 2023. */
+export const titanBelt = (t) => 70 * Math.sin((t - WET) / DAY / YEAR * 2 * Math.PI);
+/** The storm of a time slot, if there is one. They are rare: one in some weeks somewhere on the moon, up to 1,200 km wide. When and where is drawn by lot, except for the one of 2010. */
+const SLOT = 24;
+export function titanStorm(n) {
+  const at = WET + n * SLOT * DAY; if (!n) return { from: at, days: 12, lat: -5, lon: 105, wide: 600 }; if (seed(n, 41) > 0.45) return null;
+  return { from: at + seed(n, 42) * 10 * DAY, days: 4 + seed(n, 43) * 8, lat: clamp(titanBelt(at) + (seed(n, 44) - 0.5) * 30, -88, 88), lon: seed(n, 45) * 360 - 180, wide: 250 + seed(n, 46) * 350 };
+}
+/** How hard it rains methane at a place on Titan, 0 to 1, and how wet the ground still is: puddles last for weeks. */
+export function titanRain(t, lat, lon, now = false) {
+  if (now) return { rain: 1, wet: 1 }; let rain = 0, wet = 0; const n = Math.floor((t - WET) / DAY / SLOT);
+  for (let i = n - 2; i <= n; i++) {
+    const s = titanStorm(i), d = s && (t - s.from) / DAY; if (!s || d < 0) continue; const c = Math.sin(s.lat * RAD) * Math.sin(lat * RAD) + Math.cos(s.lat * RAD) * Math.cos(lat * RAD) * Math.cos((lon - s.lon) * RAD), near = smooth(s.wide, s.wide * 0.6, 2575 * Math.acos(clamp(c, -1, 1)));
+    rain = Math.max(rain, near * smooth(0, 0.5, d) * (1 - smooth(s.days - 0.5, s.days, d))); wet = Math.max(wet, near * smooth(0, 1, d) * (1 - smooth(s.days, s.days + 35, d)));
+  }
+  return { rain, wet };
+}
+/** Fall speed of the largest drops, m/s: 9.5 mm of methane in air four times as dense as ours, pulled down by a seventh of our weight. */
+export const TITAN_FALL = 1.6;
+/** Wind near the ground on Titan: still air on most days, some m/s below a storm. */
+export const titanWind = (rain) => 0.5 + 4.5 * rain;

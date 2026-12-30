@@ -707,4 +707,10 @@ export default {
   'By season': '季節どおり',
   'Storm now': '今すぐ嵐',
   'The fastest winds in the solar system, about 1,400 km/h. The Great Dark Spot of 1989 is gone.': '太陽系で最も速い風、時速約1,400 km。1989年の大暗斑はもう消えています。',
+  'Rain on Titan': 'タイタンの雨',
+  'By season: storms of liquid methane are rare and follow the summer from pole to pole. Storm now: it rains wherever you are on Titan.': '季節どおり：液体メタンの嵐はまれで、夏を追って極から極へ移ります。今すぐ嵐：タイタンのどこにいても雨が降ります。',
+  'White storm on Saturn': '土星の大白斑',
+  'By date: a storm that wraps round the whole planet came in 1876, 1903, 1933, 1960, 1990 and 2010. Storm now: one like that of 2010.': '日付どおり：惑星を一周する嵐は1876、1903、1933、1960、1990、2010年に起こりました。今すぐ嵐：2010年と同じような嵐です。',
+  'By date': '日付どおり',
+  'Methane rain': 'メタンの雨',
 };

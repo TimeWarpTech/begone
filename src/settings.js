@@ -53,6 +53,8 @@ const WORLD = [
     ['aurora', 'Northern and southern lights', 'Only seen when they are really there.', 'Graphics card: medium'],
     ['cityGlow', 'City light in the night sky', 'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.', ''],
     ['marsDust', 'Dust on Mars', 'By season: storms come when they do in real life, mostly in the southern spring and summer. Storm now: a storm as strong as the one of 2018.', '', [['By season', 0], ['Storm now', 1]]],
+    ['titanRain', 'Rain on Titan', 'By season: storms of liquid methane are rare and follow the summer from pole to pole. Storm now: it rains wherever you are on Titan.', '', [['By season', 0], ['Storm now', 1]]],
+    ['whiteSpot', 'White storm on Saturn', 'By date: a storm that wraps round the whole planet came in 1876, 1903, 1933, 1960, 1990 and 2010. Storm now: one like that of 2010.', '', [['By date', 0], ['Storm now', 1]]],
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],
   ]],
   ['Space and more', [

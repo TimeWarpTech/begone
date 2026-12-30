@@ -712,4 +712,10 @@ export default {
   'By season': 'Pela estação',
   'Storm now': 'Tempestade agora',
   'The fastest winds in the solar system, about 1,400 km/h. The Great Dark Spot of 1989 is gone.': 'Os ventos mais rápidos do sistema solar, cerca de 1.400 km/h. A Grande Mancha Escura de 1989 desapareceu.',
+  'Rain on Titan': 'Chuva em Titã',
+  'By season: storms of liquid methane are rare and follow the summer from pole to pole. Storm now: it rains wherever you are on Titan.': 'Pela estação: tempestades de metano líquido são raras e seguem o verão de um polo ao outro. Tempestade agora: chove onde você estiver em Titã.',
+  'White storm on Saturn': 'Tempestade branca em Saturno',
+  'By date: a storm that wraps round the whole planet came in 1876, 1903, 1933, 1960, 1990 and 2010. Storm now: one like that of 2010.': 'Pela data: uma tempestade que dá a volta no planeta veio em 1876, 1903, 1933, 1960, 1990 e 2010. Tempestade agora: uma como a de 2010.',
+  'By date': 'Pela data',
+  'Methane rain': 'Chuva de metano',
 };

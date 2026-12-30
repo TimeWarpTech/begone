@@ -1,11 +1,11 @@
-import { Mesh, Vector2, Vector3, MeshBuilder } from './babylon.js';
+import { Mesh, Vector2, Vector3, Vector4, MeshBuilder } from './babylon.js';
 import { solid } from './solid.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
 import { Q, World } from './quality.js';
 import { turned } from './turned.js';
 import { clock } from './clock.js';
-import { dustTau, marsLs, marsYear, venusTurn } from './storms.js';
+import { dustTau, marsLs, marsYear, titanRain, venusTurn } from './storms.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -164,6 +164,10 @@ export class Planet {
   _storms(up) {
     const all = () => (this.sky ? [...this.materials, this.sky.material] : this.materials);
     if (this.name === 'Venus') { const a = venusTurn(clock.days), v = this.racing ??= new Vector2(); v.set(Math.cos(a), Math.sin(a)); for (const m of all()) m.setVector2('uCloudTurn', v); }
+    if (this.name === 'Titan') { // methane rain: less light, a brown veil, dark wet ground with puddles
+      const { rain, wet } = titanRain(clock.t, Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, World.titanRain === 1), k = rain * Math.min(1, Math.max(0, (30000 - this.camH) / 15000)), l = all(), key = `${rain.toFixed(2)},${wet.toFixed(2)},${k.toFixed(2)},${l.length}`; this.rain = rain; if (key === this.rainKey) return; this.rainKey = key;
+      const [x, f, d] = this.veil ??= [new Vector4(), new Vector4(), new Vector4()]; x.set(-1, 0.75 * k, 0.32 * k, 0); f.set(0.05, 0.028, 0.009, 0); d.set(0, 0, 0, wet); for (const m of l) { m.setVector4('uWx', x); m.setVector4('uFog', f); m.setVector4('uDrift', d); }
+    }
     if (this.name !== 'Mars') return;
     const l = all(), tau = this.dust = dustTau(marsLs(clock.jd), Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, marsYear(clock.jd), World.marsDust === 1), a = this.def.atmo, hz = tau / (a.ext[1] * a.HM); // times the haze that the numbers in bodies.js stand for
     if (Math.abs(hz / (this.hz ?? 1) - 1) < 0.01 && this.hzN === l.length) return; this.hz = hz; this.hzN = l.length;

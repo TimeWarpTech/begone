@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind } from '../src/storms.js';
+import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind, WHITE, whiteStorm, titanBelt, titanStorm, titanRain, TITAN_FALL } from '../src/storms.js';
 import { planetAir, atmosphereVelocity } from '../src/reentry.js';
 import { SOL } from '../src/bodies.js';
 
@@ -14,3 +14,16 @@ test('the clouds of Venus go round in four days', () => near(venusTurn(1) - venu
 test('the seasons and years of Mars', () => { near(marsLs(jd(2018, 6, 10)), 190.5, 1); near(marsLs(jd(2026, 4, 25)), 270, 1.5); assert.equal(marsYear(jd(2018, 6, 10)), 34); });
 test('dust: clear in the northern summer, a great storm in 2018', () => { for (let l = 0; l < 130; l += 10) for (const y of [34, 38, 41]) assert.ok(dustTau(l, 10, 20, y) <= 0.6); assert.ok(dustTau(198, 0, 0, 34) > 5); assert.ok(dustTau(200, 0, 0, 36) < 1); assert.equal(dustTau(50, 0, 0, 38, true), 8); assert.equal(globalStorm(36), null); let n = 0; for (let y = 38; y < 338; y++) if (globalStorm(y) !== null) n++; near(n / 300, 1 / 3, 0.1); near(marsWind(9), 27, 0.1); near(marsWind(0.4), 6, 0.1); });
 test('the ship feels the same jets as the clouds', () => { const c = planetAir(SOL.find((b) => b.name === 'Jupiter')), a = centric(23.7, FLAT.Jupiter) * Math.PI / 180; near(atmosphereVelocity(c, [Math.cos(a), Math.sin(a), 0], 0)[2], 149, 0.5); near(atmosphereVelocity(c, [Math.cos(-0.32), Math.sin(-0.32), 0], 0)[2], jetAt('Jupiter', -0.32 * 180 / Math.PI), 0.5); });
+test("Saturn's white storm: on its dates, drifting as measured, round the planet in 55 days", () => {
+  const D = 86400000, t0 = Date.UTC(2010, 11, 5); assert.equal(whiteStorm(Date.UTC(2009, 0, 1)), null); assert.equal(whiteStorm(Date.UTC(2026, 11, 30)), null); for (const [t] of WHITE) assert.ok(whiteStorm(t + 30 * D).head > 0.9);
+  const a = whiteStorm(t0 + 20 * D), b = whiteStorm(t0 + 30 * D); near(((b.lon - a.lon) % 360 + 360) % 360 - 360, -27.9, 0.01); assert.ok(a.reach < 180); assert.equal(whiteStorm(t0 + 56 * D).reach, 360); near(whiteStorm(t0 + 37 * D).vortex, 40, 1); near(((whiteStorm(t0 + 37 * D).lon + 360) % 360 + whiteStorm(t0 + 37 * D).vortex), -0.85 * 572.5 + 540, 2); // the measured line of the vortex
+  assert.ok(whiteStorm(Date.UTC(2011, 5, 10)).head > 0.95); const late = whiteStorm(Date.UTC(2011, 7, 15)); assert.equal(late.head, 0); assert.ok(late.tail > 0.3); assert.equal(whiteStorm(Date.UTC(2012, 0, 1)), null);
+  const n = whiteStorm(Date.UTC(2026, 11, 30), true); assert.ok(n.head === 1 && n.tail === 1 && n.reach > 300); assert.equal(stormsAt('Jupiter', t0 + D, 0, true).white, null);
+});
+test('methane storms on Titan: rare, at the equator in 2010, in the north in 2017 and 2023, in the south in 2004', () => {
+  const t = Date.UTC(2010, 8, 30); assert.equal(titanRain(t, -5, 105).rain, 1); assert.equal(titanRain(t, 60, -60).rain, 0); assert.ok(titanBelt(Date.UTC(2004, 9, 1)) < -60 && titanBelt(Date.UTC(2017, 5, 1)) > 60 && titanBelt(Date.UTC(2023, 6, 1)) > 20);
+  assert.equal(titanRain(Date.UTC(2010, 9, 20), -5, 105).rain, 0); assert.ok(titanRain(Date.UTC(2010, 9, 20), -5, 105).wet > 0.3); assert.equal(titanRain(t, 60, -60, true).rain, 1);
+  let n = 0; for (let i = 1; i <= 400; i++) { const s = titanStorm(i); if (!s) continue; n++; assert.ok(s.days <= 12 && s.wide <= 600 && Math.abs(s.lat - titanBelt(s.from)) < 17 || Math.abs(s.lat) === 88); } near(n / 400, 0.45, 0.1);
+  let wet = 0; for (let i = 0; i < 4000; i++) if (titanRain(t + i * 3 * 86400000, 0, i * 37 % 360 - 180).rain > 0.1) wet++; assert.ok(wet / 4000 < 0.02, `${wet}`);
+  const drag = Math.sqrt(4 / 3 * 450 / 5.4 * 1.35 * 0.0095 / 0.6); near(drag, TITAN_FALL, 0.15);
+});

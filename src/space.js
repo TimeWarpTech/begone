@@ -1,5 +1,5 @@
 import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Vector4, Quaternion, ReflectionProbe, RenderTargetTexture, Texture } from './babylon.js';
-import { Q } from './quality.js';
+import { Q, World } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
 import { starRGB } from './shade.js';
 import { bent } from './skytables.js';
@@ -53,7 +53,7 @@ export class Giant extends Body {
     // The shader sees space stretched along the axis, so that the flat planet is a ball again. Straight light stays straight, so everything keeps fitting.
     const round = (v) => new Vector3(v.x, v.y * this.flat, v.z), c = round(cam), l = c.length(), m = this.mesh.material, sun = round(this.light).normalize();
     this.mesh.setEnabled(this.R / r > 0.0006); this.mesh.position = at; setAir(m, this, c.scale(1 / l), l - this.wide); m.setVector3('uSun', sun); m.setVector3('uSunT', this.light);
-    { const S = stormsAt(this.name, clock.t, clock.days), U = this.stormy ??= [new Vector3(), new Vector3(), new Vector3(), new Vector4(), new Vector2()]; U[0].set(...S.slow); U[1].set(...S.quick); U[2].set(S.pole, S.whirl, S.bolts); U[3].set(...S.spot); U[4].set(S.mode, S.spin); m.setVector3('uPhA', U[0]); m.setVector3('uPhB', U[1]); m.setVector3('uPole', U[2]); m.setVector4('uSpot', U[3]); m.setVector2('uSpotK', U[4]); }
+    { const S = stormsAt(this.name, clock.t, clock.days, World.whiteSpot === 1), w = S.white, U = this.stormy ??= [new Vector3(), new Vector3(), new Vector3(), new Vector4(), new Vector2()]; U[0].set(...S.slow); U[1].set(...S.quick); U[2].set(S.pole, S.whirl, S.bolts); U[3].set(...S.spot); U[4].set(S.mode, S.spin); m.setVector3('uPhA', U[0]); m.setVector3('uPhB', U[1]); m.setVector3('uPole', U[2]); m.setVector4('uSpot', U[3]); m.setVector2('uSpotK', U[4]); const A = this.pale ??= [new Vector4(), new Vector4()], q = Math.PI / 180; if (w) { A[0].set(w.lon * q, w.lat * q, w.head, w.tail); A[1].set(w.reach * q * 1.001, w.vortex * q, 0, 0); } else A[0].set(0, 0, 0, 0); m.setVector4('uWhite', A[0]); m.setVector4('uWhiteT', A[1]); }
     if (this.ringMesh) { this.ringMesh.material.setVector3('uSun', sun); this.ringMesh.setEnabled(this.R / r > 0.0006 && r - this.R > 20000); this.ringMesh.position = at; this.ringMesh.material.setVector3('uCenter', at); }
   }
 }

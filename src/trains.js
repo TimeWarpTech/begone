@@ -34,9 +34,9 @@ const GOODS = ['loco', 'box', 'box2', 'box3', 'tank', 'coal', 'van'], KINDS = { 
 function wagon(scene, paint, kind) {
   const parts = [], add = (m, x, y, z, c) => { m.position.set(x, y, z); parts.push(tint(m, c)); }, box = (w, h, d, x, y, z, c) => add(MeshBuilder.CreateBox('train', { width: w, height: h, depth: d }, scene), x, y, z, c), DARK = '#2a2d33', RUST = '#6b4a3a';
   for (const z of [-5.3, 5.3]) box(1.75, 0.55, 2.6, 0, 0.38, z, '#191b1f'); for (const z of [-7.9, 7.9]) { box(0.3, 0.25, 0.8, 0, 0.8, z, DARK); if (kind !== 'loco') box(2.5, 0.2, 0.2, 0, 0.85, z * 0.985, DARK); }
-  if (kind === 'loco') {
-    const RED = '#b03a2e', GREY = '#b9bec2'; box(2.6, 0.5, 15.4, 0, 0.95, 0, DARK); box(2.6, 1.1, 14.6, 0, 1.75, 0, RED); box(2.6, 0.12, 14.7, 0, 1.95, 0, '#f0eee6'); box(2.5, 1, 14, 0, 2.8, 0, GREY); box(2.2, 0.2, 13.4, 0, 3.38, 0, '#8d9296'); for (const z of [-3.2, 0, 3.2]) box(1.4, 0.18, 1.8, 0, 3.55, z, DARK);
-    for (const s of [-1, 1]) { box(2.2, 0.72, 0.08, 0, 2.78, s * 7.02, '#1b2733'); box(2.7, 0.35, 0.3, 0, 0.9, s * 7.6, RED); for (const x of [-1.27, 1.27]) { box(0.06, 0.62, 0.9, x, 2.8, s * 6.1, '#1b2733'); for (const z of [1.4, 3.4]) box(0.05, 0.6, 1.4, x, 2.75, s * z, '#777d82'); } }
+  if (kind === 'loco') { // 4.27 m from the rails to the top, like a Bombardier Traxx
+    const RED = '#b03a2e', GREY = '#b9bec2'; box(2.6, 0.5, 15.4, 0, 0.95, 0, DARK); box(2.6, 1.4, 14.6, 0, 1.9, 0, RED); box(2.62, 0.12, 14.7, 0, 2.2, 0, '#f0eee6'); box(2.5, 1.3, 14, 0, 3.25, 0, GREY); box(2.2, 0.24, 13.4, 0, 4, 0, '#8d9296'); for (const z of [-3.2, 0, 3.2]) box(1.4, 0.275, 1.8, 0, 4.2375, z, DARK);
+    for (const s of [-1, 1]) { box(2.2, 0.85, 0.08, 0, 3.2, s * 7.02, '#1b2733'); box(2.7, 0.35, 0.3, 0, 0.9, s * 7.6, RED); for (const x of [-1.27, 1.27]) { box(0.06, 0.72, 0.9, x, 3.2, s * 6.1, '#1b2733'); for (const z of [1.4, 3.4]) box(0.05, 0.75, 1.4, x, 3.2, s * z, '#777d82'); } }
   } else if (kind.startsWith('box')) { // two containers, 6 m and 9 m long
     const [a, b] = { box: ['#1f6f8b', '#b5532a'], box2: ['#2f7d4f', '#8c2f2f'], box3: ['#c9a227', '#3a5a8c'] }[kind]; box(2.4, 0.25, 15.4, 0, 0.98, 0, RUST); for (const [d, z, c] of [[6, -4.65, a], [9, 3.15, b]]) { box(2.44, 2.5, d, 0, 2.36, z, c); for (const x of [-1.24, 1.24]) for (let q = -d / 2 + 0.4; q < d / 2; q += 1.1) box(0.05, 2.2, 0.35, x, 2.36, z + q, c); }
   } else if (kind === 'tank') {

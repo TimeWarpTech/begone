@@ -40,7 +40,7 @@ const depthAt = (m) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 
 // Single scattering with an analytic (Chapman) sunlight path. Lengths are km, heights are above the reference radius.
 export const ATMO = `
 uniform float uR, uCamH, uHR, uHM, uG, uTop, uE, uHas; uniform vec3 uUp, uSun, uRay, uMie, uExt, uAmb, uUnder;
-uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint; uniform vec2 uCloudTurn; // uCloudTurn: a closed deck that races round its planet (Venus)
+uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint; uniform vec2 uCloudTurn; uniform vec4 uStormA, uStormB; // uCloudTurn: a closed deck that races round its planet (Venus)
 // uVol.x = how much of the low clouds the volume draws (clouds.js); the flat layer keeps the rest and what is far.
 uniform vec4 uVol;
 // Live weather: uWx = cover here (-1: unknown), how much of the sun is hidden, fog per km, snow on the ground. uFog = its colour, dark rain clouds. uDrift = moved by the wind, wet ground.
@@ -118,7 +118,17 @@ float nz(vec2 p, float l){ return texture2DLodEXT(uNoise, p, l).r; }
 float puff(vec2 p, float l){ return nz(p / 96., l - 2.) * .35 + nz(p / 24., l) * .45 + nz(p / 4., l + 2.) * .2; }
 #endif
 float cShade = 1.;
+// A single great storm (Titan). uStormA = the way to its middle, half its width in km (0: none). uStormB = how grown, 1 for the shape of an arrow, its own look.
+float stormCover(vec3 d){
+  vec3 s = uStormA.xyz, e = normalize(vec3(-s.z, 0., s.x) + vec3(1e-5, 0., 0.)), o = cross(e, s); o *= sign(o.y + 1e-6); if (dot(d, s) < .5) return 0.;
+  vec2 p = vec2(dot(d, e), dot(d, o)) * uR / uStormA.w; float r = length(p); if (r > 1.5) return 0.;
+  vec2 bent = vec2(fbm(vec3(p * 2.1, uStormB.z)), fbm(vec3(p * 2.1 + 5., uStormB.z + 3.))) - .5; float m = fbm(vec3(p * 5. + bent * 3., uStormB.z + 7.)), f = fbm(vec3(p * 17. + bent * 6., uStormB.z + 9.)); p += bent * .75; float y = abs(p.y);
+  float arms = smoothstep(.34, .0, abs(y - (.8 - p.x) * .6)) * smoothstep(-.7, .1, p.x) * smoothstep(1.05, .75, p.x), body = .8 * smoothstep(.42, .0, y) * smoothstep(-1., .1, p.x) * smoothstep(.95, .6, p.x);
+  float patches = smoothstep(1., .1, length(p * vec2(.85, 1.35))) * .8, shape = mix(patches, max(arms, body), uStormB.y);
+  float thick = shape * 1.05 + (m - .5) * 1.5 + (f - .5) * .7; return smoothstep(.25, 1.15, thick) * smoothstep(.02, .2, shape) * smoothstep(1.5, 1.1, r) * uStormB.x * .95;
+}
 float cloudCover(vec3 d, float dist){
+  if (uStormA.w > 0.) return stormCover(d);
   float m = globe(uCloudMap, d).r; if (uCloud.y > .5) return 1.;
   float k = smoothstep(4000., 150., dist);
 #ifdef PUFFS
@@ -778,7 +788,7 @@ void main(){ vec3 d = normalize(vW - uCam); d = (uStars * vec4(d, 0.)).xyz; vec4
 
 // ---------- material helpers ----------
 const UNI = ['world', 'viewProjection', 'uCam', 'uFwd', 'uTime'];
-const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uCloudTurn', 'uTab', 'uHz', 'uBend', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz', 'uCity', 'uVol'];
+const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uCloudTurn', 'uStormA', 'uStormB', 'uTab', 'uHz', 'uBend', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz', 'uCity', 'uVol'];
 const VOL = ['uShX', 'uShY', 'uShP', 'uShQ'];
 export const live = new Set(); // every material that needs the camera uniforms
 export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
@@ -839,7 +849,7 @@ export async function ringTexture(scene) {
 /** The materials that show the weather of the Earth. */
 export const earthAir = [];
 function airConst(m, scene, def) {
-  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setVector4('uCity', none); m.setVector3('uLit', v3(starRGB)); m.setFloat('uTab', 0); m.setFloat('uHz', 1); m.setVector2('uCloudTurn', new Vector2(1, 0)); m.setVector2('uBend', new Vector2(def.bend?.N ?? 0, def.bend?.F ?? 1)); m.setTexture('uAirTab', tex(scene)); if (def.atmo) airTables(m, scene, def, (def.shape?.[0] ?? def.R) / 1000); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
+  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setVector4('uCity', none); m.setVector3('uLit', v3(starRGB)); m.setFloat('uTab', 0); m.setFloat('uHz', 1); m.setVector2('uCloudTurn', new Vector2(1, 0)); m.setVector4('uStormA', none); m.setVector4('uStormB', none); m.setVector2('uBend', new Vector2(def.bend?.N ?? 0, def.bend?.F ?? 1)); m.setTexture('uAirTab', tex(scene)); if (def.atmo) airTables(m, scene, def, (def.shape?.[0] ?? def.R) / 1000); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
   const a = def.atmo, z = [0, 0, 0], c = def.clouds;
   m.setFloat('uR', def.R / 1000); m.setFloat('uHas', a ? 1 : 0); m.setFloat('uHR', a?.HR ?? 8); m.setFloat('uHM', a?.HM ?? 2); m.setFloat('uG', a?.g ?? 0.7); m.setFloat('uTop', a?.top ?? 1); m.setFloat('uE', 9);
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));

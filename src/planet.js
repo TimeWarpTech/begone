@@ -5,7 +5,7 @@ import { propTemplates, mat } from './models.js';
 import { Q, World } from './quality.js';
 import { turned } from './turned.js';
 import { clock } from './clock.js';
-import { dustTau, marsLs, marsYear, titanRain, venusTurn } from './storms.js';
+import { dustTau, marsLs, marsYear, titanCloud, titanRain, venusTurn } from './storms.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -165,8 +165,14 @@ export class Planet {
     const all = () => (this.sky ? [...this.materials, this.sky.material] : this.materials);
     if (this.name === 'Venus') { const a = venusTurn(clock.days), v = this.racing ??= new Vector2(); v.set(Math.cos(a), Math.sin(a)); for (const m of all()) m.setVector2('uCloudTurn', v); }
     if (this.name === 'Titan') { // methane rain: less light, a brown veil, dark wet ground with puddles
-      const { rain, wet } = titanRain(clock.t, Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, World.titanRain === 1), k = rain * Math.min(1, Math.max(0, (30000 - this.camH) / 15000)), l = all(), key = `${rain.toFixed(2)},${wet.toFixed(2)},${k.toFixed(2)},${l.length}`; this.rain = rain; if (key === this.rainKey) return; this.rainKey = key;
-      const [x, f, d] = this.veil ??= [new Vector4(), new Vector4(), new Vector4()]; x.set(-1, 0.75 * k, 0.32 * k, 0); f.set(0.05, 0.028, 0.009, 0); d.set(0, 0, 0, wet); for (const m of l) { m.setVector4('uWx', x); m.setVector4('uFog', f); m.setVector4('uDrift', d); }
+      const now = World.titanRain === 1, l = all(), { rain, wet } = titanRain(clock.t, Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, now), k = rain * Math.min(1, Math.max(0, (30000 - this.camH) / 15000));
+      // With "Storm now" the storm stands below you when you arrive, and stays there. It comes along only where you cannot see that: behind the horizon, or when you are down in the rain.
+      if (!now) this.stormAt = null; else if (!this.stormAt || Vector3.Dot(this.stormAt, up) < (this.camH < 100000 ? 0.985 : 0.1)) this.stormAt = up.clone();
+      const c = now ? { wide: 600, k: 1, arrow: Math.abs(this.stormAt.y) < 0.26 ? 1 : 0, look: 3 } : titanCloud(clock.t), key = `${rain.toFixed(2)},${wet.toFixed(2)},${k.toFixed(2)},${l.length},${c ? c.k.toFixed(2) + c.look : ''},${this.stormAt?.x}`; this.rain = rain; if (key === this.rainKey) return; this.rainKey = key;
+      const [x, f, d, A, B, C] = this.veil ??= Array.from({ length: 6 }, () => new Vector4()), q = Math.PI / 180; x.set(-1, 0.75 * k, 0.32 * k, 0); f.set(0.05, 0.028, 0.009, 0); d.set(0, 0, 0, wet);
+      if (!c) A.set(0, 0, 0, 0); else if (now) A.set(this.stormAt.x, this.stormAt.y, this.stormAt.z, c.wide); else A.set(Math.cos(c.lat * q) * Math.cos(c.lon * q), Math.sin(c.lat * q), Math.cos(c.lat * q) * Math.sin(c.lon * q), c.wide);
+      B.set(c?.k ?? 0, c?.arrow ?? 0, c?.look ?? 0, 0); C.set(c ? 35 : -1, 0, 0, 0); // the tops of the clouds are some 35 km up
+      for (const m of l) { m.setVector4('uWx', x); m.setVector4('uFog', f); m.setVector4('uDrift', d); m.setVector4('uStormA', A); m.setVector4('uStormB', B); m.setVector4('uCloud', C); m.setVector3('uCloudTint', this.pale ??= new Vector3(1, 0.88, 0.66)); }
     }
     if (this.name !== 'Mars') return;
     const l = all(), tau = this.dust = dustTau(marsLs(clock.jd), Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, marsYear(clock.jd), World.marsDust === 1), a = this.def.atmo, hz = tau / (a.ext[1] * a.HM); // times the haze that the numbers in bodies.js stand for

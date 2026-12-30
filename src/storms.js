@@ -81,6 +81,11 @@ export function titanStorm(n) {
   const at = WET + n * SLOT * DAY; if (!n) return { from: at, days: 12, lat: -5, lon: 105, wide: 600 }; if (seed(n, 41) > 0.45) return null;
   return { from: at + seed(n, 42) * 10 * DAY, days: 4 + seed(n, 43) * 8, lat: clamp(titanBelt(at) + (seed(n, 44) - 0.5) * 30, -88, 88), lon: seed(n, 45) * 360 - 180, wide: 250 + seed(n, 46) * 350 };
 }
+/** The storm cloud over Titan at a moment, or null: its place, half its width in km, how grown it is (0 to 1), whether it has the shape of an arrow, as storms near the equator do, and a number that gives each its own look. */
+export function titanCloud(t) {
+  const n = Math.floor((t - WET) / DAY / SLOT), s = titanStorm(n), d = s && (t - s.from) / DAY; if (!s || d < 0 || d > s.days) return null;
+  return { lat: s.lat, lon: s.lon, wide: s.wide, k: smooth(0, 0.7, d) * (1 - smooth(s.days - 0.7, s.days, d)), arrow: Math.abs(s.lat) < 15 ? 1 : 0, look: seed(n, 47) * 50 };
+}
 /** How hard it rains methane at a place on Titan, 0 to 1, and how wet the ground still is: puddles last for weeks. */
 export function titanRain(t, lat, lon, now = false) {
   if (now) return { rain: 1, wet: 1 }; let rain = 0, wet = 0; const n = Math.floor((t - WET) / DAY / SLOT);

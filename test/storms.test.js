@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind, WHITE, whiteStorm, titanBelt, titanStorm, titanRain, TITAN_FALL } from '../src/storms.js';
+import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind, WHITE, whiteStorm, titanBelt, titanStorm, titanCloud, titanRain, TITAN_FALL } from '../src/storms.js';
 import { planetAir, atmosphereVelocity } from '../src/reentry.js';
 import { SOL } from '../src/bodies.js';
 
@@ -26,4 +26,8 @@ test('methane storms on Titan: rare, at the equator in 2010, in the north in 201
   let n = 0; for (let i = 1; i <= 400; i++) { const s = titanStorm(i); if (!s) continue; n++; assert.ok(s.days <= 12 && s.wide <= 600 && Math.abs(s.lat - titanBelt(s.from)) < 17 || Math.abs(s.lat) === 88); } near(n / 400, 0.45, 0.1);
   let wet = 0; for (let i = 0; i < 4000; i++) if (titanRain(t + i * 3 * 86400000, 0, i * 37 % 360 - 180).rain > 0.1) wet++; assert.ok(wet / 4000 < 0.02, `${wet}`);
   const drag = Math.sqrt(4 / 3 * 450 / 5.4 * 1.35 * 0.0095 / 0.6); near(drag, TITAN_FALL, 0.15);
+});
+test('the cloud over Titan stands where it rains', () => {
+  const D = 86400000, t0 = Date.UTC(2010, 8, 30), c = titanCloud(t0); assert.ok(c.k === 1 && c.arrow === 1 && c.wide === 600); assert.equal(titanCloud(Date.UTC(2010, 9, 15)), null); let seen = 0;
+  for (let i = 0; i < 6000; i++) { const t = t0 + i * D, q = titanCloud(t); if (!q || q.k < 0.99) continue; seen++; assert.ok(titanRain(t, q.lat, q.lon).rain > 0.9); assert.equal(titanRain(t, -q.lat || 40, q.lon + 180).rain, 0); } assert.ok(seen > 300);
 });

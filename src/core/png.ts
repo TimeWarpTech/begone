@@ -24,6 +24,8 @@ export async function readPng(buf: ArrayBuffer): Promise<Picture | null> {
     }
     p += l + 12;
   }
+  if (map && !colours) return null;
+  const palette = colours ?? new Uint8Array(0);
   const d = new Uint8Array(
       await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(),
     ),
@@ -54,11 +56,10 @@ export async function readPng(buf: ArrayBuffer): Promise<Picture | null> {
     }
     for (let x = 0, t = y * W * 4; x < W; x++, t += 4) {
       if (map) {
-        if (!colours) throw new TypeError('PNG without its palette');
         const s = row[x];
-        o[t] = colours[s * 3];
-        o[t + 1] = colours[s * 3 + 1];
-        o[t + 2] = colours[s * 3 + 2];
+        o[t] = palette[s * 3];
+        o[t + 1] = palette[s * 3 + 1];
+        o[t + 2] = palette[s * 3 + 2];
         o[t + 3] = clear?.[s] ?? 255;
       } else if (n === 1) o[t] = o[t + 1] = o[t + 2] = row[x];
       else {

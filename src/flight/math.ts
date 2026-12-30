@@ -1,3 +1,4 @@
+import { clamp, smooth } from '../core/math.ts';
 // Vectors [x, y, z] and quaternions [x, y, z, w] in plain doubles, so positions stay exact at planet scale. Pure module.
 import type { Axis, Quat, Vec3 } from './types.ts';
 
@@ -20,12 +21,8 @@ export const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]),
     const l = len(a);
     return l > 1e-12 ? mul(a, 1 / l) : or;
   };
-export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
-  lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-export const smooth = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+export { clamp, smooth };
 export const table = (rows: readonly (readonly number[])[], x: number) => {
   let i = 0;
   while (i < rows.length - 2 && x > rows[i + 1][0]) i++;

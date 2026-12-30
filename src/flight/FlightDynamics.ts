@@ -53,7 +53,7 @@ const MOST = 12; // steps in one frame at most: below 10 frames a second time sl
 export class FlightDynamics {
   /**
    * body: { name, mu, R, pos: [0,0,0], def, omega, J2?, axis?, accel? }. others: more bodies that pull, placed from the primary's centre.
-   * ground(p) -> { r, n, liquid } or null. environment: { wind(p, h) -> [m/s] | null, turbulence, others, frameAccel }.
+   * ground(p) -> { r, n, liquid }. environment: { wind(p, h) -> [m/s] | null, turbulence, others, frameAccel }.
    */
   config: ShipConfig;
   ground: GroundAt | null;
@@ -92,7 +92,7 @@ export class FlightDynamics {
 
   /**
    * body: { name, mu, R, pos: [0,0,0], def, omega, J2?, axis?, accel? }. others: more bodies that pull, placed from the primary's centre.
-   * ground(p) -> { r, n, liquid } or null. environment: { wind(p, h) -> [m/s] | null, turbulence, others, frameAccel }.
+   * ground(p) -> { r, n, liquid }. environment: { wind(p, h) -> [m/s] | null, turbulence, others, frameAccel }.
    */
   constructor({
     config = SHIP,

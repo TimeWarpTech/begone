@@ -1,3 +1,4 @@
+import { smooth } from './math.ts';
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -120,7 +121,4 @@ export function makeNoise(seed: number) {
   };
   return { n3, fbm, ridge };
 }
-export const smooth = (a: number, b: number, x: number) => {
-  x = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return x * x * (3 - 2 * x);
-};
+export { smooth };

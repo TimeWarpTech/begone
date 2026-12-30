@@ -1,4 +1,5 @@
 // Playing with your thumbs. The left thumb moves, the right one looks around (or steers the ship), and the buttons press the same keys as a keyboard.
+import { clamp } from './math.ts';
 import type { PutTarget } from './types.ts';
 
 /** What a button is: its text, the key it presses ('' opens the other buttons), and whether it is big. */
@@ -14,8 +15,7 @@ const byId = (id: string) => {
   if (!e) throw new Error(`Missing #${id}`);
   return e;
 };
-const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)),
-  dead = (v: number, d: number) => (Math.abs(v) < d ? 0 : (Math.sign(v) * (Math.abs(v) - d)) / (1 - d));
+const dead = (v: number, d: number) => (Math.abs(v) < d ? 0 : (Math.sign(v) * (Math.abs(v) - d)) / (1 - d));
 /** How far each key is pushed by a thumb, 0 to 1. */
 export const pad: Record<string, number> = {};
 const send = (type: string, code: string) =>

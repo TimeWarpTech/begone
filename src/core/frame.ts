@@ -6,17 +6,14 @@ import { into, outOf, rateOf } from '../world/spin.js';
 import { basisOf } from '../world/turned.js';
 import { Matrix, Quaternion, Vector3 } from './babylon.ts';
 import { clock, turning } from './clock.ts';
+import { smooth } from './math.ts';
 import { toTriple } from './triple.ts';
 import type { Axes, FrameBody, FrameShip, NavTarget, Triple, WorldDef } from './types.ts';
 
 const SUN = 1.32712440018e20,
   REACH = 30,
   ZERO: Triple = [0, 0, 0],
-  UP = Vector3.Up(),
-  smooth = (a: number, b: number, x: number) => {
-    x = Math.min(1, Math.max(0, (x - a) / (b - a)));
-    return x * x * (3 - 2 * x);
-  };
+  UP = Vector3.Up();
 const map3 = ([x, y, z]: Triple, f: (v: number, i: number) => number): Triple => [f(x, 0), f(y, 1), f(z, 2)];
 const game = (v: Triple) => new Vector3(...toTriple(into(turning.axes, v))),
   stars = (v: Vector3) => toTriple(outOf(turning.axes, [v.x, v.y, v.z])),

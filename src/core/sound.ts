@@ -1,3 +1,5 @@
+import { clamp } from './math.ts';
+
 /**
  * The sounds of the game, all worked out here (no files). They follow what a person would hear:
  * - without air there is no sound. In space only the shaking of your own engine reaches you, through the hull: low and soft;
@@ -11,7 +13,6 @@ type SoftParam = AudioParam & { want?: number };
 type Motor = [kind: keyof typeof MOTOR, speed: number, power: number];
 type Heard = { thrust?: number; air?: number; speed?: number; motor?: Motor | null; roll?: number };
 
-const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 /** Seconds of noise that repeats without a seam. `deep` gives a rumble, otherwise it is soft like a waterfall. Always equally loud. */
 export function noiseLoop(rate: number, seconds: number, deep: boolean) {
   const n = Math.floor(rate * seconds),

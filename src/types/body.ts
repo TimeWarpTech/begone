@@ -22,7 +22,13 @@ export interface CelestialBody {
   pos: Vector3;
   /** Direction from the body to its sun. */
   sun: Vector3;
-  def: { type: string; name: string };
+  def: { type: string; name: string; moonOf?: string };
+  /** It does not move, as between the stars. */
+  still?: boolean;
+  /** How it turns and moves, for worlds that do. */
+  turns?: number;
+  velT?: number;
+  velV?: [number, number, number];
   air(h: number): Air;
   ground(dir: Vector3): Ground;
   setActive(on: boolean): void;

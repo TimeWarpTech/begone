@@ -1,6 +1,8 @@
 import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Quaternion, ReflectionProbe, RenderTargetTexture, Texture } from './babylon.js';
 import { Q } from './quality.js';
 import { shader, giantMaterial, setAir, tex } from './shaders.js';
+import { starRGB } from './shade.js';
+import { bent } from './skytables.js';
 import { basisOf, turned, toWorld } from './turned.js';
 import { rateOf } from './spin.js';
 
@@ -26,8 +28,8 @@ export class Giant extends Body {
       for (let i = 0; i <= N; i++) for (const q of [def.ring.inner * 0.999, def.ring.outer * 1.001]) p.push(Math.cos(i / N * 2 * Math.PI) * q, 0, Math.sin(i / N * 2 * Math.PI) * q);
       for (let i = 0; i < N; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
       vd.positions = p; vd.indices = idx; vd.applyToMesh(r); r.rotationQuaternion = Quaternion.RotationAxis(Vector3.Right(), tilt); r.isPickable = false; r.alwaysSelectAsActiveMesh = true; r.alphaIndex = 3; this.meshes.push(r);
-      const m = r.material = shader(scene, 'ring', ['uTurn', 'uCenter', 'uSun', 'uN', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
-      m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', wide / 1000);
+      const m = r.material = shader(scene, 'ring', ['uTurn', 'uCenter', 'uSun', 'uN', 'uStar', 'uRing', 'uRad'], ['uRingTex'], { blend: 'mix' });
+      m.setTexture('uRingTex', ringTex); m.setVector3('uSun', this.sun); m.setVector3('uN', this.ringN); m.setVector2('uRing', new Vector2(def.ring.inner / 1000, def.ring.outer / 1000)); m.setFloat('uRad', wide / 1000); m.setVector3('uStar', new Vector3(...starRGB));
     }
   }
   /** Sine of the latitude of a direction. */
@@ -65,16 +67,23 @@ export class Star extends Body {
   layer(h) { const f = 1 + h / this.R; return f > 1 ? 'corona' : f > 0.99 ? 'surface' : f > 0.71 ? 'convection zone' : f > 0.25 ? 'radiation zone' : 'core'; }
   constructor(scene, def) {
     super(scene, def); this.depth = def.R * 0.2;
-    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist', 'uTint'], [], { blend: 'add' }); this.mesh.alphaIndex = 0; this.inner(this.mesh);
+    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist', 'uTint', 'uUp', 'uRef', 'uHR'], [], { blend: 'add' }); this.mesh.alphaIndex = 0; this.inner(this.mesh);
     this.glare = MeshBuilder.CreatePlane('glare', { size: 1 }, scene); this.glare.material = shader(scene, 'glare', ['uAmt', 'uTint'], [], { blend: 'add' }); this.glare.alphaIndex = 0; this.glare.alwaysSelectAsActiveMesh = true; this.meshes.push(this.glare);
   }
   update(ctx) {
     const cam = ctx.cam.subtract(this.pos), r = cam.length(), at = this.pos.subtract(ctx.focus);
     const k = Math.min(1, 2e13 / r); if (k < 1) at.copyFrom(ctx.cam.subtract(ctx.focus).subtractInPlace(cam.scale(k))); // far out it is drawn closer and smaller, which looks the same
-    this.mesh.position = at; this.mesh.scaling.setAll(this.R * 8.2 * k); this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000 * k); this.mesh.setEnabled(!!this.active && this.R / r > 1e-6);
+    this.mesh.position = at; this.mesh.scaling.setAll(this.R * 8.2 * k);
+    // Seen through air near the horizon the disc is bent: flattened, and still up a little after it has set.
+    const air = ctx.sky, m = this.mesh.material, b = air?.def.bend; m.setVector4('uRef', b ? { x: b.N, y: b.F, z: air.h, w: air.def.R / 1000 } : { x: 0, y: 1, z: 0, w: 1 }); if (b) { m.setVector3('uUp', air.up); m.setFloat('uHR', air.def.atmo.HR); } this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000 * k); this.mesh.setEnabled(!!this.active && this.R / r > 1e-6);
     const tint = this.colour ?? ctx.tint ?? Vector3.OneReadOnly, white = Math.min(1, ((ctx.eye ?? 1) - 1) / 5); // in a total eclipse the crown of the Sun is white
-    this.mesh.material.setVector3('uTint', tint.scale(ctx.eye ?? 1).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = at; this.glare.scaling.setAll(r * k * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(!!this.active && r > this.R && this.fade !== 0); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * (this.fade ?? 1) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 * Math.sqrt(this.def.lum ?? 1) / r) ** 0.35));
+    this.mesh.material.setVector3('uTint', tint.scale((ctx.eye ?? 1) * (air?.boost ?? 1)).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = b ? lifted(at, ctx.cam.subtract(ctx.focus), air) : at; this.glare.scaling.setAll(r * k * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(!!this.active && r > this.R && this.fade !== 0); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * (this.fade ?? 1) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 * Math.sqrt(this.def.lum ?? 1) / r) ** 0.35));
   }
+}
+
+// Where something at `at` is seen through the air, from the eye.
+function lifted(at, eye, { def, up, h }) {
+  const v = at.subtract(eye), l = v.length(), mu = Vector3.Dot(v, up) / l; return v.addInPlace(up.scale((bent(def, h, mu) - mu) * l)).normalize().scaleInPlace(l).addInPlace(eye);
 }
 
 const EDGE = 45;

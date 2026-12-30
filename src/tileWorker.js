@@ -1,12 +1,13 @@
 import { makeTerrain, faceDir, forShader, tidal, GRID } from './terrain.js';
 import { rng } from './noise.js';
 import { buildCity } from './cityBuild.js';
+import { bakeHorizon, forgetHeights } from './horizon.js';
 
 const worlds = new Map();
 onmessage = ({ data: m }) => {
-  if (m.tileFor) { const s = worlds.get('Earth')?.tiles; if (s) { if (m.data) { if (m.flat) m.data.flat = m.flat; s.set(m.key, m.data); } else s.delete(m.key); } return; }
+  if (m.tileFor) { const e = worlds.get('Earth'), s = e?.tiles; if (s) { forgetHeights(e.t); if (m.data) { if (m.flat) m.data.flat = m.flat; s.set(m.key, m.data); } else s.delete(m.key); } return; }
   if (m.def) { if (m.def.dem === 'earth') m.data.tiles = new Map(); worlds.set(m.def.name, { def: m.def, tiles: m.data?.tiles, t: makeTerrain(m.def, m.data) }); return; }
-  if (m.demFor) { worlds.get(m.demFor).t.setDem(m.dem); return; }
+  if (m.demFor) { const t = worlds.get(m.demFor).t; t.setDem(m.dem); forgetHeights(t); return; }
   if (m.city) { let out; try { out = buildCity(worlds.get(m.body), m.city); } catch (e) { out = { error: e.message, transfer: [] }; } postMessage({ id: m.id, ...out }, out.transfer); return; }
   const w = worlds.get(m.body), out = build(w, m.f, m.l, m.i, m.j);
   postMessage({ id: m.id, ...out }, out.transfer);
@@ -45,7 +46,8 @@ function build({ def, t }, f, l, i, j) {
     for (let x = 0; x < 3; x++) { pos[o * 3 + x] = pos[src * 3 + x] - c[x] * drop; nor[o * 3 + x] = nor[src * 3 + x]; dp[o * 3 + x] = dp[src * 3 + x]; }
     for (let x = 0; x < 4; x++) col[o * 4 + x] = col[src * 4 + x]; if (def.dem === 'earth') col[o * 4] += drop * 100; // red also says how deep the skirt is, so the shader can cut it above a tunnel
   }
-  const transfer = [pos.buffer, nor.buffer, col.buffer, dp.buffer], props = {};
+  const { hz0, hz1 } = bakeHorizon(t, R, f, l, i, j, D, Hs); // how high the hills around stand, for their shadows
+  const transfer = [pos.buffer, nor.buffer, col.buffer, dp.buffer, hz0.buffer, hz1.buffer], props = {};
   if (l === t.propLevel) {
     const r = rng(f * 9973 + i * 7919 + j * 104729 + def.seed), solids = [], invented = [];
     for (let k = 0; k < 900; k++) {
@@ -66,7 +68,7 @@ function build({ def, t }, f, l, i, j) {
       (built ? invented : solids).push(X, Y, Z, s * (kind === 'rock' ? 1.2 : built ? 0.6 : 0.55));
     }
     for (const k in props) { props[k] = new Float32Array(props[k]); transfer.push(props[k].buffer); }
-    return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, C, rad: rad + drop, hi, props, solids, invented, transfer };
+    return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, hz0, hz1, C, rad: rad + drop, hi, props, solids, invented, transfer };
   }
-  return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, C, rad: rad + drop, hi, transfer };
+  return { dem: t.usedDem(), maps: t.maps, pos, nor, col, dp, hz0, hz1, C, rad: rad + drop, hi, transfer };
 }

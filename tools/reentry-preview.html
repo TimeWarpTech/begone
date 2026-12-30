@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Reentry preview</title><style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#000}
+#hud{position:fixed;left:10px;top:8px;font:12px/1.45 monospace;color:#cfe;text-shadow:0 0 3px #000;white-space:pre}
+#ui{position:fixed;left:10px;bottom:8px;font:12px monospace;color:#cfe}#ui select,#ui button{font:12px monospace;margin-right:8px}</style></head>
+<body>
+<canvas id="c"></canvas><div id="hud"></div>
+<div id="ui">world <select id="world"></select> attitude <select id="att"><option>nose</option><option>side</option><option>tail</option><option>belly</option><option>aoa40</option><option>tumble</option></select> phase <select id="phase"><option>peak</option><option>fading</option><option>entry</option><option>profile</option></select> view <select id="view"></select><button id="turn">turn</button></div>
+<script type="module">
+  // /tools/reentry-preview.html?world=Earth&att=nose|side|tail|belly|aoa40|tumble&phase=peak|fading|entry|profile&view=quarter|side|chase|top|front|wide|cockpit|far
+  // In the console: set({world, att, phase, view, turn}), run(seconds) to advance the simulation at once, pause(true), state().
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, Quaternion, DirectionalLight, HemisphericLight, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/babylon.js';
+  import { SOL } from '/src/bodies.js';
+  import { buildShipHull } from '/src/shipHull.js';
+  import { planetAir, airAt, ReentrySim, atmosphereVelocity, dragAccel } from '/src/reentry.js';
+  import { ReentryFx } from '/src/reentryFx.js';
+
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
+  const sun = new DirectionalLight('sun', new Vector3(0.5, -0.8, -0.35), scene), amb = new HemisphericLight('amb', Vector3.Up(), scene);
+  sun.intensity = 0.55; amb.intensity = 0.3; amb.groundColor = new Color3(0.25, 0.22, 0.2);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.1; camera.maxZ = 100000;
+  const params = new URLSearchParams(location.search), pipe = new DefaultRenderingPipeline('pipe', true, scene, [camera]);
+  pipe.bloomEnabled = true; pipe.bloomThreshold = 0.9; pipe.bloomWeight = 0.4; pipe.bloomKernel = 72; pipe.bloomScale = 0.5; pipe.samples = 2;
+  pipe.imageProcessing.toneMappingEnabled = true; pipe.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+  pipe.imageProcessing.contrast = 1.1; pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = 1.2;
+  const ship = buildShipHull(scene, null); ship.root.rotationQuaternion = new Quaternion(); ship.gear.setEnabled(false); ship.arrays.setEnabled(false);
+  const sim = new ReentrySim(), fx = new ReentryFx(scene, camera, { sim, shipRoot: ship.root });
+
+  // Height and speed of the hardest heating, and of the end of the glow, per world.
+  const CASES = {
+    Earth: { peak: [62000, 7400], fading: [45000, 3600], entry: [90000, 7800], sky: [0.01, 0.015, 0.035] },
+    Mars: { peak: [30000, 6300], fading: [15000, 3400], entry: [70000, 6600], sky: [0.06, 0.035, 0.025] },
+    Venus: { peak: [95000, 9500], fading: [78000, 4200], entry: [115000, 10500], sky: [0.09, 0.06, 0.025] },
+    Jupiter: { peak: [170000, 18000], fading: [100000, 8500], entry: [280000, 20000], sky: [0.04, 0.035, 0.035] },
+    Neptune: { peak: [90000, 17000], fading: [50000, 8000], entry: [180000, 18000], sky: [0.005, 0.02, 0.06] },
+    Saturn: { peak: [260000, 20000], fading: [150000, 9000], entry: [460000, 22000], sky: [0.04, 0.035, 0.02] },
+    Moon: { peak: [20000, 2000], fading: [5000, 1000], entry: [60000, 2300], sky: [0, 0, 0] },
+  };
+  const VIEWS = { quarter: [[-34, 13, 34], [0, 0, -1], 0.85], side: [[-64, 3, 0], [0, 0, -4], 0.75], chase: [[0, 10.5, -44], [0, 2.5, 0], 1], top: [[0, 70, -6], [0, 0, -6], 0.8], front: [[8, 6, 52], [0, 0, 0], 0.7], wide: [[-260, 70, -90], [0, 0, -110], 0.9], cockpit: [ship.dim.eye, [0, ship.dim.eye[1], 60], 1.1], under: [[-28, -24, 30], [0, 0, 0], 0.8], far: [[-2200, 500, -700], [0, 0, -500], 0.7], map: [[0, 7000, 1], [0, 0, 0], 1.3] };
+  const state = { world: params.get('world') ?? 'Earth', att: params.get('att') ?? 'nose', phase: params.get('phase') ?? 'peak', view: params.get('view') ?? 'quarter', turn: params.has('turn') };
+  let cfg, h, speed, heading, pos, t = 0, paused = params.has('paused');
+  const Y = Vector3.Up();
+  function restart() {
+    const def = SOL.find((d) => d.name === state.world), c = CASES[state.world] ?? CASES.Earth;
+    cfg = planetAir(def); [h, speed] = c[state.phase === 'profile' ? 'entry' : state.phase]; heading = 0; pos = new Vector3(0, def.R + h, 0); t = 0;
+    scene.clearColor = new Color4(...c.sky, 1);
+    sim.hull.T.fill(260); sim.hull.coat.set(sim.hull.patches.map((p) => p.ablator)); sim.hull.last = null; fx.reset();
+    // "fading" starts from a ship that has just been through the peak, so the hull is already hot.
+    if (state.phase === 'fading') { const q = rotation(), v = rel(c.peak[1]); for (let i = 0; i < 70; i++) sim.step(0.5, { cfg, h: c.peak[0], velocity: v, q }); }
+  }
+  const way = () => [Math.sin(heading), 0, Math.cos(heading)];
+  const rel = (v) => way().map((x) => x * v);
+  // The ship flies along +Z of the world at first; "attitude" is which part of it leads.
+  function rotation() {
+    const yaw = Quaternion.RotationAxis(Y, heading), own = { nose: [0, 0, 0], side: [0, -Math.PI / 2, 0], tail: [0, Math.PI, 0], belly: [-Math.PI / 2, 0, 0], aoa40: [-0.7, 0, 0], tumble: [t * 0.9, t * 0.55, t * 0.3] }[state.att];
+    return yaw.multiply(Quaternion.RotationYawPitchRoll(own[1], own[0], own[2]));
+  }
+  function step(dt) {
+    t += dt;
+    if (state.turn) heading += dt * 0.35;
+    if (state.phase === 'profile' && cfg) { // a free fall through the air: speed lost to drag, height lost on a shallow path
+      speed = Math.max(150, speed + dragAccel(airAt(cfg, h).rho, [speed, 0, 0])[0] * dt); h = Math.max(1000, h - speed * 0.045 * dt);
+    }
+    const q = rotation(), v = rel(speed), up = [0, 1, 0];
+    const wind = cfg ? atmosphereVelocity(cfg, up, h) : [0, 0, 0];
+    // The speed given here is against the ground; the wind is taken off inside.
+    pos.addInPlaceFromFloats(v[0] * dt, 0, v[2] * dt);
+    ship.root.rotationQuaternion.copyFrom(q);
+    sim.step(dt, { cfg, h, velocity: v, wind, q });
+    fx.update(dt, { shipRender: Vector3.Zero(), shipRel: pos, q });
+  }
+  function view() {
+    const [p, target, fov] = VIEWS[state.view] ?? VIEWS.quarter;
+    camera.position.set(...p); camera.setTarget(new Vector3(...target)); camera.fov = fov;
+    ship.canopy.setEnabled(state.view !== 'cockpit');
+  }
+  const $ = (id) => document.getElementById(id);
+  for (const n of Object.keys(CASES)) $('world').add(new Option(n)); for (const n of Object.keys(VIEWS)) $('view').add(new Option(n));
+  for (const k of ['world', 'att', 'phase', 'view']) { $(k).value = state[k]; $(k).onchange = () => window.set({ [k]: $(k).value }); }
+  $('turn').onclick = () => { state.turn = !state.turn; };
+  window.set = (o) => { const again = o.world || o.phase; Object.assign(state, o); for (const k of ['world', 'att', 'phase', 'view']) $(k).value = state[k]; if (again) restart(); view(); return state; };
+  window.run = (seconds, dt = 1 / 30) => { for (let i = 0; i < seconds / dt; i++) step(dt); return window.state(); };
+  window.pause = (on) => { paused = on; };
+  window.state = () => { const f = sim.flow; if (!f) return { ...state }; return { ...state, h: Math.round(h), speed: Math.round(f.speed), mach: +f.mach.toFixed(1), rho: f.rho.toExponential(2), heat_MW: +(f.heat / 1e6).toFixed(3), q_kPa: +(f.q / 1000).toFixed(2), excitation: +f.excitation.toFixed(2), ionisation: +f.ionisation.toFixed(2), intensity: +f.intensity.toFixed(2), Tmax: Math.round(sim.hottest), coatLeft: +sim.hull.coat.reduce((s, x) => s + x, 0).toFixed(1), exposure: +fx.exposure.toFixed(2), trail: fx.trail.nodes.length, fps: Math.round(engine.getFps()) }; };
+  window.scene = scene; window.fx = fx; window.sim = sim; window.ship = ship;
+  restart(); view();
+  if (params.has('run')) run(+params.get('run'));
+  let frame = 0;
+  function draw(dt) {
+    if (!paused) step(dt); else fx.update(0, { shipRender: Vector3.Zero(), shipRel: pos, q: ship.root.rotationQuaternion });
+    pipe.imageProcessing.exposure = 1.15 * fx.exposure;
+    scene.render();
+    if (++frame % 10 === 0) hud();
+  }
+  const hud = () => { $('hud').textContent = Object.entries(window.state()).map(([k, v]) => `${k.padEnd(10)} ${v}`).join('\n'); };
+  engine.runRenderLoop(() => draw(Math.min(0.05, engine.getDeltaTime() / 1000)));
+  // For screenshots from a tab in the background, where the browser stops the render loop: simulates and draws now.
+  window.shot = async (o, seconds = 25) => { if (o) window.set(o); window.run(seconds, 1 / 20); for (let i = 0; i < 12; i++) { engine.beginFrame(); draw(1 / 60); engine.endFrame(); await new Promise((r) => setTimeout(r, 30)); } hud(); return window.state(); };
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Ocean preview</title><style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#9db8d0}#i{position:fixed;left:8px;top:6px;font:12px monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre}</style></head>
+<body>
+<canvas id="c"></canvas><div id="i"></div>
+<script type="module">
+  // /tools/ocean.html?view=beach|break|low|swash|top|far&t=45 (seconds run before the first picture)&pause&h=&T=&dir=&wind=&inline (surf in this thread)&clean (no numbers)
+  // In the console: view(name), await advance(seconds), timing(), window.paused.
+  import { Engine, Scene, FreeCamera, Vector3, Color4 } from '/src/babylon.js';
+  import { OceanScene } from '/src/oceanScene.js';
+  const P = new URLSearchParams(location.search), num = (k, d) => (P.has(k) ? +P.get(k) : d);
+
+  // ---------- an uneven beach: a wavy shore, a sand bar cut by a rip channel, a spur, gullies and a basin behind a berm ----------
+  const bump = (x, z, cx, cz, rx, rz) => Math.exp(-(((x - cx) / rx) ** 2) - ((z - cz) / rz) ** 2);
+  const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const ground = (x, z) => { // height of the ground, sea at rest = 0
+    const s = x + 3.5 * Math.sin(z * 0.075) + 1.6 * Math.sin(z * 0.19 + 1);
+    let y = s < 0 ? Math.max(-13, s * (0.047 + 0.02 * smooth(30, 70, -s))) : s * 0.065;
+    y += 0.55 * bump(s, z, -34, 0, 6, 1e9) * (1 - 0.8 * bump(x, z, x, 17, 1, 8));      // bar, cut by a channel
+    y += 1.0 * bump(x, z, -55, -34, 22, 16);                                            // spur: the crests bend round it
+    y -= 0.4 * bump(x, z + 0.25 * x, -8, -18, 14, 4) + 0.3 * bump(x, z - 0.3 * x, -6, 26, 10, 3.5); // gullies
+    y += 0.22 * bump(x, z, 8, 6, 2.5, 10); y -= 0.34 * bump(x, z, 13, 6, 3.5, 6);       // berm and basin
+    y += (0.07 * Math.sin(x * 0.37 + 2 * Math.sin(z * 0.11)) * Math.sin(z * 0.29) + 0.035 * Math.sin(x * 0.9 + z * 0.7)) * smooth(-45, -20, x);
+    return y;
+  };
+  const SIZE = 321, CELL = 1.25, X0 = -300, Z0 = -200, data = new Float32Array(SIZE * SIZE);
+  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) data[j * SIZE + i] = -ground(X0 + i * CELL, Z0 + j * CELL);
+  const bathy = { size: SIZE, cell: CELL, x0: X0, z0: Z0, data };
+
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true }), scene = new Scene(engine);
+  scene.clearColor = new Color4(0.73, 0.81, 0.89, 1);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.2; camera.maxZ = 3000;
+  const state = { height: num('h', 1.7), period: num('T', 10), dir: num('dir', 0.16), windSpeed: num('wind', 5), windDir: 0.5 };
+  const ocean = new OceanScene(scene, {
+    bathy, state, seed: num('seed', 3), worker: !P.has('inline'),
+    env: { sun: { x: -0.35, y: 0.55, z: 0.45 }, turbid: 0.35 },
+    surf: { n: 128, cell: 0.9, x0: -82, z0: -57.6 },
+    area: { x: [-290, 26], z: [-190, 190], fine: [-62, 26, -55, 55], cell: 0.42 },
+  });
+  const FOCUS = { x: -30, z: 0 };
+
+  const VIEWS = {
+    beach: [[24, 13, -54], [-22, 0, 6], 0.85], break: [[-12, 4.2, -30], [-33, 0.3, 2], 0.8], low: [[8, 1.9, 34], [-22, 0.4, -4], 0.9],
+    swash: [[19, 5, -24], [-1, 0, 2], 0.85], top: [[-26, 110, -0.5], [-26, 0, 0], 0.85], far: [[16, 9, -20], [-200, 0, 40], 0.9],
+  };
+  window.view = (name) => { const [p, t, fov] = VIEWS[name] ?? VIEWS.beach, at = (k, d) => (P.has(k) ? P.get(k).split(',').map(Number) : d); camera.position.set(...at('eye', p)); camera.setTarget(new Vector3(...at('at', t))); camera.fov = fov; return name; };
+  view(P.get('view') ?? 'beach');
+  window.ocean = ocean; window.timing = () => ocean.timing(); window.paused = P.has('pause');
+  let time = 0; const frames = [];
+  window.advance = async (seconds) => { const was = window.paused; window.paused = true; time = await ocean.advance(time, seconds, FOCUS); window.paused = was; return time; };
+  const info = document.getElementById('i'); info.textContent = 'filling the beach...';
+  await advance(num('t', 40));
+  for (const v of Object.values(ocean.spent)) v.length = 0;
+  window.ready = true;
+  let last = performance.now(), count = 0;
+  engine.runRenderLoop(() => {
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); frames.push(now - last); last = now; if (frames.length > 300) frames.shift();
+    if (!window.paused) { time += dt; ocean.update(dt, time, FOCUS); }
+    const from = performance.now(); scene.render(); (window.renderMs ??= []).push(performance.now() - from); if (window.renderMs.length > 300) window.renderMs.shift();
+    if (count++ % 30 === 0) {
+      const s = ocean.timing(), f = (k) => (s[k] ? s[k].mean.toFixed(1) : '-');
+      info.textContent = P.has('clean') ? '' : `t ${time.toFixed(1)} s  ${engine.getFps().toFixed(0)} fps  main thread: breaker ${f('breaker')} + surf ${f('surf')} + upload ${f('upload')} ms   worker: surf ${f('worker')} ms per message`;
+    }
+  });
+  window.frames = () => ({ frame: frames.reduce((a, b) => a + b, 0) / frames.length, render: window.renderMs.reduce((a, b) => a + b, 0) / window.renderMs.length });
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

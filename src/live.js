@@ -5,6 +5,7 @@ import { asker } from './ask.js';
 import { lonLatOf, unpack } from './terrain.js';
 import { World } from './quality.js';
 import { Tide, together } from './tide.js';
+import { Ripples, waterOptics, detailWaves, packDetail, windFromWaves, MAX_DETAIL } from './water.js';
 const LIGHTS = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json', WAVES = 'https://marine-api.open-meteo.com/v1/marine', RAD = Math.PI / 180, dot = Vector3.Dot;
 
 /** How likely the northern and southern lights are, for every degree of the Earth. Without real numbers there are none. */
@@ -103,11 +104,19 @@ export class Sea {
     this.live = near && this.k > 0 && this.w.some((w) => w.a); const at = focus.subtract(this.home.pos);
     this.w.forEach((w, i) => { w.p = w.a ? (w.k * dot(w.D, at) - w.o * this.t) % (2 * Math.PI) : 0; for (const m of this.materials) m.setVector4('uW' + i, { x: w.D.x * w.k, y: w.D.y * w.k, z: w.D.z * w.k, w: w.p }); });
     const A = this.live ? this.w.map((w) => w.a * this.k * this.calm) : [0, 0, 0, 0]; for (const m of this.materials) { m.setVector4('uWA', { x: A[0], y: A[1], z: A[2], w: A[3] }); m.setFloat('uFoam', this.live ? this.foam * this.k * this.calm : 0); }
+    if (near) this._ripple(at, d, A);
+  }
+  /** Wakes, rings and the wind's small waves. The same numbers go to the card and to lift(). */
+  _ripple(at, up, A) {
+    const R = this.ripples ??= new Ripples(), r = R.pack(at, up, this.t), rain = this.weather?.now.rain ?? 0, wind = this.air?.length() || windFromWaves(2 * A.reduce((s, a) => s + a, 0)) || 3;
+    const fine = detailWaves(this.w.map((w, i) => ({ D: w.D, a: A[i], k: w.k })), up, wind * this.calm), dw = packDetail(fine, at, this.t, this.dw ??= new Float32Array(MAX_DETAIL * 4)), o = this.optics ??= waterOptics(0.4);
+    for (const m of this.materials) { m.setArray4('uRipA', r.A); m.setArray4('uRipB', r.B); m.setFloats('uRipS', r.S); m.setFloat('uRipCount', r.count); m.setVector3('uRipE', new Vector3(...r.E)); m.setVector3('uRipN', new Vector3(...r.N)); m.setArray4('uDW', dw); m.setFloat('uDSteep', fine.steep); m.setFloat('uRain', Math.min(1, rain / 4)); m.setVector3('uWaterK', new Vector3(...o.K)); m.setVector3('uWaterDeep', new Vector3(...o.deep)); }
   }
   /** Lifts a spot on flat water to the wave there. Waves get lower where it is shallow. */
   lift(g, d) {
-    if (!this.live) return g; const p = d.scale(g.r), away = Vector3.Distance(p, this.cam); if (away > 700) return g; const H = this.w.reduce((s, w) => s + w.a, 0), deep = Math.min(1, Math.max(0, (-unpack(this.home.terrain.height(d.x, d.y, d.z)) - 1) / (H * 2 + 1))), t = Math.min(1, Math.max(0, (700 - away) / 450)), f = deep * this.k * this.calm * t * t * (3 - 2 * t);
-    let h = 0; const n = d.clone(); for (const w of this.w) { if (!w.a) continue; const q = (w.k * dot(w.D, p) - w.o * this.t) % (2 * Math.PI); h += w.a * f * Math.sin(q); n.subtractInPlace(w.D.scale(w.a * w.k * f * Math.cos(q))); } g.r += h; g.n = n.normalize(); return g;
+    const stirred = this.ripples?.list.length; if (!this.live && !stirred) return g; const p = d.scale(g.r), away = Vector3.Distance(p, this.cam); if (away > 700) return g; const H = this.w.reduce((s, w) => s + w.a, 0), deep = Math.min(1, Math.max(0, (-unpack(this.home.terrain.height(d.x, d.y, d.z)) - 1) / (H * 2 + 1))), t = Math.min(1, Math.max(0, (700 - away) / 450)), f = deep * this.k * this.calm * t * t * (3 - 2 * t);
+    let h = 0; const n = d.clone(); for (const w of this.w) { if (!w.a) continue; const q = (w.k * dot(w.D, p) - w.o * this.t) % (2 * Math.PI); h += w.a * f * Math.sin(q); n.subtractInPlace(w.D.scale(w.a * w.k * f * Math.cos(q))); } if (stirred) { const under = Math.min(1, Math.max(0, -unpack(this.home.terrain.height(d.x, d.y, d.z)) - 1)); h += this.ripples.height(p) * under * t * t * (3 - 2 * t); }
+    g.r += h; g.n = n.normalize(); return g;
   }
   /** Ice is ground: you can walk, drive and land on it. */
   ground(g, d) { const w = this.lift(g, d); if (this.icy > 0 && Vector3.Distance(d.scale(g.r), this.cam) < 6000 && this.ice.solid(d, this.home.R)) { w.liquid = false; w.ice = true; } return w; }

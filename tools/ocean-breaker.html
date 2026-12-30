@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Breaker preview</title><style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#8aa6c4}</style></head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+  // /tools/ocean-breaker.html?view=side|tube|front|back|top|under&t=3.5&play=1&sea=real
+  // In the console: seek(t), view(name), play(true). The sea here is a plain stub; &sea=real takes src/oceanWaves.js if it loads.
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, VertexBuffer } from '/src/babylon.js';
+  import { Breaker } from '/src/breaker.js';
+  const params = new URLSearchParams(location.search), canvas = document.getElementById('c');
+  const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
+  scene.clearColor = new Color4(0.73, 0.81, 0.89, 1);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.05; camera.maxZ = 3000;
+
+  const H = 2.2, L = 40, C = 5, K = 2 * Math.PI / L, smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let seaFn = (sea, bathy, x, z, t) => {
+    const u = (Math.cos(K * (x - C * t)) + 1) / 2, breaking = u > 0.6 ? Math.max(0, 1 - Math.abs(z + 14) / 48) * smooth(-24, -16, z) : 0;
+    return { x, y: H * (u ** 2.2 - 0.33), z, H, h: 2.6, c: C, breaking, age: 0, dirx: 1, dirz: 0 };
+  };
+  let sea = null, bathy = null, note = 'stub';
+  if (params.get('sea') === 'real') try {
+    const o = await import(/* @vite-ignore */ '/src/oceanWaves.js');
+    sea = o.makeSea({ height: 1.8, period: 10, dir: 0, windSpeed: 4, windDir: Math.PI }, 3);
+    // A beach: 7 m of water at x = -60, dry from x = 80.
+    const size = 161, cell = 2, x0 = -160, z0 = -160, data = new Float32Array(size * size);
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) data[j * size + i] = (80 - (x0 + i * cell)) * 0.05;
+    bathy = { size, cell, x0, z0, data }; o.prepare?.(sea, bathy); seaFn = o.sample; note = 'oceanWaves';
+  } catch (e) { note = String(e); }
+
+  const impacts = [];
+  let br, time = 0;
+  const make = () => { br?.dispose(); impacts.length = 0; br = new Breaker(scene, seaFn, { onImpact: (i) => impacts.push(i), env: {} }); br.setEnv({ windSpeed: 4, windDir: Math.PI }); window.br = br; };
+  make();
+
+  // The plain sea, cut under the breaker, drawn with the same water.
+  const X0 = -40, Z0 = -40, STEP = 0.4, NX = 221, NZ = 201, V = NX * NZ;
+  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), col = new Float32Array(V * 4), uv = new Float32Array(V * 2), idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
+  let n = 0;
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = j * NX + i; col.set([3, 0, 1, 1], v * 4); uv.set([Z0 + j * STEP, X0 + i * STEP], v * 2); if (i < NX - 1 && j < NZ - 1) { idx.set([v, v + NX, v + 1, v + NX, v + NX + 1, v + 1], n); n += 6; } }
+  const water = new Mesh('sea', scene); Object.assign(new VertexData(), { positions: pos, normals: nor, colors: col, uvs: uv, indices: idx }).applyToMesh(water, true); water.setVerticesData('fray', new Float32Array(V), false, 1); water.alwaysSelectAsActiveMesh = true; water.alphaIndex = 1;
+  let shift = 0, follow = 0;
+  const drawSea = () => {
+    water.material = br.material; shift = Math.round(follow / STEP) * STEP;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const v = (j * NX + i) * 3, s = seaFn(sea, bathy, X0 + shift + i * STEP, Z0 + j * STEP, time);
+      pos[v] = s.x; pos[v + 2] = s.z; pos[v + 1] = br.carve(s.x, s.z, s.y); uv[(j * NX + i) * 2 + 1] = X0 + shift + i * STEP;
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const a = (j * NX + Math.min(NX - 1, i + 1)) * 3, b = (j * NX + Math.max(0, i - 1)) * 3, c = (Math.min(NZ - 1, j + 1) * NX + i) * 3, d = (Math.max(0, j - 1) * NX + i) * 3, v = (j * NX + i) * 3;
+      const sx = (pos[a + 1] - pos[b + 1]) / Math.max(0.1, pos[a] - pos[b]), sz = (pos[c + 1] - pos[d + 1]) / Math.max(0.1, pos[c + 2] - pos[d + 2]), l = Math.hypot(sx, 1, sz);
+      nor[v] = -sx / l; nor[v + 1] = 1 / l; nor[v + 2] = -sz / l;
+    }
+    water.updateVerticesData(VertexBuffer.PositionKind, pos); water.updateVerticesData(VertexBuffer.NormalKind, nor); water.updateVerticesData(VertexBuffer.UVKind, uv);
+  };
+
+  // (With &sea=real the view picks a lip that is in the air; try &t=7.)
+  // Where to look: the crest that started at x = 0, and the place along it that is throwing now.
+  let current = params.get('view') ?? 'side';
+  const peel = () => Math.min(22, -14 + C * Math.max(0, time - 1));
+  const VIEWS = {
+    side: (x, z) => [[x + 7.5, 2.0, z + 7.5], [x + 0.8, 0.7, z - 2.5], 0.75],
+    tube: (x, z) => [[x + 1.75, 0.55, z - 1.6], [x + 0.9, 0.75, z - 9], 1.15],
+    front: (x, z) => [[x + 17, 4.5, z + 12], [x, 0.5, z - 5], 0.8],
+    back: (x, z) => [[x - 13, 6, z + 8], [x + 3, 0, z - 5], 0.8],
+    top: (x, z) => [[x + 2, 45, z - 6], [x + 2.1, 0, z - 6], 0.8],
+    under: (x, z) => [[x + 9, -1.4, z - 3], [x + 1, -0.6, z - 6], 0.9],
+  };
+  const place = () => {
+    let x = C * time, z = peel();
+    if (note === 'oceanWaves') {
+      // Look at the biggest lip in the air.
+      const n = br.nodes.filter((q) => q.start !== null && q.section && time > q.start + 0.35 && time < q.start + q.Tf).sort((a, b) => b.smp.H - a.smp.H)[0];
+      if (n) { x = n.smp.x - 1; z = n.smp.z; }
+    }
+    const [p, t, fov] = (VIEWS[current] ?? VIEWS.side)(x, z);
+    camera.position.set(...p); camera.setTarget(new Vector3(...t)); camera.fov = fov;
+  };
+  // How long the breaker takes, for tuning: window.timing() gives the mean and 95th centile of the last updates, in ms.
+  const spent = [];
+  window.timing = () => { const a = [...spent].sort((x, y) => x - y); return { mean: a.reduce((x, y) => x + y, 0) / a.length, p50: a[a.length >> 1], p95: a[a.length * 0.95 | 0], n: a.length }; };
+  const step = (dt) => { time += dt; follow = note === 'oceanWaves' ? 35 : C * time; const t0 = performance.now(); br.update(sea, bathy, time, { x: follow, y: 2, z: 0 }); spent.push(performance.now() - t0); if (spent.length > 600) spent.shift(); };
+  window.seek = (t) => { make(); time = 0; br.update(sea, bathy, 0, { x: note === 'oceanWaves' ? 35 : 0, y: 2, z: 0 }); follow = note === 'oceanWaves' ? 35 : 0; while (time < t - 1e-6) step(1 / 60); drawSea(); place(); return { note, nodes: br.nodes.length, rows: br.used, particles: br.particles.count, impacts: impacts.length, knots: br.knots.length }; };
+  window.view = (name) => { current = name; place(); return name; };
+  let playing = params.has('play');
+  window.play = (on) => { playing = on; };
+  window.info = seek(+(params.get('t') ?? 3.5));
+  engine.runRenderLoop(() => { if (playing) { step(Math.min(0.05, engine.getDeltaTime() / 1000)); drawSea(); place(); } scene.render(); });
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

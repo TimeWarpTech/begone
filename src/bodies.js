@@ -1,4 +1,5 @@
 import { SMALL_WORLDS } from './smallworlds.js';
+import { AIRS, coefficients, refractivity } from './air.js';
 
 export const AU = 1.495978707e11, C = 299792458;
 const exp = (P0, H, T, M) => (h) => { const P = P0 * Math.exp(-h / H); return { T, P, rho: P * M / (8.314 * T) }; };
@@ -62,5 +63,14 @@ export const SOL = [
     air: giantAir(72, 20000, 0.85, 0.0026), atmo: { ray: [0.0012, 0.003, 0.0072], HR: 20, top: 200 },
     facts: 'The fastest winds in the solar system, over 2,000 km/h.' },
   ...SMALL_WORLDS,
-  { name: 'Sun', type: 'sun', R: 695700000, gravity: 274, facts: '5,500 °C at the surface, 15 million °C in the core. Your shield lets you fly inside; with safety off you melt.' },
+  { name: 'Sun', type: 'sun', R: 695700000, T: 5772, gravity: 274, facts: '5,500 °C at the surface, 15 million °C in the core. Your shield lets you fly inside; with safety off you melt.' },
 ];
+
+// The colour of the air comes from its gases (air.js). Haze and dust stay as written above. Venus keeps its hand numbers: light soaking through 92 bar of gas is more than they can tell.
+for (const d of SOL) {
+  if (!d.atmo || !AIRS[d.name]) continue; // small worlds with a little air keep theirs
+  // On a giant the pictures show a haze deck near 0.25 bar: only the gas above it is between you and the picture.
+  if (d.name !== 'Venus') { const { ray, HR } = coefficients(d.name), above = d.type === 'giant' ? 0.25 : 1; Object.assign(d.atmo, { ray: ray.map((x) => x * above), HR, above }); }
+  // How much the air bends light at the horizon: n - 1 and sqrt(pi R / 2 HR), 34 arcminutes on Earth. Capped, or the thick air of Venus would show you the back of your own head.
+  const F = Math.sqrt(Math.PI * d.R / 2000 / d.atmo.HR); d.bend = { N: Math.min(refractivity(d.name, 550), 0.03 / F), F };
+}

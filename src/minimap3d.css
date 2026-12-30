@@ -1,0 +1,4 @@
+/* The space map in the corner gets more room: three dimensions need it. Small and touch screens keep their size. */
+#mini.holo{width:224px;height:224px}
+@media(max-width:1000px),(max-height:640px){#mini.holo{width:150px;height:150px}}
+.touch #mini.holo{width:112px;height:112px}

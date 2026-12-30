@@ -4,6 +4,7 @@ import { Effect, Mesh, Vector3, VertexData } from './babylon.js';
 import { HEAD, shader } from './shaders.js';
 import { Q } from './quality.js';
 import { rng } from './noise.js';
+import { GALAXY_GLSL, galaxyShift, starShift } from './redshift.js';
 
 export const LY = 9.4607304725808e15, EDGE = 46.5e9; // the farthest light can have come from, in light years
 /** The fastest the warp drive goes. Even so the edge of what can be seen is more than half an hour away. */
@@ -16,6 +17,8 @@ const KIND = ['elliptical', 'lens-shaped', 'spiral', 'barred spiral', 'spiral', 
 /** Warmth of a star from its colour (Ballesteros). */
 const heat = (ci) => 4600 * (1 / (0.92 * ci + 1.7) + 1 / (0.92 * ci + 0.62));
 const tint = (ci) => { const w = Math.min(1, Math.max(0, (ci + 0.3) / 1.9)); return w < 0.4 ? [0.68 + w * 0.8, 0.8 + w * 0.45, 1] : [1, 0.98 - (w - 0.4) * 0.55, 1 - (w - 0.4) * 1.05]; };
+/** Magnitudes a galaxy [kind, index, place, data] loses to the stretching of its light over `d` light years. */
+const lost = (q, d) => galaxyShift(d, q[3].t, q[0] === 'gen' ? 0 : Math.hypot(...q[2])).dm;
 const count = (x) => (x < 100 ? Number(x.toPrecision(2)).toString() : Math.round(Number(x.toPrecision(3))).toLocaleString('en'));
 export const lightYears = (d) => (d >= 1e9 ? `${count(d / 1e9)} billion light years` : d >= 1e6 ? `${count(d / 1e6)} million light years` : `${count(d)} light years`);
 
@@ -28,11 +31,12 @@ Effect.ShadersStore.nearstarsVertexShader = VS('attribute vec4 color;', '', `vec
 Effect.ShadersStore.nearstarsFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC; void main(){ float g = exp(-dot(vU, vU) * .5) - .0111; if (g <= 0.) discard; gl_FragColor = vec4(vC * g, 1.); gl_FragDepthEXT = .99998; }`;
 
 // A galaxy far away: the ellipse you see of its disc, with arms when it is large enough.
-Effect.ShadersStore.galaxiesVertexShader = VS('attribute vec3 normal; attribute vec4 color;', 'varying vec4 vK; uniform vec4 uWrap; uniform float uGlitch;', `vec3 v = position - uAt; if (uWrap.x > 0.) v = mod(v + uWrap.x * .5, uWrap.x) - uWrap.x * .5; float d = max(length(v), 1e-7), R = color.r * .001; vec3 p = v / d;
-  float ang = R * 1.3 / d, s = max(ang, ${PX * 2}), face = dot(normal, p), t = color.g; vec3 a = cross(normal, p); a = length(a) < .02 ? normalize(cross(p, vec3(.3,.9,.1))) : normalize(a); vec3 b = cross(p, a);
+Effect.ShadersStore.galaxiesVertexShader = VS('attribute vec3 normal; attribute vec4 color;', 'varying vec4 vK; uniform vec4 uWrap; uniform float uGlitch;' + GALAXY_GLSL, `vec3 v = position - uAt; if (uWrap.x > 0.) v = mod(v + uWrap.x * .5, uWrap.x) - uWrap.x * .5; float d = max(length(v), 1e-7), R = color.r * .001; vec3 p = v / d;
+  vec4 rs = redshift(d, uWrap.x > 0. ? 0. : length(position), color.g); // invented galaxies were measured nowhere
+  float ang = R * 1.3 / d * rs.w, s = max(ang, ${PX * 2}), face = dot(normal, p), t = color.g; vec3 a = cross(normal, p); a = length(a) < .02 ? normalize(cross(p, vec3(.3,.9,.1))) : normalize(a); vec3 b = cross(p, a);
   float thin = s > ang ? 1. : t < .5 ? color.a : max(.17, abs(face)), k = pow(ang / s, .6) * uGain * 1.5 * (1. - smoothstep(.55, 1.3, ang)); // the one you are in is drawn star by star instead
   if (uWrap.x > 0.) k *= smoothstep(uWrap.x * .5, uWrap.x * .36, d) * smoothstep(${F(REAL * 0.6 / 1e6)}, ${F(REAL / 1e6)}, length(v + uWrap.yzw)); if (k < .004) s = 0.;
-  vK = vec4(t, color.b, clamp((ang / ${PX} - 5.) / 12., 0., 1.), sign(face)); vC = mix(mix(vec3(.62,.74,1.1), vec3(1.05,.86,.66), t < 1.5 ? 1. : t < 3.5 ? .55 : .15), vec3(.1,1.,.3), uGlitch) * k; ${OUT('p + (a * uv.x + b * uv.y * thin) * s * 1.15')}`);
+  vK = vec4(t, color.b, clamp((ang / ${PX} - 5.) / 12., 0., 1.), sign(face)); vC = mix(mix(vec3(.62,.74,1.1), vec3(1.05,.86,.66), t < 1.5 ? 1. : t < 3.5 ? .55 : .15), vec3(.1,1.,.3), uGlitch) * k * rs.xyz; ${OUT('p + (a * uv.x + b * uv.y * thin) * s * 1.15')}`);
 Effect.ShadersStore.galaxiesFragmentShader = HEAD + `varying vec2 vU; varying vec3 vC; varying vec4 vK;
 void main(){ float r = length(vU); if (r > 1.) discard; float core = exp(-r * r * 60.) + .35 * exp(-r * 9.), g = exp(-r * 3.6) * smoothstep(1., .55, r); vec3 c = vC;
   if (vK.z > 0. && vK.x > 1.5) { vec2 p = vU; float a = atan(p.y * vK.w, p.x) + vK.y * 6.28, arms = .5 + .5 * cos(2. * a - log(r + .04) * 6.), n = fbm(vec3(p * 6., vK.y * 40.)); if (vK.x > 5.5) arms = smoothstep(.35, .65, n); float bar = vK.x == 3. || vK.x == 5. ? exp(-pow(abs(dot(p, vec2(cos(vK.y * 6.28), sin(vK.y * 6.28)))) * 14., 2.)) * smoothstep(.34, .2, r) : 0.;
@@ -63,8 +67,8 @@ export class Cosmos {
   thing(kind, i, p, g) {
     const key = kind === 'gen' ? `gen${i}:${p.map((v) => Math.round(v / 1e6))}` : kind + i; let t = this.things.get(key); if (t) return t; const self = this;
     if (kind === 'star' || kind === 'sun') {
-      const sun = kind === 'sun', ci = sun ? 0.65 : this.sC[i], M = sun ? 4.83 : this.sM[i], dwarf = !sun && M > 9, T = dwarf ? Math.max(2300, 3850 - (M - 9) * 125) : Math.min(38000, Math.max(2400, heat(ci))), x = Math.log10(T), bc = dwarf ? -1.2 - (M - 9) * 0.4 : T < 4800 ? -0.35 - 4.2 * ((4800 - T) / 2400) ** 1.6 : T > 7500 ? -0.05 - 9.5 * (x - 3.875) ** 1.25 : -0.08, L = 10 ** (-0.4 * (M + bc - 4.75)), R = sun ? 1 : Math.sqrt(L) * (5772 / T) ** 2, at = sun ? [0, 0, 0] : [0, 1, 2].map((k) => this.sp[i * 3 + k]), d = Math.hypot(...at);
-      t = { name: sun ? 'Sun' : this.names.stars[i], R: R * 6.957e8, p: at, def: { type: 'sun', lum: L, tint: tint(ci) }, facts: sun ? 'Our own star' : `${this.sU[i] ? 'Too far away to measure well, more than 1,000 light years' : `${lightYears(d)} from the Sun`}. ${Math.round(T / 100) * 100 - 270} °C hot, ${R < 0.95 ? `${count(R)} times` : R < 1.05 ? 'about' : `${count(R)} times`} as wide as the Sun and ${L < 0.01 ? 'much fainter' : L < 0.95 ? `with ${count(L)} times its light` : `${count(L)} times as bright`}` };
+      const sun = kind === 'sun', ci = sun ? 0.65 : this.sC[i], M = sun ? 4.83 : this.sM[i], dwarf = !sun && M > 9, T = dwarf ? Math.max(2300, 3850 - (M - 9) * 125) : Math.min(38000, Math.max(2400, heat(ci))), x = Math.log10(T), bc = dwarf ? -1.2 - (M - 9) * 0.4 : T < 4800 ? -0.35 - 4.2 * ((4800 - T) / 2400) ** 1.6 : T > 7500 ? -0.05 - 9.5 * (x - 3.875) ** 1.25 : -0.08, L = 10 ** (-0.4 * (M + bc - 4.75)), R = sun ? 1 : Math.sqrt(L) * (5772 / T) ** 2, at = sun ? [0, 0, 0] : [0, 1, 2].map((k) => this.sp[i * 3 + k]), d = Math.hypot(...at), clear = starShift(at, at).rgb; // up close the dust of the way from home is gone
+      t = { name: sun ? 'Sun' : this.names.stars[i], R: R * 6.957e8, p: at, def: { type: 'sun', lum: L, T, tint: tint(ci).map((v, k) => v * clear[k]) }, facts: sun ? 'Our own star' : `${this.sU[i] ? 'Too far away to measure well, more than 1,000 light years' : `${lightYears(d)} from the Sun`}. ${Math.round(T / 100) * 100 - 270} °C hot, ${R < 0.95 ? `${count(R)} times` : R < 1.05 ? 'about' : `${count(R)} times`} as wide as the Sun and ${L < 0.01 ? 'much fainter' : L < 0.95 ? `with ${count(L)} times its light` : `${count(L)} times as bright`}` };
     } else {
       g ??= kind === 'milky' ? this.milky : this.gal[i]; const known = this.names.galaxies[i], own = kind === 'gen', name = g.name ?? (own ? 'Unnamed galaxy' : known?.[0] ?? `${g.id < 0 ? 'IC' : 'NGC'} ${Math.abs(g.id)}`), at = p ?? g.p, d = Math.hypot(...at), mass = HOLES[name] ?? HOLES[`NGC ${g.id}`];
       t = { name, galaxy: g, hole: g.t === 6 || name === 'Triangulum Galaxy' || name === 'Triangulum Pinwheel' ? 0 : mass ?? 10 ** (6.2 + Math.max(0, -g.M - 18) * 0.62), sure: !!mass, R: g.R * LY, p: at, def: { type: 'galaxy' }, facts: kind === 'milky' ? 'Our own galaxy, with a few hundred billion stars. The Sun goes around it once in 230 million years' : own ? `Nobody has named this one. It is invented: no survey gets this far. The real universe has even more galaxies than you see here. ${lightYears(d)} from home` : `${KIND[g.t][0] === 'e' || KIND[g.t][0] === 'i' ? 'An' : 'A'} ${KIND[g.t]} galaxy ${lightYears(d)} away, ${count(g.R * 2 / 1000)},000 light years wide. The light you see at home left it ${d < 1e6 ? count(d) : d < 1e9 ? count(d / 1e6) + ' million' : count(d / 1e9) + ' billion'} years ago` };
@@ -77,7 +81,7 @@ export class Cosmos {
   around(at) {
     const l = [this.thing('sun', 0)], add = (t) => { if (t && !l.includes(t)) l.push(t); }, n = this.near; if (n) { add(n.thing); add(n.galaxy); add(this.holeOf(n.galaxy)); }
     if (Math.hypot(...at) < 30000) { const q = []; for (let i = 0; i < this.n; i++) q.push([Math.hypot(this.sp[i * 3] - at[0], this.sp[i * 3 + 1] - at[1], this.sp[i * 3 + 2] - at[2]), i]); q.sort((a, b) => a[0] - b[0]); for (const [, i] of q.slice(0, 3)) add(this.thing('star', i)); }
-    const g = []; for (const q of this.galaxies(at)) g.push([q[3].M + 5 * Math.log10(Math.max(1, dist(q[2], at))), q]); g.sort((a, b) => a[0] - b[0]); for (const [, q] of g.slice(0, 5)) add(this.thing(...q)); return l;
+    const g = []; for (const q of this.galaxies(at)) { const d = Math.max(1, dist(q[2], at)); g.push([q[3].M + 5 * Math.log10(d) + lost(q, d), q]); } g.sort((a, b) => a[0] - b[0]); for (const [, q] of g.slice(0, 5)) add(this.thing(...q)); return l;
   }
   named(name) { const l = this.names; let i = l.stars.indexOf(name); if (i >= 0) return this.thing('star', i); for (const k in l.galaxies) if (l.galaxies[k][0] === name) return this.thing('galaxy', +k); return name === 'Milky Way' ? this.thing('milky', 0) : name === 'Sun' ? this.thing('sun', 0) : null; }
   /** Stars and galaxies people know by name, for the search. */
@@ -103,9 +107,9 @@ export class Cosmos {
   }
   /** What you look at: the brightest thing close to this direction. `far`: outside the solar system, where galaxies are easier to see. */
   pick(way, at, far) {
-    let best = null, bs = 1.4; const see = (p, M, lim) => { const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], l = Math.hypot(x, y, z), c = (x * way[0] + y * way[1] + z * way[2]) / l; if (!(c > 0.9985) || l < 0.02) return 9; const m = M + 5 * Math.log10(l / 32.6156); return m > lim ? 9 : Math.acos(Math.min(1, c)) / 0.035 + Math.max(0, m) * 0.045; };
-    if (Math.hypot(...at) < 30000) for (let i = 0; i < this.n; i++) { const s = see([this.sp[i * 3], this.sp[i * 3 + 1], this.sp[i * 3 + 2]], this.sM[i], 6.8); if (s < bs) { bs = s; best = ['star', i]; } } if (far) { const s = see([0, 0, 0], 4.83, 9); if (s < bs) { bs = s; best = ['sun', 0]; } }
-    for (const q of this.galaxies(at)) { const s = see(q[2], q[3].M, far ? 17 : 6); if (s < bs) { bs = s; best = q; } } return best && this.thing(...best);
+    let best = null, bs = 1.4; const dust = (l, p) => starShift(at, p).dm; const see = (p, M, lim, dim) => { const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], l = Math.hypot(x, y, z), c = (x * way[0] + y * way[1] + z * way[2]) / l; if (!(c > 0.9985) || l < 0.02) return 9; const m = M + 5 * Math.log10(l / 32.6156) + dim(l, p); return m > lim ? 9 : Math.acos(Math.min(1, c)) / 0.035 + Math.max(0, m) * 0.045; };
+    if (Math.hypot(...at) < 30000) for (let i = 0; i < this.n; i++) { const s = see([this.sp[i * 3], this.sp[i * 3 + 1], this.sp[i * 3 + 2]], this.sM[i], 6.8, dust); if (s < bs) { bs = s; best = ['star', i]; } } if (far) { const s = see([0, 0, 0], 4.83, 9, dust); if (s < bs) { bs = s; best = ['sun', 0]; } }
+    for (const q of this.galaxies(at)) { const s = see(q[2], q[3].M, far ? 17 : 6, (l) => lost(q, l)); if (s < bs) { bs = s; best = q; } } return best && this.thing(...best);
   }
   /** Everything that is drawn now, for a picture of the sky. */
   get drawn() { return Object.values(this.meshes).filter((m) => m.isEnabled()); }
@@ -123,6 +127,12 @@ export class Cosmos {
       const k = cloud ? (mid ? 0.075 : 0.05) * Math.exp(-Math.hypot(x, z) * 1.5) * (lite ? 2 : 1) : 0.5 + 2.2 * r() ** 5; P.set([x, y, z], i * 3); C.set([w[0] * k, w[1] * k, w[2] * k, cloud ? (mid ? 0.05 : 0.035) + r() * 0.05 : 0.001], i * 4);
     } return this._mesh('starcloud', n, P, C, null, ['uX', 'uN', 'uZ']);
   }
+  /** The colour and brightness of the near stars through the dust, seen from `at`. Done again after 200 light years, a part each frame. */
+  _redden(at) {
+    const j = this.shade, n = this.n + 1; if (j.i >= n) { if (dist(j.at, at) < 200) return; j.at = [...at]; j.i = 0; }
+    for (const end = Math.min(n, j.i + 1000); j.i < end; j.i++) { const i = j.i, sun = i === this.n, s = starShift(j.at, sun ? [0, 0, 0] : [this.sp[i * 3], this.sp[i * 3 + 1], this.sp[i * 3 + 2]]); j.C.set([...tint(sun ? 0.65 : this.sC[i]).map((v, k) => v * s.rgb[k]), (sun ? 4.83 : this.sM[i]) + s.dm], i * 4); }
+    if (j.i === n) this.meshes.stars.setVerticesData('color', four(j.C, 4, n), true);
+  }
   /**
    * `at`: the eye in light years, `cam`: the eye in the drawn world, `turn`: star axes to game axes, `dim`: how much starlight the air lets through,
    * `deep`: outside the solar system. Returns how much of the painted sky of home is still right here.
@@ -133,8 +143,8 @@ export class Cosmos {
     const set = (m, on, p, gain) => { m.setEnabled(on); if (!on) return; const q = m.material; m.position.copyFrom(cam); q.setMatrix('uTurn', turn); q.setVector3('uAt', p); q.setFloat('uGain', gain); return q; }, V = (k, f = (v) => v) => new Vector3(f(at[0]) / k, f(at[1]) / k, f(at[2]) / k), glitch = Math.min(1, Math.max(0, (far / EDGE - 0.93) / 0.07));
     for (const [m, on] of [[M.few, !deep && dim > 0.02], [M.gal, deep && far < 3e9]]) { const q = set(m, on, V(1e6), G * dim); if (q) { q.setVector4('uWrap', { x: 0, y: 0, z: 0, w: 0 }); q.setFloat('uGlitch', glitch); } }
     if (!deep) { M.stars?.setEnabled(false); M.gen?.setEnabled(false); M.disc?.setEnabled(false); M.ball?.setEnabled(false); return 1; }
-    if (!M.stars) { const n = this.n + 1, P = new Float32Array(n * 3), C = new Float32Array(n * 4); P.set(this.sp); for (let i = 0; i < n; i++) C.set([...tint(i < this.n ? this.sC[i] : 0.65), i < this.n ? this.sM[i] : 4.83], i * 4); M.stars = this._mesh('nearstars', n, P, C, null, []); }
-    set(M.stars, far < 60000, V(1), 1);
+    if (!M.stars) { const n = this.n + 1, P = new Float32Array(n * 3), C = new Float32Array(n * 4); P.set(this.sp); for (let i = 0; i < n; i++) C.set([...tint(i < this.n ? this.sC[i] : 0.65), i < this.n ? this.sM[i] : 4.83], i * 4); M.stars = this._mesh('nearstars', n, P, C, null, []); this.shade = { at: [0, 0, 0], i: n, C }; }
+    if (set(M.stars, far < 60000, V(1), 1)) this._redden(at);
     if (far > REAL * 0.3) { M.gen ??= this._mesh('galaxies', ...this._field(this.gen, 1e6), ['uWrap', 'uGlitch']); const q = set(M.gen, true, V(1e6, (v) => ((v % BOX) + BOX) % BOX), 2); q.setVector4('uWrap', { x: BOX / 1e6, y: at[0] / 1e6, z: at[1] / 1e6, w: at[2] / 1e6 }); q.setFloat('uGlitch', glitch); } else M.gen?.setEnabled(false);
     // The galaxy around you, star cloud by star cloud.
     const n = this.near?.galaxy, own = n?.kind === 'milky', on = !!n && this.near.inside < 9 && (!own || away > 0.01), ball = n?.galaxy.t === 0, m = on ? (ball ? M.ball ??= this._cloud(true) : M.disc ??= this._cloud(false)) : null; if (M.disc !== m) M.disc?.setEnabled(false); if (M.ball !== m) M.ball?.setEnabled(false);

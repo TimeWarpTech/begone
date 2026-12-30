@@ -65,58 +65,9 @@ export function propTemplates(scene) {
   };
 }
 
-export function buildShip(scene) {
-  const root = new TransformNode('ship', scene);
-  const hull = mat(scene, 'hull', '#e4e2dc', { spec: 0.35 }), dark = mat(scene, 'hullDark', '#39414d', { spec: 0.25 });
-  const trim = mat(scene, 'trim', '#e2622b', { spec: 0.2 }), glass = mat(scene, 'glass', '#123248', { spec: 1, power: 120 });
-  const fire = mat(scene, 'fire', '#000000', { emit: '#7fd4ff', alpha: 0.85 }), core = mat(scene, 'core', '#000000', { emit: '#e8faff' });
-  const add = (m, material, x, y, z) => { m.material = material; m.parent = root; m.position.set(x, y, z); return m; };
-  const flat = (m) => { m.convertToFlatShadedMesh(); return m; };
-
-  // Fuselage: a turned profile laid along +Z and slightly flattened.
-  const prof = [[0, -4], [0.95, -3.9], [1.25, -2.5], [1.35, -0.5], [1.15, 1.6], [0.7, 3.6], [0.28, 5], [0, 5.3]].map(([r, y]) => new Vector3(r, y, 0));
-  const body = add(flat(MeshBuilder.CreateLathe('body', { shape: prof, tessellation: 12, sideOrientation: Mesh.DOUBLESIDE }, scene)), hull, 0, 0, 0);
-  body.rotation.x = Math.PI / 2; body.scaling.z = 0.78;
-  const canopy = add(MeshBuilder.CreateSphere('canopy', { diameter: 1, segments: 12 }, scene), glass, 0, 0.72, 1.5);
-  canopy.scaling.set(1.35, 1.25, 3.2); canopy.rotation.x = 0.14;
-  add(MeshBuilder.CreateBox('spine', { width: 0.5, height: 0.4, depth: 3.2 }, scene), dark, 0, 1, -1.9);
-  add(MeshBuilder.CreateBox('belly', { width: 1.5, height: 0.35, depth: 4.6 }, scene), dark, 0, -0.95, -0.8);
-
-  const flames = [];
-  for (const s of [-1, 1]) {
-    // Swept wing: top and bottom outlines joined into a thin wedge.
-    const top = [[1, .1, 1], [5.2, -.25, -2], [5.2, -.25, -3.2], [1, .1, -3.2]], bot = top.map(([x, y, z]) => [x, y - (x < 2 ? .3 : .1), z]);
-    const pos = [...top, ...bot].flatMap(([x, y, z]) => [x * s, y, z]);
-    const idx = [0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1, 1,5,6, 1,6,2, 2,6,7, 2,7,3];
-    const vd = new VertexData(); vd.positions = pos; vd.indices = s > 0 ? idx : idx.slice().reverse();
-    vd.normals = []; VertexData.ComputeNormals(vd.positions, vd.indices, vd.normals);
-    const wing = new Mesh('wing', scene); vd.applyToMesh(wing); add(flat(wing), hull, 0, 0, 0);
-    wing.material = hull.clone('wingMat'); wing.material.backFaceCulling = false; wing.material.twoSidedLighting = true;
-    const stripe = add(MeshBuilder.CreateBox('stripe', { width: 0.5, height: 0.14, depth: 1.7 }, scene), trim, s * 4.6, -0.24, -2.5);
-    stripe.rotation.z = -s * 0.085;
-    const fin = add(MeshBuilder.CreateBox('fin', { width: 0.12, height: 1.5, depth: 1.3 }, scene), trim, s * 5.2, 0.25, -2.8);
-    fin.rotation.x = -0.35;
-    const eng = add(flat(MeshBuilder.CreateCylinder('eng', { height: 3.4, diameterTop: 1.15, diameterBottom: 1.4, tessellation: 12 }, scene)), dark, s * 1.75, 0, -2.5);
-    eng.rotation.x = Math.PI / 2;
-    const ring = add(MeshBuilder.CreateTorus('ring', { diameter: 1.25, thickness: 0.22, tessellation: 16 }, scene), trim, s * 1.75, 0, -0.85);
-    ring.rotation.x = Math.PI / 2;
-    const noz = add(MeshBuilder.CreateCylinder('noz', { height: 0.1, diameter: 1, tessellation: 16 }, scene), core, s * 1.75, 0, -4.22);
-    noz.rotation.x = Math.PI / 2;
-    const fl = add(MeshBuilder.CreateCylinder('flame', { height: 1, diameterTop: 0.95, diameterBottom: 0, tessellation: 12 }, scene), fire, s * 1.75, 0, -4.2);
-    fl.rotation.x = Math.PI / 2; fl.setPivotPoint(new Vector3(0, 0.5, 0)); fl.position.z = -4.7; flames.push(fl);
-  }
-  // Landing gear, folded away in flight.
-  const gear = new TransformNode('gear', scene); gear.parent = root;
-  for (const [x, z] of [[0, 2.6], [-1.9, -2], [1.9, -2]]) {
-    const leg = MeshBuilder.CreateCylinder('leg', { height: 1.5, diameter: 0.18 }, scene), pad = MeshBuilder.CreateCylinder('pad', { height: 0.14, diameter: 0.8, tessellation: 10 }, scene);
-    leg.material = pad.material = dark; leg.parent = pad.parent = gear; leg.position.set(x, -1.2, z); pad.position.set(x, -1.93, z);
-  }
-  return { root, flames, gear, canopy, hull, dark };
-}
-
 export function buildAstronaut(scene) {
   const root = new TransformNode('astro', scene);
-  const suit = mat(scene, 'suit', '#f1efe9', { spec: 0.15 }), dark = mat(scene, 'suitDark', '#4a5260'), org = mat(scene, 'suitTrim', '#e2622b');
+  const suit = mat(scene, 'suit', '#d5d2ca', { spec: 0.025, power: 12 }), dark = mat(scene, 'suitDark', '#4a5260', { spec: 0.03 }), org = mat(scene, 'suitTrim', '#e2622b', { spec: 0.05 });
   const visor = mat(scene, 'visor', '#e0a23c', { spec: 1, power: 90 }), fire = mat(scene, 'jet', '#000000', { emit: '#7fd4ff', alpha: 0.85 });
   const put = (m, material, parent, x, y, z) => { m.material = material; m.parent = parent; m.position.set(x, y, z); return m; };
   const box = (w, h, d) => MeshBuilder.CreateBox('b', { width: w, height: h, depth: d }, scene);

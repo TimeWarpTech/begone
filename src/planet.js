@@ -90,12 +90,15 @@ export class Planet {
   _again(n) { this.pool.idle({ body: this.name, f: n.f, l: n.l, i: n.i, j: n.j }, n, (d) => { if (!n.dead) this._fill(n, d); }); }
   /** Shows a field of trees: detailed close by, simple shapes further away. Returns the mesh in use. */
   show(p, on, far, at) {
-    const low = on && far && templates[p.name]?.low; if (low && !p.low) { const m = p.low = new Mesh(p.name, this.scene); low.applyToMesh(m); m.material = p.material; m.isPickable = false; m.doNotSyncBoundingInfo = m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', p.mats, 16, true); }
+    let low = on && far && templates[p.name]?.low;
+    // Far trees are flat pictures of the full tree, once the pictures are taken. Until then, the simple shapes.
+    const P = this.pictures; if (P && templates[p.name]?.low) { if (low && !P.templates.has(p.name)) P.template(p.name, templates[p.name].data); const flat = low && P.ready(p.name); if (flat && !p.flat) p.flat = P.layer(p.name, { matrices: p.mats, near: 1 }); if (p.flat) { p.flat.setEnabled(!!flat); if (flat) { put(p.flat, at); p.setEnabled(false); p.low?.setEnabled(false); return p.flat; } } }
+    if (low && !p.low) { const m = p.low = new Mesh(p.name, this.scene); low.applyToMesh(m); m.material = p.material; m.isPickable = false; m.doNotSyncBoundingInfo = m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', p.mats, 16, true); }
     const m = low ? p.low : p; p.setEnabled(on && m === p); p.low?.setEnabled(on && m === p.low); if (on) put(m, at); return m;
   }
   /** Is a ball around `v` (counted from the camera) inside the cone the camera sees? */
   sees(v, rad) { const w = this.view; if (!w) return true; const z = Vector3.Dot(v, w.f), l = v.lengthSquared(); return l < rad * rad || Math.sqrt(Math.max(0, l - z * z)) * w.c - z * w.s < rad * 1.05; }
-  discard(p) { p.low?.dispose(); p.dispose(); }
+  discard(p) { p.low?.dispose(); p.flat?.dispose(); p.dispose(); }
 
   /** The first six tiles. A world gets them when you come close enough to see it. */
   _begin() { if (!this.roots.length) for (let f = 0; f < 6; f++) { const n = this._node(f, 0, 0, 0, null); this.roots.push(n); this._request(n); } }
@@ -121,7 +124,7 @@ export class Planet {
   _fill(n, d) {
     const old = n.mesh && { mesh: n.mesh, props: n.props }; n.props = null; n.pruned = undefined; n.dem = d.dem;
     const e = d.rad, m = solid('tile', this.scene, { pos: d.pos, nor: d.nor, col: d.col, idx: INDEX, box: [-e, -e, -e, e, e, e] });
-    m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); m.flock = true; m.rad = d.rad; m.world = this; // culled in _walk, which is much cheaper
+    m.hasVertexAlpha = false; m.setVerticesData('dp', d.dp, false, 3); m.setVerticesData('hz0', d.hz0, false, 4); m.setVerticesData('hz1', d.hz1, false, 4); m.material = this.material; m.isPickable = false; m.setEnabled(false); m.alwaysSelectAsActiveMesh = true; m.doNotSyncBoundingInfo = true; m.geometry.clearCachedData(); m.flock = true; m.rad = d.rad; m.world = this; // culled in _walk, which is much cheaper
     n.mesh = m; n.C = new Vector3(...d.C); n.dir = n.C.normalizeToNew(); n.rad = d.rad; n.hi = d.hi; n.solids = d.solids; n.invented = d.invented;
     if (d.props) n.props = Object.entries(d.props).map(([kind, buf]) => {
       const t = kind === 'rock' ? (this.rockT ??= templates.rock(this.def.rock)) : templates[kind], p = new Mesh(kind, this.scene);

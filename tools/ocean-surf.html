@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Surf preview</title><style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#9db8d0}#i{position:fixed;left:8px;top:6px;font:12px monospace;color:#fff;text-shadow:0 1px 2px #000}</style></head>
+<body>
+<canvas id="c"></canvas><div id="i"></div>
+<script type="module">
+  // /tools/ocean-surf.html?view=beach|top|swash|low&t=seconds to run first&pause=1. In the console: view(name), advance(seconds).
+  // The sea outside the surf zone is a stand-in for oceanWaves.sample, and the impacts stand in for breaker.js.
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Effect, ShaderMaterial, Mesh, VertexData, RawTexture, Texture, Constants } from '/src/babylon.js';
+  import { Surf, surfTextures, SURF_GLSL, depthOf } from '/src/surf.js';
+  import { WATER_OPTICS_GLSL, waterOptics } from '/src/water.js';
+
+  // ---------- a beach with a sand bar, two gullies and a low basin behind a berm ----------
+  const bump = (x, z, cx, cz, rx, rz) => Math.exp(-(((x - cx) / rx) ** 2) - ((z - cz) / rz) ** 2);
+  const ground = (x, z) => { // height of the ground, sea at rest = 0
+    let y = x < 58 ? -(58 - x) * 0.072 : (x - 58) * 0.062;
+    y += 0.45 * bump(x, z, 36, 30, 5, 30) + 0.35 * bump(x, z, 39, 78, 5, 20);                 // bar, cut between
+    y -= 0.55 * bump(x, z + 0.22 * x, 58, 62, 17, 5) + 0.3 * bump(x, z - 0.3 * x, 62, 4, 12, 4); // gullies
+    y += 0.28 * bump(x, z, 64, 36, 3, 12);                                                    // berm
+    y -= 0.42 * bump(x, z, 70, 36, 4, 7);                                                     // basin behind it
+    y += 0.09 * Math.sin(x * 0.37 + 2 * Math.sin(z * 0.11)) * Math.sin(z * 0.29) + 0.04 * Math.sin(x * 0.9 + z * 0.7);
+    return y;
+  };
+  const SIZE = 193, CELL = 0.5, data = new Float32Array(SIZE * SIZE);
+  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) data[j * SIZE + i] = -ground(i * CELL, j * CELL);
+  const bathy = { size: SIZE, cell: CELL, x0: 0, z0: 0, data };
+
+  // ---------- the stand-in sea: swell in groups, plus a shorter wave across ----------
+  const TRAINS = [[0.27, 7.6, 0.02], [0.21, 6.5, -0.13], [0.07, 3.3, 0.45]].map(([a, T, dir]) => { const w = 2 * Math.PI / T, k = w / 5.2; return { a, w, kx: k * Math.cos(dir), kz: k * Math.sin(dir) }; });
+  const sample = (x, z, t) => {
+    const h = Math.max(0.1, depthOf(bathy, x, z)), shoal = Math.min(1.5, (3 / h) ** 0.25);
+    let y = 0; for (const q of TRAINS) y += q.a * Math.sin(q.w * t - q.kx * x - q.kz * z);
+    const H = 2 * Math.abs(y) * shoal, lim = 0.45 * h;
+    return { x, y: Math.max(-lim, Math.min(lim, y * shoal)), z, vx: 0, vy: 0, vz: 0, H, h, c: 5.2, breaking: h < 2 && y * shoal > 0.35 * h && y > 0.2 ? 1 : 0, age: 0, dirx: 1, dirz: 0 };
+  };
+
+  const surf = new Surf({ n: 128, cell: 0.75, x0: 0, z0: 0 });
+  surf.setBathymetry(bathy);
+  let time = 0, next = 0; const cost = { ms: 0, n: 0 };
+  const tick = (dt) => {
+    time += dt;
+    const a = performance.now(); surf.update(dt, time, sample); cost.ms += performance.now() - a; cost.n++;
+    // Stand-in for the lip hitting the water: where a crest stands over about 1 m of water, peeling along z.
+    if (time >= next) {
+      next = time + 0.12;
+      for (let zz = 2; zz < 96; zz += 3.5) { const z = zz + 2.2 * Math.sin(zz * 2.7 + time * 1.3), x = 41 + 4 * Math.sin(z * 0.09) + 2.5 * Math.sin(z * 0.31 + time * 0.23) + 3 * Math.sin(time * 0.7 + z * 0.3), s = sample(x, z, time - 0.06 * z); if (s.y > 0.3 && Math.sin(time * 9 + z * 2.3) > 0.2) surf.impact({ x: x + Math.sin(z * 7 + time * 5), z: z + Math.sin(time * 11 + z), t: time, energy: 500 + 3000 * (s.y - 0.3), vx: 3.5, vz: 0 }); }
+    }
+  };
+
+  // ---------- drawing ----------
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true }), scene = new Scene(engine);
+  scene.clearColor = new Color4(0.62, 0.72, 0.82, 1);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.3; camera.maxZ = 2000;
+  const tex = surfTextures({ RawTexture, Texture, Constants }, scene, surf);
+  const heights = new Float32Array(SIZE * SIZE * 4); for (let c = 0; c < SIZE * SIZE; c++) heights[4 * c] = -data[c];
+  const groundTex = RawTexture.CreateRGBATexture(heights, SIZE, SIZE, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT);
+  groundTex.wrapU = groundTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+
+  const f = (v) => v.toFixed(6);
+  const COMMON = `
+precision highp float;
+varying vec3 vW;
+uniform vec3 uEye;
+uniform sampler2D uGround;
+${SURF_GLSL}
+${WATER_OPTICS_GLSL}
+float groundY(vec2 p){ return texture2D(uGround, (p / ${f(CELL)} + .5) / ${f(SIZE)}).r; }
+const vec3 SUN = normalize(vec3(-.35, .62, .45)), SUNCOL = vec3(1.02, .96, .84), SKYCOL = vec3(.3, .4, .55);
+vec3 sky(vec3 d){ return mix(vec3(.62, .72, .82), vec3(.2, .38, .68), pow(clamp(d.y, 0., 1.), .55)); }
+vec3 sandColor(vec2 p){
+  float g = surfNoise(p * 9.), m = surfNoise(p * .7) , r = surfNoise(vec2(p.x * 3.1 + surfNoise(p * .8) * 2.5, p.y * .5));
+  return vec3(.52, .42, .27) * (.82 + .22 * m + .12 * (g - .5) + .08 * (r - .5));
+}
+vec3 outColor(vec3 c){ return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
+`;
+  const SEA = `
+float swell(vec2 p, float t){
+  float y = 0.;
+  ${TRAINS.map((q) => `y += ${f(q.a)} * sin(${f(q.w)} * t - ${f(q.kx)} * p.x - ${f(q.kz)} * p.y);`).join('\n  ')}
+  float h = max(.1, -groundY(p)), lim = .45 * h;
+  return clamp(y * min(1.5, pow(3. / h, .25)), -lim, lim);
+}
+float surfRule(vec2 p){ return surfInside(p) * surfFoam(p).a; }
+float seaY(vec2 p){ float w = surfRule(p); return mix(swell(p, uSurfTime), surfState(p).x, w); }
+`;
+  Effect.ShadersStore.wVertexShader = `${COMMON}${SEA}
+attribute vec3 position; uniform mat4 viewProjection;
+void main(){ vW = vec3(position.x, seaY(position.xz), position.z); gl_Position = viewProjection * vec4(vW, 1.); }`;
+  Effect.ShadersStore.wFragmentShader = `#extension GL_OES_standard_derivatives : enable
+${COMMON}${SEA}
+uniform float uDebug;
+void main(){
+  vec2 p = vW.xz; float foot = length(fwidth(vW.xz));
+  vec4 s = surfState(p), fm = surfFoam(p); float w = surfRule(p);
+  float depth = mix(swell(p, uSurfTime) - groundY(p), s.y, w);
+  if (w > .5 && s.y < .004) discard;
+  if (vW.y < groundY(p) - .01) discard;
+  float e = .35;
+  vec3 n = vec3(seaY(p - vec2(e, 0.)) - seaY(p + vec2(e, 0.)), 2. * e, seaY(p - vec2(0., e)) - seaY(p + vec2(0., e)));
+  // Fine ripples that drift with the water.
+  vec2 q = p * 1.7 - s.zw * uSurfTime * .3, r = p * 4.3 + vec2(uSurfTime * .5, -uSurfTime * .3);
+  float amp = smoothstep(.02, .4, depth) * smoothstep(.5, .05, foot);
+  n.xz += (vec2(surfNoise(q + uSurfTime * .6), surfNoise(q.yx - uSurfTime * .5)) - .5) * .11 * amp + (vec2(surfNoise(r), surfNoise(r.yx + 4.)) - .5) * .07 * amp;
+  n = normalize(n);
+  vec3 rd = normalize(vW - uEye);
+  vec3 path = waterToFloor(rd, n, vec3(0., 1., 0.), max(0., depth));
+  vec2 at = p + path.xz;
+  vec3 floorCol = surfWetSand(sandColor(at), 1.);
+  vec3 body = waterLook(floorCol, path, vec3(0., 1., 0.), SUN) * (SUNCOL * SUN.y + SKYCOL * .9) * 1.25;
+  float fr = waterFresnel(dot(-rd, n));
+  vec3 refl = reflect(rd, n); refl.y = abs(refl.y);
+  float glint = pow(max(0., dot(refl, SUN)), 260.) * 3.;
+  vec3 col = mix(body, sky(refl), fr) + SUNCOL * glint * smoothstep(0., .05, depth);
+  float cover = surfFoamCover(p, s.zw, fm.rg, foot) * surfInside(p);
+  col = mix(col, surfFoamColor(p, n, SUN, SUNCOL * .78, SKYCOL * .75, cover), cover * .96);
+  // The very edge of the sheet thins into the sand.
+  float edge = smoothstep(.003, .03, depth);
+  col = mix(surfWetSand(sandColor(p), 1.) * (SUNCOL * SUN.y + SKYCOL * .7) + sky(refl) * .06, col, max(edge, cover));
+  if (uDebug > .5) col = vec3(fm.r, fm.g, s.y * .3);
+  gl_FragColor = vec4(outColor(col), 1.);
+}`;
+  Effect.ShadersStore.gVertexShader = `${COMMON}
+attribute vec3 position, normal; varying vec3 vN; uniform mat4 viewProjection;
+void main(){ vW = position; vN = normal; gl_Position = viewProjection * vec4(position, 1.); }`;
+  Effect.ShadersStore.gFragmentShader = `#extension GL_OES_standard_derivatives : enable
+${COMMON}
+varying vec3 vN;
+void main(){
+  vec2 p = vW.xz; float foot = length(fwidth(vW.xz));
+  vec4 fm = surfFoam(p); float wet = fm.b * surfInside(p);
+  vec3 n = normalize(vN);
+  vec3 alb = surfWetSand(sandColor(p), wet);
+  vec3 col = alb * (SUNCOL * max(0., dot(n, SUN)) + SKYCOL * .7);
+  vec3 rd = normalize(vW - uEye), refl = reflect(rd, n);
+  col = mix(col, sky(refl), waterFresnel(dot(-rd, n)) * smoothstep(.55, 1., wet) * .7);
+  float cover = surfFoamCover(p, vec2(0.), fm.rg, foot) * surfInside(p);
+  col = mix(col, surfFoamColor(p, n, SUN, SUNCOL * .78, SKYCOL * .75, cover), cover * .9);
+  gl_FragColor = vec4(outColor(col), 1.);
+}`;
+  const uniforms = ['viewProjection', 'uEye', 'uSurfBox', 'uSurfTime', 'uWaterK', 'uWaterDeep', 'uDebug'], samplers = ['uSurfState', 'uSurfFoam', 'uGround'];
+  const material = (name, attributes) => { const m = new ShaderMaterial(name, scene, { vertex: name, fragment: name }, { attributes, uniforms, samplers }); m.backFaceCulling = false; m.setTexture('uGround', groundTex); return m; };
+  const optics = waterOptics(0.55), wm = material('w', ['position']), gm = material('g', ['position', 'normal']);
+  for (const m of [wm, gm]) { m.setArray3('uWaterK', optics.K); m.setArray3('uWaterDeep', optics.deep); }
+  function grid(name, x0, x1, z0, z1, step, y, mat) {
+    const nx = Math.round((x1 - x0) / step) + 1, nz = Math.round((z1 - z0) / step) + 1, positions = [], indices = [], normals = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) positions.push(x0 + i * step, y(x0 + i * step, z0 + j * step), z0 + j * step);
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i; indices.push(a, a + 1, a + nx, a + 1, a + nx + 1, a + nx); }
+    VertexData.ComputeNormals(positions, indices, normals);
+    if (normals[1] < 0) for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
+    const mesh = new Mesh(name, scene), v = new VertexData(); Object.assign(v, { positions, indices, normals }); v.applyToMesh(mesh); mesh.material = mat; mesh.alwaysSelectAsActiveMesh = true; return mesh;
+  }
+  grid('ground', 0, 96, 0, 96, 0.4, ground, gm);
+  grid('water', 0, 82, 0, 96, 0.3, () => 0, wm);
+
+  const VIEWS = { beach: [[88, 13, -8], [52, 0, 46], 0.9], top: [[56, 92, 47.9], [56, 0, 48], 0.75], swash: [[73, 4.2, 14], [57, 0, 38], 0.85], low: [[68, 1.7, 80], [46, 0.2, 52], 0.95], basin: [[80, 6, 22], [66, 0, 40], 0.8] };
+  window.view = (name) => { const [p, t, fov] = VIEWS[name] ?? VIEWS.beach; camera.position.set(...p); camera.setTarget(new Vector3(...t)); camera.fov = fov; return name; };
+  const params = new URLSearchParams(location.search);
+  view(params.get('view') ?? 'beach');
+  window.advance = (seconds) => { for (let t = 0; t < seconds - 1e-9; t += 1 / 60) tick(1 / 60); return time; };
+  window.surf = surf; window.cost = cost; window.paused = params.has('pause');
+  advance(+(params.get('t') ?? 30));
+  let last = performance.now();
+  const info = document.getElementById('i');
+  engine.runRenderLoop(() => {
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!window.paused) tick(dt);
+    tex.update();
+    for (const m of [wm, gm]) { tex.bind(m, time); m.setVector3('uEye', camera.position); m.setFloat('uDebug', params.has('debug') ? 1 : 0); }
+    scene.render();
+    info.textContent = `t ${time.toFixed(1)} s  surf ${(cost.ms / Math.max(1, cost.n)).toFixed(1)} ms/frame`;
+  });
+  window.shot = () => { tex.update(); for (const m of [wm, gm]) { tex.bind(m, time); m.setVector3('uEye', camera.position); } scene.render(); };
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

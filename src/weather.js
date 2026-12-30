@@ -2,6 +2,7 @@
 import { fmtV } from './units.js';
 import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Texture, Vector3, Vector4, VertexData } from './babylon.js';
 import { asker } from './ask.js';
+import { Clouds } from './clouds.js';
 import { lonLatOf } from './terrain.js';
 import { mat } from './models.js';
 import { Q, World } from './quality.js';
@@ -14,7 +15,7 @@ const POINTS = Array.from({ length: COLS * ROWS }, (_, k) => [(k / COLS | 0) * 1
 
 export class Weather {
   constructor(scene, home, on) {
-    Object.assign(this, { scene, home, on, cache: new Map(), wait: 0, map: 0, data: null, now: { ...ZERO }, wind: new Vector3(), drift: new Vector3(), flash: 0, next: 6, last: null, t: 0, fall: new Vector3() }); this.ask = asker(new Worker(new URL('./skyWorker.js', import.meta.url), { type: 'module' }));
+    Object.assign(this, { scene, home, on, cache: new Map(), wait: 0, map: 0, data: null, now: { ...ZERO }, wind: new Vector3(), drift: new Vector3(), flash: 0, next: 6, last: null, t: 0, fall: new Vector3() }); this.ask = asker(new Worker(new URL('./skyWorker.js', import.meta.url), { type: 'module' })); this.clouds = new Clouds(scene, home);
     scene.fogMode = Scene.FOGMODE_EXP; scene.fogDensity = 0; const make = (name, color, shape) => { const m = shape(); m.material = mat(scene, name, '#000000', { emit: color, alpha: name === 'rain' ? 0.32 : 0.9 }); m.material.fogEnabled = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; const buf = new Float32Array(2400 * 16); m.thinInstanceSetBuffer('matrix', buf, 16, false); m.setEnabled(false); return { m, buf }; };
     this.drops = make('rain', '#b9c8d6', () => MeshBuilder.CreateBox('rain', { width: 0.012, height: 1, depth: 0.012 }, scene)); this.stones = make('hail', '#eef4f8', () => MeshBuilder.CreatePolyhedron('hail', { type: 1, size: 0.009 }, scene)); this.flakes = make('snow', '#f4f7fa', () => MeshBuilder.CreatePolyhedron('snow', { type: 1, size: 0.016 }, scene)); let s = 7; const r = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 8) / 16777216; this.pts = Float32Array.from({ length: 2400 * 3 }, r);
   }
@@ -61,21 +62,22 @@ export class Weather {
     const low = 1 - smooth(700, 2200, h - (this.data?.elevation ?? 0)), fog = N.fog * low, g = 0.02 + day * (0.62 - N.gloom * 0.3), D = N.dust, F = [g * (0.93 + D * 0.12), g * (0.97 - D * 0.2), g * (1 - D * 0.5)]; this.sight = fog;
     this.scene.fogDensity = near ? fog / 1000 : 0; this.scene.fogColor.set(...F);
     this._sky(dt, d, h, e, n, sun, near);
+    this.clouds.update(on, focus, N, this.drift);
     const U = this.uni ??= [0, 0, 0].map(() => new Vector4()); if (this.told !== earthAir.length) { this.told = earthAir.length; for (const m of earthAir) { m.setVector4('uWx', U[0]); m.setVector4('uFog', U[1]); m.setVector4('uDrift', U[2]); } } // all materials share these three
-    U[0].set(h < 60000 ? N.cover : -1, near ? this.dim : 0, near ? fog : 0, N.snow); U[1].set(F[0], F[1], F[2], N.gloom); U[2].set(this.drift.x, this.drift.y, this.drift.z, N.wet); const light = near && this.flash > 0.002 ? this.flash : 0; if (light !== this.lit) { this.lit = light; for (const m of earthAir) m.setFloat('uFlash', light); }
+    U[0].set(h < 60000 ? N.cover : -1, near ? Math.max(N.dim, this.dim) : 0, near ? fog : 0, N.snow); U[1].set(F[0], F[1], F[2], N.gloom); U[2].set(this.drift.x, this.drift.y, this.drift.z, N.wet); const light = near && this.flash > 0.002 ? this.flash : 0; if (light !== this.lit) { this.lit = light; for (const m of earthAir) m.setFloat('uFlash', light); }
     const falls = near && World.rain && !dry && h < 6000 && day >= 0, r = falls ? N.rain : 0, s = falls ? N.flakes : 0; this._fill(this.stones, falls ? N.hail * 0.5 : 0, focus, up, 13, dt, false, 1); this._drip(dt, r, focus, up, d); this._fill(this.drops, r > 0.04 ? clamp(0.1 + Math.sqrt(r / 14)) : 0, focus, up, 3.8 + Math.min(5, r * 0.6), dt, false); this._fill(this.flakes, s > 0.1 ? clamp(0.12 + Math.sqrt(s / 45)) : 0, focus, up, 1.1, dt, true);
     this.on.noise(falls ? clamp(r / 10) : 0, near ? clamp(Math.hypot(N.e, N.n) * gust / 25) : 0);
   }
   /** The clouds over your head: the pattern moves with the wind and stays over the ground when you travel. `dim` is how much of the sun is hidden just now. */
   _sky(dt, d, h, e, n, sun, near) {
-    const hz = near ? 1 + (this.now.haze - 1) * Math.exp(-h / 3000) : 1; if (Math.abs(hz - (this.hz ?? 1)) > 0.02 || this.hzN !== earthAir.length) { this.hz = hz; this.hzN = earthAir.length; const a = this.home.def.atmo; for (const m of earthAir) { m.setVector3('uMie', new Vector3(...a.mie).scaleInPlace(hz)); m.setVector3('uExt', new Vector3(...a.ext).scaleInPlace(hz)); } }
+    const hz = near ? 1 + (this.now.haze - 1) * Math.exp(-h / 3000) : 1; if (Math.abs(hz - (this.hz ?? 1)) > 0.02 || this.hzN !== earthAir.length) { this.hz = hz; this.hzN = earthAir.length; const a = this.home.def.atmo; for (const m of earthAir) { m.setFloat('uHz', hz); m.setVector3('uMie', new Vector3(...a.mie).scaleInPlace(hz)); m.setVector3('uExt', new Vector3(...a.ext).scaleInPlace(hz)); } }
     const N = this.now, [lon, lat] = lonLatOf(d.x, d.y, d.z), P = this.at2 ??= { lon, lat, x: 0, y: 0 }, O = this.skyO ??= new Vector4(), K = this.skyK ??= new Vector4(1, 1, 1, 0), C = this.cloud ??= new Vector4(6, 0, 0, 0);
     let dl = lon - P.lon; dl -= Math.round(dl / 360) * 360; const wrap = (v) => ((v % 96) + 96) % 96, go = dt * 0.0016; P.x = wrap(P.x + dl * RAD * 6371 * Math.cos(lat * RAD) - N.e * go); P.y = wrap(P.y + (lat - P.lat) * RAD * 6371 - N.n * go); P.lon = lon; P.lat = lat;
     const known = N.cover >= 0; O.set(P.x, P.y, N.base, N.thick); const key = `${N.low.toFixed(2)},${N.mid.toFixed(2)},${N.high.toFixed(2)}`; if (key !== this.limKey || this.limKnown !== known) { this.limKey = key; this.limKnown = known; K.set(known ? cloudLimit('low', N.low) : 1, known ? cloudLimit('mid', N.mid) : 1, known ? cloudLimit('high', N.high) : 1, 0); }
     K.w = near && N.rain > 0.05 && N.flakes < 0.1 ? smooth(-0.01, 0.05, dot(sun, d)) * (1 - N.dim) * clamp(0.35 + N.rain / 4) : 0; // sun and rain together make a rainbow
     C.x = known && h < 60000 ? N.base + N.thick * 0.5 : 6; C.z = near ? clamp((N.dim - 0.45) / 0.47) : 0; // 1 = a closed sheet; with gaps the sky between the clouds stays blue // seen from above, the layer lies at the same height
     let hide = 0; const up = dot(sun, d); if (near && known && up > 0.02 && K.x < 0.99 && h / 1000 < N.base) { const t = (N.base - h / 1000) / up, v = puffAt(P.x + dot(sun, e) * t, P.y + dot(sun, n) * t); hide = smooth(K.x, K.x + 0.05, v) * 0.85; }
-    this.hide = (this.hide ?? 0) + (hide - (this.hide ?? 0)) * (1 - Math.exp(-dt / 0.8)); this.dim = Math.max(N.dim, near ? this.hide : 0);
+    this.hide = (this.hide ?? 0) + (hide - (this.hide ?? 0)) * (1 - Math.exp(-dt / 0.8)); const vol = this.clouds.blend ?? 0; this.dim = Math.max(N.dim * (1 - 0.8 * vol), near ? this.hide * (1 - vol) : 0);
     if (this.skySet !== earthSky.length) { this.skySet = earthSky.length; for (const m of earthSky) { m.setVector4('uSkyO', O); m.setVector4('uSkyK', K); m.setVector3('uSkyE', e); m.setVector3('uSkyN', n); } } if (this.airSet !== earthAir.length) { this.airSet = earthAir.length; for (const m of earthAir) m.setVector4('uCloud', C); }
   }
   /** Drops and flakes fill a box around you that repeats, so a few hundred are enough. */

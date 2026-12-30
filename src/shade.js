@@ -4,6 +4,8 @@ import { turning } from './clock.js';
 import { AU } from './orbits.js';
 const SUN = 695700000, dot = Vector3.Dot, smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 let worlds = []; export const shadeWorlds = (l) => { worlds = l; };
+/** The colour of the star of these worlds against the Sun (air.js starColor). */
+export const starRGB = [1, 1, 1]; export const setStar = (c) => c.forEach((x, i) => { starRGB[i] = x; });
 /** How bright daylight looks. Real sunlight falls with the square of the distance, 1,200 times weaker at Pluto, but eyes get used to most of that. */
 export const daylight = (b) => (b.still ? 1 : (AU / b.pos.length()) ** 0.3);
 /** The part of the Sun that is free at a place, when a ball of radius R stands at `at`. The same formula is in shaders.js (`ecl`). */
@@ -24,5 +26,6 @@ export const sunFree = (b, p) => shadows(b).reduce((k, w) => k * free(p, w.pos, 
 export function shadeFor(b, materials, local) {
   const lit = daylight(b) * (b.gain ?? 1); if (b.toldN === turning.n && Math.abs(b.toldLit - lit) < 0.002 * lit) return; b.toldN = turning.n; b.toldLit = lit;
   const S = shadows(b), D = b.pos.length(), v = [0, 1].map((i) => { const w = S[i]; if (!w) return { x: 0, y: 0, z: 0, w: 0 }; const q = local(w.pos.subtract(b.pos)).scale(0.001); return { x: q.x, y: q.y, z: q.z, w: w.R / 1000 }; });
-  for (const m of materials) { m.setFloat('uLit', lit); m.setVector4('uEcA', v[0]); m.setVector4('uEcB', v[1]); m.setVector4('uEs', { x: b.still ? 0 : SUN / D, y: b.still ? 0 : 1000 / D, z: S[0]?.name === 'Earth' ? 1 : 0, w: 0 }); }
+  const own = { x: lit * starRGB[0], y: lit * starRGB[1], z: lit * starRGB[2] };
+  for (const m of materials) { m.setVector3('uLit', own); m.setVector4('uEcA', v[0]); m.setVector4('uEcB', v[1]); m.setVector4('uEs', { x: b.still ? 0 : SUN / D, y: b.still ? 0 : 1000 / D, z: S[0]?.name === 'Earth' ? 1 : 0, w: 0 }); }
 }

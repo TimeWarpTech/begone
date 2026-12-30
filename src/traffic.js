@@ -3,6 +3,7 @@
 import { Mesh, MeshBuilder, Vector3, VertexData } from './babylon.js';
 import { asker } from './ask.js';
 import { mat, tint } from './models.js';
+import { fadeMaterial } from './impostor.js';
 import { Q, World } from './quality.js';
 import { EXT, Z, tileDir } from './tile.js';
 import { Lights } from './lights.js';
@@ -34,6 +35,11 @@ export function model(scene, k, paint, glow) {
   const body = Mesh.MergeMeshes(parts, true, true); body.material = paint; const lamps = []; for (const x of [-1, 1]) for (const f of [1, -1]) { const m = MeshBuilder.CreateBox('car', { width: 0.36, height: 0.14, depth: 0.06 }, scene); m.position.set(x * (k.half - 0.28), 0.74, f * (k.len / 2 + 0.01)); lamps.push(tint(m, f > 0 ? '#fff3cf' : '#d8261f')); }
   const lamp = Mesh.MergeMeshes(lamps, true, true); lamp.material = glow; return [body, lamp].map((m) => { m.name = 'traffic'; m.isPickable = false; m.alwaysSelectAsActiveMesh = m.doNotSyncBoundingInfo = true; m.receiveShadows = m === body; m.setEnabled(false); return m; });
 }
+
+/** From this far on a car is one square with a picture of it, in metres. */
+export const FLAT = 90;
+/** The pictures of one kind of car, taken once; both the driving and the parked ones use them. */
+export function carPicture(pictures, k, mesh) { const key = 'car' + k; if (!pictures.templates.has(key)) pictures.template(key, VertexData.ExtractFromMesh(mesh)); return key; }
 
 export class Traffic {
   constructor(scene, earth, city, tunnels, rails, trains, on) {
@@ -155,7 +161,7 @@ export class Traffic {
       const X = p[0] / EXT, Y = p[1] / EXT, tx = Math.floor(X), ty = Math.floor(Y), far = (k) => Math.max(Math.abs(Math.floor(k / N) - tx), Math.abs(k % N - ty)) > 1; for (const T of [...this.tiles.values()]) if (far(T.k)) this._drop(T); for (const k of this.asked) if (far(k)) this.asked.delete(k);
       if (!this.busy && performance.now() > this.retry) { let best = null; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const x = tx + a, y = ty + b, e = Math.hypot(Math.max(0, x - X, X - x - 1), Math.max(0, y - Y, Y - y - 1)); if (x >= 0 && y >= 0 && x < N && y < N && e < 0.35 && !this.asked.has(x * N + y) && (!best || e < best[0])) best = [e, x, y]; } if (best) this._load(best[1], best[2]); }
     }
-    if (!this.grid.size && !this.list.length) return; if (this.models.length < KINDS.length) { this.paint ??= mat(this.scene, 'carPaint', '#ffffff', { spec: 0.45, power: 70 }); this.glow ??= mat(this.scene, 'carLamp', '#000000', { emit: '#ffffff' }); const m = model(this.scene, KINDS[this.models.length], this.paint, this.glow); this.models.push({ m, at: new Float32Array(64 * 16), col: new Float32Array(64 * 4), n: -1 }); return; } // one model per picture
+    if (!this.grid.size && !this.list.length) return; if (this.models.length < KINDS.length) { if (!this.paint) { this.paint = mat(this.scene, 'carPaint', '#ffffff', { spec: 0.45, power: 70 }); if (this.pictures) fadeMaterial(this.paint); } this.glow ??= mat(this.scene, 'carLamp', '#000000', { emit: '#ffffff' }); const m = model(this.scene, KINDS[this.models.length], this.paint, this.glow); const M = { m, at: new Float32Array(64 * 16), col: new Float32Array(64 * 4), n: -1 }; if (this.pictures) { M.key = carPicture(this.pictures, this.models.length, m[0]); M.flat = this.pictures.layer(M.key, { matrices: M.at, tints: M.col, near: FLAT }); } this.models.push(M); return; } // one model per picture
     if ((this.wait -= dt) < 0) { this.wait = 1.5; let n = 0; const r = Math.ceil(R / p[2] / CELL), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), b = busy(hour, weekend); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r) for (const o of this.grid.get((cx + i) * KEY + cy + j) ?? []) n += o.m / 1000 * DENS[o.e.c] * (o.e.T.town ? 1 : 0.3) * (o.e.one ? 0.6 : 1); this.want = Math.min(Q.cars * Math.max(1, World.cars), n * b * World.cars, 63); }
     this.list = this.list.filter((c) => { c.near = Vector3.Distance(c.c, me); const unseen = c.near > 60 && (!cam || dot(c.c.subtract(cam.p), cam.f) < 0 || c.near > R * 0.8); if (c.near < R * 1.15 + 20 && !(unseen && (c.idle > (c.why === 'light' ? 70 : 40) || c.end && c.idle > 4))) return true; this._free(c); return false; });
     const first = this.fill < 4; if (first && this.grid.size) this.fill += dt; if (this.list.length < this.want) for (let i = 0; i < (first ? 4 : 2); i++) if (this._send(me, R, first, cam)) break;
@@ -166,7 +172,7 @@ export class Traffic {
   draw(focus) {
     if (focus) this.lights.draw(focus); else this.lights.m?.setEnabled(false);
     const n = this.models.map(() => 0); if (focus) { const o = this.earth.pos.subtract(focus); for (const c of this.list) { const M = this.models[c.kind], i = n[c.kind]++; if (i > 63) continue; M.at.set([c.r.x, c.r.y, c.r.z, 0, c.u.x, c.u.y, c.u.z, 0, c.f.x, c.f.y, c.f.z, 0, c.c.x + o.x, c.c.y + o.y, c.c.z + o.z, 1], i * 16); M.col.set([...c.col, 1], i * 4); } }
-    this.models.forEach((M, k) => { const [body, lamp] = M.m, on = n[k] > 0; if (body.isEnabled() !== on) { body.setEnabled(on); lamp.setEnabled(on); } if (!on) return; if (M.n < 0) { body.thinInstanceSetBuffer('matrix', M.at, 16, false); body.thinInstanceSetBuffer('color', M.col, 4, false); lamp.thinInstanceSetBuffer('matrix', M.at, 16, false); M.n = 0; } else { body.thinInstanceBufferUpdated('matrix'); body.thinInstanceBufferUpdated('color'); lamp.thinInstanceBufferUpdated('matrix'); } body.thinInstanceCount = lamp.thinInstanceCount = Math.min(64, n[k]); });
+    this.models.forEach((M, k) => { const [body, lamp] = M.m, on = n[k] > 0; if (M.flat) { this.pictures.commit(M.flat, Math.min(64, n[k])); body.impostorNear = this.pictures.ready(M.key) ? FLAT : 0; } if (body.isEnabled() !== on) { body.setEnabled(on); lamp.setEnabled(on); } if (!on) return; if (M.n < 0) { body.thinInstanceSetBuffer('matrix', M.at, 16, false); body.thinInstanceSetBuffer('color', M.col, 4, false); lamp.thinInstanceSetBuffer('matrix', M.at, 16, false); M.n = 0; } else { body.thinInstanceBufferUpdated('matrix'); body.thinInstanceBufferUpdated('color'); lamp.thinInstanceBufferUpdated('matrix'); } body.thinInstanceCount = lamp.thinInstanceCount = Math.min(64, n[k]); });
   }
   get meshes() { return this.models.filter((M) => M.m[0].isEnabled()).map((M) => M.m[0]); }
   /** The push that keeps something `w` metres wide out of the cars, or null. */

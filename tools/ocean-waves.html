@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Ocean waves preview</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font:12px monospace;color:#fff}#c{width:100%;height:100%;display:block}#sec{position:fixed;left:8px;bottom:8px;background:#0b1620e8}#log{position:fixed;left:8px;top:8px;white-space:pre;text-shadow:0 0 3px #000}</style></head>
+<body>
+<canvas id="c"></canvas><canvas id="sec" width="900" height="220"></canvas><div id="log"></div>
+<script type="module">
+  // /tools/ocean-waves.html?view=beach|surf|side|top|deep  &t=seconds (frozen)  &h= &T= &dir= &wind=  &show=breaking|age|H  &mono  &check=0
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Constants } from '/src/babylon.js';
+  import { makeSea, prepare, packSea, sample, breakerType, OCEAN_GLSL } from '/src/oceanWaves.js';
+  import { WATER_OPTICS_GLSL, WATER_DETAIL_GLSL, waterOptics, detailWaves, packDetail, MAX_DETAIL } from '/src/water.js';
+  const P = new URLSearchParams(location.search), num = (k, d) => (P.has(k) ? +P.get(k) : d);
+
+  // a beach of 1:25 with a sand bar and a shallow spur, so crests bend
+  const N = 256, CELL = 1.5, X0 = -320, Z0 = -190, data = new Float32Array(N * N);
+  const depth = (x, z) => Math.min(14, -x / 25) - 0.45 * Math.exp(-(((x + 45) / 12) ** 2)) * Math.min(1, -Math.min(0, x) / 20) - 1.4 * Math.exp(-(((z - 45) / 28) ** 2)) * Math.max(0, Math.min(1, -x / 60)) * Math.exp(-(((x + 70) / 60) ** 2));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) data[j * N + i] = depth(X0 + i * CELL, Z0 + j * CELL);
+  const bathy = { size: N, cell: CELL, x0: X0, z0: Z0, data };
+  const sea = makeSea({ height: num('h', 1.3), period: num('T', 9), dir: num('dir', 0.22), windSpeed: num('wind', 4), windDir: 0.7 }, num('seed', 3), { mono: P.has('mono') });
+  const field = prepare(sea, bathy);
+
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true }), scene = new Scene(engine);
+  scene.clearColor = new Color4(0.55, 0.68, 0.82, 1);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.3; camera.maxZ = 2000;
+  const VIEWS = { beach: [[18, 17, -62], [-48, 0, 5], 0.9], surf: [[-9, 3.2, -30], [-36, 0, 2], 0.85], side: [[-27, 1.1, -30], [-27, 0.2, 0], 0.6], top: [[-55, 170, -1], [-55, 0, 0], 0.8], deep: [[-200, 9, -55], [-245, 0, 10], 0.9] };
+  const [eye0, at0, fov] = VIEWS[P.get('view') ?? 'beach'], vec = (k, d) => (P.has(k) ? P.get(k).split(',').map(Number) : d), eye = vec('eye', eye0), at = vec('at', at0); camera.position.set(...eye); camera.setTarget(new Vector3(...at)); camera.fov = fov;
+
+  const float = (d) => { const t = RawTexture.CreateRGBATexture(d, N, N, scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_FLOAT); t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE; return t; };
+  const texA = float(field.a), texB = float(field.b);
+  function grid(name, xs, zs) {
+    const pos = [], ind = [], w = xs.length;
+    for (const z of zs) for (const x of xs) pos.push(x, 0, z);
+    for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < w - 1; i++) { const q = j * w + i; ind.push(q, q + 1, q + w, q + 1, q + w + 1, q + w); }
+    const m = new Mesh(name, scene), v = new VertexData(); v.positions = pos; v.indices = ind; v.applyToMesh(m); m.alwaysSelectAsActiveMesh = true; return m;
+  }
+  const steps = (a, b, f) => { const out = []; for (let v = a; v < b; v += f(v)) out.push(v); out.push(b); return out; };
+
+  const SKY = `uniform vec3 uSun; vec3 sky(vec3 d){ float u = max(0., d.y); return mix(vec3(.62,.72,.82), vec3(.16,.34,.66), pow(u, .5)) + vec3(1.,.9,.7) * pow(max(0., dot(d, uSun)), 400.) * 6.; }`;
+  const BED = `vec3 sand(vec2 p){ vec2 c = floor(p / 5.); float n = fract(sin(dot(floor(p * 3.), vec2(12.9898, 78.233))) * 43758.5453); return vec3(.36,.29,.18) * (.9 + .2 * n) * (mod(c.x + c.y, 2.) < .5 ? 1. : .93); }`;
+  Effect.ShadersStore.owVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; varying vec3 vP, vN; varying vec4 vS; varying float vH; ${OCEAN_GLSL}
+    void main(){ Ocean o = oceanSample(position.xz, 0.); vP = o.pos; vN = oceanNormal(position.xz, o.pos); vS = vec4(o.breaking, o.age, o.H, o.h); vH = o.H / max(.05, o.h); gl_Position = viewProjection * vec4(o.pos, 1.); }`;
+  Effect.ShadersStore.owFragmentShader = `precision highp float; varying vec3 vP, vN; varying vec4 vS; varying float vH; uniform vec3 cameraPosition; uniform float uShow; ${SKY} ${BED} ${WATER_OPTICS_GLSL} ${WATER_DETAIL_GLSL}
+    void main(){
+      if (vS.w <= .02) discard;
+      vec3 up = vec3(0., 1., 0.), toEye = cameraPosition - vP; float dist = length(toEye); vec3 rd = -toEye / dist; float lost;
+      vec3 n = normalize(normalize(vN) - waterDetail(vP, dist * .0013, lost)); if (dot(n, rd) > -.02) n = normalize(n - rd * (dot(n, rd) + .02));
+      vec3 path = waterToFloor(rd, n, up, vP.y + vS.w);
+      vec3 body = waterLook(sand((vP + path).xz), path, up, uSun) * 2.2;
+      float thin = smoothstep(.1, .9, vP.y / max(.3, vS.z)) * (1. - n.y * n.y * .5); body += vec3(.01,.16,.13) * thin;
+      float F = waterFresnel(-dot(n, rd)); vec3 r = reflect(rd, n); r.y = abs(r.y);
+      vec3 col = body * (1. - F) + sky(r) * F;
+      col = mix(col, vec3(.85,.9,.92), smoothstep(.25, .9, vS.x) * .85);
+      if (uShow > .5) { float v = uShow < 1.5 ? vS.x : uShow < 2.5 ? vS.y / 4. : vH; col = mix(vec3(.02,.05,.2), vec3(1.,.8,.1), clamp(v, 0., 1.)) * (.4 + .6 * max(0., dot(n, uSun))); }
+      col = mix(col, vec3(.6,.7,.82), 1. - exp(-dist / 1500.));
+      gl_FragColor = vec4(pow(col, vec3(1. / 2.2)), 1.);
+    }`;
+  Effect.ShadersStore.bedVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; varying vec3 vP; void main(){ vP = position; gl_Position = viewProjection * vec4(position, 1.); }`;
+  Effect.ShadersStore.bedFragmentShader = `precision highp float; varying vec3 vP; ${SKY} ${BED}
+    void main(){ gl_FragColor = vec4(pow(sand(vP.xz) * (vP.y < .25 ? .6 : 1.1), vec3(1. / 2.2)), 1.); }`;
+
+  const mat = new ShaderMaterial('ow', scene, { vertex: 'ow', fragment: 'ow' }, { attributes: ['position'], uniforms: ['viewProjection', 'cameraPosition', 'uSun', 'uShow', 'uOwA', 'uOwB', 'uOwDir', 'uOwGamma', 'uOwGrid', 'uOwRef', 'uDW', 'uDSteep', 'uRain', 'uWaterK', 'uWaterDeep'], samplers: ['uOwBedA', 'uOwBedB'] });
+  mat.backFaceCulling = false;
+  const sun = new Vector3(-0.45, 0.5, 0.55).normalize(), optics = waterOptics(0.4);
+  mat.setVector3('uSun', sun); mat.setTexture('uOwBedA', texA); mat.setTexture('uOwBedB', texB); mat.setVector4('uOwGrid', { x: X0, y: Z0, z: CELL, w: N });
+  mat.setVector3('uWaterK', new Vector3(...optics.K)); mat.setVector3('uWaterDeep', new Vector3(...optics.deep)); mat.setFloat('uRain', 0); mat.setFloat('uShow', ({ breaking: 1, age: 2, H: 3 })[P.get('show')] ?? 0);
+  const water = grid('water', steps(-300, 3, (x) => Math.max(0.3, -x / 260)), steps(P.get('view') === 'side' ? 0 : -160, 160, (z) => 0.4 + Math.max(0, Math.abs(z) - 45) / 60)); water.material = mat;
+  const bedMat = new ShaderMaterial('bed', scene, { vertex: 'bed', fragment: 'bed' }, { attributes: ['position'], uniforms: ['viewProjection', 'uSun'] }); bedMat.backFaceCulling = false;
+  const bed = grid('bed', steps(-30, 40, () => 1), steps(-160, 160, () => 2)), bp = bed.getVerticesData('position');
+  for (let i = 0; i < bp.length; i += 3) bp[i + 1] = -depth(bp[i], bp[i + 2]);
+  bed.setVerticesData('position', bp); bed.material = bedMat;
+
+  // micro ripples: water.js
+  const fine = detailWaves(sea.waves.filter((w) => w.cls === 2 && w.a > 0).sort((a, b) => a.k - b.k).map((w) => ({ D: { x: Math.cos(w.dir), y: 0, z: Math.sin(w.dir) }, a: w.a, k: w.k })), { x: 0, y: 1, z: 0 }, sea.state.windSpeed, MAX_DETAIL);
+
+  // the cross-section, from the CPU sample()
+  const sec = document.getElementById('sec').getContext('2d');
+  function section(t) {
+    const xa = num('xa', -62), xb = num('xb', -2), W = 900, sx = W / (xb - xa), sy = sx * 2.5, y0 = 80, X = (x) => (x - xa) * sx, Y = (y) => y0 - y * sy;
+    sec.clearRect(0, 0, W, 220); sec.fillStyle = '#8a7448'; sec.beginPath(); sec.moveTo(0, 220); for (let x = xa; x <= xb; x += 1) sec.lineTo(X(x), Y(-depth(x, 0))); sec.lineTo(W, 220); sec.fill();
+    sec.strokeStyle = '#345'; sec.beginPath(); sec.moveTo(0, y0); sec.lineTo(W, y0); sec.stroke();
+    let last; for (let x = xa; x <= xb; x += (xb - xa) / 900) { const p = sample(sea, bathy, x, 0, t); if (last) { sec.strokeStyle = p.breaking > 0.5 ? '#fff' : '#3bd'; sec.lineWidth = 2; sec.beginPath(); sec.moveTo(X(last.x), Y(last.y)); sec.lineTo(X(p.x), Y(p.y)); sec.stroke(); } last = p; }
+    sec.fillStyle = '#fff'; sec.fillText(`section z=0, x ${xa}..${xb} m, height x2.5, white = breaking > 0.5 (CPU sample)`, 8, 14);
+  }
+
+  // does the card agree with sample()? transform feedback of the same GLSL
+  function check(t) {
+    const gl = document.createElement('canvas').getContext('webgl2'), u = packSea(sea, t);
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, `#version 300 es\nprecision highp float; precision highp sampler2D;\n#define texture2D texture\nin vec2 rest; out vec4 o1, o2, o3; ${OCEAN_GLSL}\nvoid main(){ Ocean o = oceanSample(rest, 0.); o1 = vec4(o.pos, o.H); o2 = vec4(o.h, o.c, o.breaking, o.age); o3 = vec4(oceanNormal(rest, o.pos), 0.); }`));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; out vec4 c; void main(){ c = vec4(0.); }`));
+    gl.transformFeedbackVaryings(pr, ['o1', 'o2', 'o3'], gl.INTERLEAVED_ATTRIBS); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); gl.useProgram(pr);
+    [field.a, field.b].forEach((d, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, N, 0, gl.RGBA, gl.FLOAT, d); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.uniform1i(gl.getUniformLocation(pr, i ? 'uOwBedB' : 'uOwBedA'), i); });
+    const loc = (n) => gl.getUniformLocation(pr, n); gl.uniform4fv(loc('uOwA'), u.A); gl.uniform4fv(loc('uOwB'), u.B); gl.uniform3fv(loc('uOwRef'), u.ref); gl.uniform4f(loc('uOwDir'), ...u.dir, ...u.windDir); gl.uniform4fv(loc('uOwGamma'), u.gamma); gl.uniform4f(loc('uOwGrid'), X0, Z0, CELL, N);
+    const rest = []; for (let i = 0; i < 600; i++) rest.push(-200 + (i * 197.3) % 203, -60 + (i * 31.7) % 120);
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rest), gl.STATIC_DRAW); const a = gl.getAttribLocation(pr, 'rest'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    const out = gl.createBuffer(); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 600 * 48, gl.STATIC_READ); gl.enable(gl.RASTERIZER_DISCARD); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, 600); gl.endTransformFeedback();
+    const got = new Float32Array(600 * 12); gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, got);
+    const names = ['x', 'y', 'z', 'H', 'h', 'c', 'breaking', 'age', 'nx', 'ny', 'nz'], idx = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], errs = Object.fromEntries(names.map((n) => [n, []]));
+    for (let i = 0; i < 600; i++) { const p = sample(sea, bathy, rest[i * 2], rest[i * 2 + 1], t); names.forEach((n, j) => errs[n].push(Math.abs(p[n] - got[i * 12 + idx[j]]))); }
+    return Object.fromEntries(names.map((n) => { const e = errs[n].sort((a, b) => a - b); return [n, [+e[594].toFixed(4), +e[599].toFixed(4)]]; }));
+  }
+
+  const frozen = P.has('t'); let t = num('t', 20), last = performance.now(), drawn = 0;
+  const log = document.getElementById('log');
+  const note = `H ${sea.state.height} m, T ${sea.state.period} s, 1:25 beach: ${breakerType(0.04, sea.state.height, sea.state.period)}`;
+  if (P.get('check') !== '0') { try { window.agreement = check(t); } catch (e) { window.agreement = String(e); console.error(e); } }
+  engine.runRenderLoop(() => {
+    const now = performance.now(); if (!frozen) t += Math.min(0.1, (now - last) / 1000); last = now;
+    const u = packSea(sea, t); mat.setArray4('uOwA', u.A); mat.setArray4('uOwB', u.B); mat.setVector3('uOwRef', new Vector3(...u.ref)); mat.setVector4('uOwDir', { x: u.dir[0], y: u.dir[1], z: u.windDir[0], w: u.windDir[1] }); mat.setVector4('uOwGamma', { x: u.gamma[0], y: u.gamma[1], z: u.gamma[2], w: u.gamma[3] });
+    mat.setArray4('uDW', packDetail(fine, { x: 0, y: 0, z: 0 }, t)); mat.setFloat('uDSteep', fine.steep);
+    scene.render(); if (drawn++ % (frozen ? 1e9 : 20) === 0) { section(t); log.textContent = `${note}  t=${t.toFixed(1)}  ${frozen ? 'frozen' : engine.getFps().toFixed(0) + ' fps'}\nGPU vs CPU |error| [99 %, max]: ${JSON.stringify(window.agreement)}`; }
+    window.ready = drawn > 5;
+  });
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

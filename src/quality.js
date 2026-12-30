@@ -1,9 +1,9 @@
 // How much the game draws. `Q` holds the level in use; everything reads it live, except what is marked "at start".
 export const LEVELS = [
-  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false, shops: 14, small: 130, cars: 14, tex: 0 },
-  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false, shops: 30, small: 240, cars: 32, tex: 1 },
-  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true, shops: 48, small: 340, cars: 54, tex: 2 },
-  { name: 'ultra', pixels: 8.3e6, dpr: 2, samples: 4, bloom: true, shadow: 4096, shadowEvery: 1, casters: 110, split: 1.7, props: 1400, grove: 2400, lod: 450, ring: 2, lite: false, big: true, shops: 48, small: 520, cars: 60, tex: 2 },
+  { name: 'low', pixels: 0.95e6, dpr: 1, samples: 1, bloom: false, shadow: 1024, shadowEvery: 2, casters: 0, split: 0.95, props: 420, grove: 600, lod: 70, ring: 1, lite: true, big: false, shops: 14, small: 130, cars: 14, tex: 0, clouds: null },
+  { name: 'medium', pixels: 1.7e6, dpr: 1.25, samples: 1, bloom: true, shadow: 1024, shadowEvery: 1, casters: 40, split: 1.15, props: 750, grove: 1000, lod: 150, ring: 2, lite: false, big: false, shops: 30, small: 240, cars: 32, tex: 1, clouds: { steps: 48, light: 4, scale: 0.5, shadow: 512 } },
+  { name: 'high', pixels: 4e6, dpr: 1.5, samples: 2, bloom: true, shadow: 2048, shadowEvery: 1, casters: 60, split: 1.4, props: 950, grove: 1500, lod: 300, ring: 2, lite: false, big: true, shops: 48, small: 340, cars: 54, tex: 2, clouds: { steps: 64, light: 6, scale: 0.5, shadow: 512 } },
+  { name: 'ultra', pixels: 8.3e6, dpr: 2, samples: 4, bloom: true, shadow: 4096, shadowEvery: 1, casters: 110, split: 1.7, props: 1400, grove: 2400, lod: 450, ring: 2, lite: false, big: true, shops: 48, small: 520, cars: 60, tex: 2, clouds: { steps: 96, light: 6, scale: 0.6, shadow: 1024 } },
 ];
 // `scale` 0 lets the level choose the sharpness; otherwise it is a part of the screen's own pixels.
 const REST = { scale: 0, fxaa: false }; for (const l of LEVELS) Object.assign(l, { ...REST, ...l });

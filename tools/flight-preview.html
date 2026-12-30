@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Flight preview</title>
+<style>
+  html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#000;font:12px/1.4 ui-monospace,Consolas,monospace;color:#e8edf5}
+  .box{position:fixed;background:#0a0e16cc;border:1px solid #ffffff22;border-radius:6px;padding:8px 10px;white-space:pre}
+  #panel{left:10px;top:10px}#keys{right:10px;top:10px}#note{left:10px;bottom:10px}
+  #legend{right:10px;bottom:10px}#legend i{display:inline-block;width:10px;height:10px;margin-right:5px}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div class="box" id="panel"></div><div class="box" id="keys"></div><div class="box" id="note"></div><div class="box" id="legend"></div>
+<script type="module">
+  // Open /tools/flight-preview.html on the dev server. In the console: scenario(1..6), sim(seconds, input), flight.
+  import { Engine, Scene, FreeCamera, Vector3, Color3, Color4, DirectionalLight, HemisphericLight, MeshBuilder, StandardMaterial, TransformNode, Quaternion } from '/src/babylon.js';
+  import { SOL } from '/src/bodies.js';
+  import { rateOf } from '/src/spin.js';
+  import { add, sub, mul, dot, cross, len, unit, rotate, qlook } from '/src/flight/math.js';
+  import { SHIP } from '/src/flight/config.js';
+  import { FlightDynamics, STEP } from '/src/flight/FlightDynamics.js';
+  import { fromKeys } from '/src/flight/FlightController.js';
+  import { COLOURS } from '/src/flight/FlightTelemetry.js';
+
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
+  const sun = new DirectionalLight('sun', new Vector3(-0.8, -0.3, 0.45), scene), amb = new HemisphericLight('amb', new Vector3(1, 0, 0), scene);
+  sun.intensity = 1.0; amb.intensity = 0.75; amb.groundColor = new Color3(0.3, 0.3, 0.3);
+  const camera = new FreeCamera('cam', Vector3.Zero(), scene); camera.minZ = 0.5; camera.maxZ = 4e7; camera.fov = 1;
+  const V = (a) => new Vector3(a[0], a[1], a[2]);
+  const paint = (name, hex, glow = false) => { const m = new StandardMaterial(name, scene), c = Color3.FromHexString(hex); if (glow) { m.emissiveColor = c; m.disableLighting = true; } else { m.diffuseColor = c; m.specularColor = new Color3(0.08, 0.08, 0.08); } return m; };
+
+  // ---- the ship: the game's own model if it builds, boxes otherwise ----
+  let model = null, note = '';
+  try { model = (await import('/src/shipReal.js')).buildShipReal(scene); } catch (e) { note = 'shipReal did not build, boxes shown: ' + e.message; }
+  if (!model) {
+    const root = new TransformNode('ship', scene), gear = new TransformNode('gear', scene); gear.parent = root;
+    const box = (w, h, d, p, m, parent = root) => { const b = MeshBuilder.CreateBox('b', { width: w, height: h, depth: d }, scene); b.position = V(p); b.material = m; b.parent = parent; };
+    const hull = paint('hull', '#d8d6d0'), dark = paint('dark', '#39414d');
+    box(5.5, 4.2, 30, [0, 0.3, 2], hull); box(23, 0.5, 9, [0, -1.2, -7], dark); box(0.3, 4.6, 5, [-3.2, 4.1, -11], hull); box(0.3, 4.6, 5, [3.2, 4.1, -11], hull);
+    for (const w of SHIP.wheels) box(0.6, 2.4, 0.6, [w.pos[0], -3, w.pos[2]], dark, gear);
+    model = { root, gear };
+  }
+  // Where the lift thrusters of the flight config sit (the hull model does not have them yet), with their jets.
+  const jets = SHIP.engines.filter((e) => e.group !== 'rcs').map((e) => {
+    const down = e.group === 'lift', ring = down ? MeshBuilder.CreateCylinder('nozzle', { diameter: 1.3, height: 0.5 }, scene) : null;
+    if (ring) { ring.position = V([e.pos[0], e.pos[2] > 0 ? -2.1 : -1.95, e.pos[2]]); ring.material = paint('nz', '#1b1d20'); ring.parent = model.root; }
+    const flame = MeshBuilder.CreateCylinder('jet', { diameterTop: down ? 1.0 : 1.4, diameterBottom: 0.1, height: 1 }, scene); flame.material = paint('jet' + e.id, down ? '#7fc4ff' : '#ffb060', true); flame.material.alpha = 0.6; flame.parent = model.root;
+    if (!down) flame.rotation.x = Math.PI / 2;
+    return { e, flame, down };
+  });
+
+  // ---- the world, drawn around the ship, which stays at the middle (floating origin) ----
+  const EARTH = SOL.find((d) => d.name === 'Earth'), MOON = SOL.find((d) => d.name === 'Moon');
+  const world = (d) => ({ name: d.name, mu: d.gravity * d.R ** 2, R: d.R, def: d, pos: [0, 0, 0], omega: d.name === 'Earth' ? [0, -rateOf(d), 0] : [0, 0, 0], spins: true });
+  const planet = MeshBuilder.CreateSphere('planet', { diameter: 2, segments: 96 }, scene); planet.material = paint('planet', '#4d6b4a');
+  const ground = MeshBuilder.CreateGround('ground', { width: 6000, height: 6000 }, scene); ground.material = paint('ground', '#53704d');
+  const strip = MeshBuilder.CreateGround('strip', { width: 60, height: 3000 }, scene); strip.material = paint('strip', '#4a4d52');
+  const dashes = Array.from({ length: 50 }, () => { const d = MeshBuilder.CreateGround('dash', { width: 1.2, height: 24 }, scene); d.material = paint('dash', '#e8e8e0', true); return d; });
+  const SPAN = 100, lines = []; for (let i = -20; i <= 20; i++) lines.push([new Vector3(i * SPAN, 0, -20 * SPAN), new Vector3(i * SPAN, 0, 20 * SPAN)], [new Vector3(-20 * SPAN, 0, i * SPAN), new Vector3(20 * SPAN, 0, i * SPAN)]);
+  const grid = MeshBuilder.CreateLineSystem('grid', { lines }, scene); grid.color = new Color3(0.45, 0.58, 0.43);
+  const arrows = Object.fromEntries(Object.entries(COLOURS).map(([name, hex]) => {
+    const node = new TransformNode(name, scene), shaft = MeshBuilder.CreateCylinder(name, { diameter: 0.35, height: 1 }, scene), head = MeshBuilder.CreateCylinder(name, { diameterTop: 0, diameterBottom: 1.1, height: 1.8 }, scene);
+    shaft.material = head.material = paint('a' + name, hex, true); shaft.parent = head.parent = node; shaft.renderingGroupId = head.renderingGroupId = 1; node.rotationQuaternion = new Quaternion();
+    return [name, { node, shaft, head }];
+  }));
+  document.getElementById('legend').innerHTML = Object.entries(COLOURS).map(([n, c]) => `<i style="background:${c}"></i>${n}`).join('\n');
+
+  // ---- scenarios ----
+  let flight, stick, memo, camUp, camQ, label = '';
+  const surface = (d) => (p) => ({ r: d.R, n: unit(p), liquid: false });
+  const START = (d) => [d.R, 0, 0];
+  function make({ d = EARTH, h = SHIP.gearHeight - 0.25, v = [0, 0, 0], up = [1, 0, 0], nose = [0, 0, 1] } = {}) {
+    flight = new FlightDynamics({ body: world(d), ground: surface(d), p: [d.R + h, 0, 0], v, q: qlook(nose, up), environment: { turbulence: 0 } });
+    stick = { sx: 0, sy: 0, safety: true }; memo = {}; camQ = null;
+  }
+  const orbit = (h) => Math.sqrt(EARTH.gravity * EARTH.R ** 2 / (EARTH.R + h)) - rateOf(EARTH) * (EARTH.R + h);
+  const SCENES = [
+    ['Runway', () => make()], ['Hover 60 m', () => { make({ h: 60 }); memo.hover = true; }], ['Cruise 8 km', () => { make({ h: 8000, v: [0, 0, 220] }); memo.gear = false; flight.controller.throttle = 0.35; }],
+    ['Orbit 400 km', () => { make({ h: 400e3, v: [0, 0, orbit(400e3)] }); memo.gear = false; }], ['Entry 70 km', () => { make({ h: 70e3, v: [-120, 0, 5500], nose: [0.55, 0, 0.83], up: [0.83, 0, -0.55] }); memo.gear = false; }], ['Moon pad', () => make({ d: MOON })],
+  ];
+  window.scenario = (n) => { const s = SCENES[n - 1] ?? SCENES[0]; s[1](); label = s[0]; window.flight = flight; return label; };
+
+  // ---- keys, as in the game ----
+  const keys = new Set(), pressed = new Set(); let mx = 0, my = 0, show = true, arrowsOn = true, lastShift = -1e9, held = null;
+  addEventListener('keydown', (e) => {
+    if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
+    if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) stick.turbo = performance.now() - lastShift < 380; } keys.add(e.code);
+  });
+  addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code.startsWith('Shift')) { stick.turbo = false; lastShift = performance.now(); } });
+  addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('click', () => canvas.requestPointerLock?.()?.catch?.(() => {}));
+  addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mx += e.movementX; my += e.movementY; } });
+  const key = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0);
+  document.getElementById('keys').textContent = 'W / S      throttle (S also airbrakes)\nmouse,arrows pitch and yaw\nA / D      roll\nSpace / C  up / down (lift thrusters, jets)\nShift      boost\nB          brakes\nY flaps   L gear\nU hover    I flight assist\nX limiter  Z engines off\nJ autoland K point at the motion\'s back\nV vectors  O panel  T turbulence\n1-6        ' + SCENES.map((s) => s[0]).join(', ');
+
+  function input(dt) {
+    stick.sx = Math.max(-1, Math.min(1, stick.sx + mx * 0.0022)); stick.sy = Math.max(-1, Math.min(1, stick.sy + my * 0.0022)); mx = my = 0;
+    const ax = key('ArrowRight') - key('ArrowLeft'), ay = key('ArrowDown') - key('ArrowUp'), k = 1 - Math.exp(-4 * dt);
+    if (ax) stick.sx += (ax - stick.sx) * k; if (ay) stick.sy += (-ay - stick.sy) * k;
+    stick.sx *= Math.exp(-1.3 * dt); stick.sy *= Math.exp(-1.3 * dt);
+    if (pressed.has('KeyX')) stick.safety = !stick.safety;
+    if (pressed.has('KeyZ')) { flight.controller.throttle = 0; memo.hover = false; memo.assist = false; }
+    if (pressed.has('KeyJ')) { flight.controller.guide = flight.controller.guide ? null : { type: 'land' }; memo.hover = !!flight.controller.guide; memo.gear = true; }
+    if (pressed.has('KeyK')) flight.controller.guide = flight.controller.guide ? null : { type: 'retro' };
+    if (pressed.has('KeyV')) arrowsOn = !arrowsOn;
+    if (pressed.has('KeyO')) { show = !show; for (const id of ['panel', 'keys', 'note', 'legend']) document.getElementById(id).style.display = show ? '' : 'none'; }
+    if (pressed.has('KeyT')) flight.environment.turbulence = flight.environment.turbulence ? 0 : 1;
+    pressed.forEach((c) => { if (c.startsWith('Digit')) scenario(+c.slice(5)); });
+    const out = fromKeys(key, pressed, stick, memo, flight.air.rho > 0.01 ? len(sub(flight.v, flight.air.velocity)) : len(flight.v)); pressed.clear();
+    return held ? { ...out, ...held } : out;
+  }
+  /** Runs the simulation ahead without drawing, for tests and pictures. */
+  window.sim = (seconds, more = {}) => { for (let i = 0; i < seconds / STEP; i++) flight.step({ ...fromKeys(key, new Set(), stick, memo, len(flight.v)), ...(typeof more === 'function' ? more(flight) : more) }); draw(); return flight.telemetry(); };
+  window.hold = (more) => { held = more; };
+  window.view = (yaw, pitch, dist) => { look = { yaw, pitch, dist }; camQ = null; draw(); };
+  let look = { yaw: 0.6, pitch: 0.22, dist: 60 }, crash = '';
+
+  const fmt = (v, d = 0) => (Math.abs(v) >= 1e5 ? v.toExponential(2) : v.toFixed(d));
+  function panel(t) {
+    const rows = [['scenario', label], ['mass', fmt(t.mass) + ' kg'], ['fuel', fmt(t.fuel) + ' kg'], ['ground speed', fmt(t.groundSpeed, 1) + ' m/s'], ['air speed', fmt(t.airSpeed, 1) + ' m/s'], ['vertical speed', fmt(t.verticalSpeed, 1) + ' m/s'], ['altitude', fmt(t.altitude, 1) + ' m'], ['air density', t.density.toExponential(2) + ' kg/m3'], ['Mach', t.density ? t.mach.toFixed(2) + ' ' + t.regime : 'vacuum'], ['angle of attack', (t.aoa * 57.3).toFixed(1) + ' deg'], ['sideslip', (t.sideslip * 57.3).toFixed(1) + ' deg'], ['stall', (t.stall * 100).toFixed(0) + ' %'], ['lift', fmt(t.lift / 1000) + ' kN'], ['drag', fmt(t.drag / 1000) + ' kN'], ['weight', fmt(t.weight / 1000) + ' kN'], ['thrust', fmt(t.thrust / 1000) + ' kN'], ['thrust/weight', t.twr.toFixed(2) + '  (max ' + t.maxTwr.toFixed(2) + ', VTOL ' + t.vtolTwr.toFixed(2) + ')'], ['dyn. pressure', fmt(t.q) + ' Pa'], ['load', t.g.toFixed(2) + ' g'], ['turn rate', (t.angularSpeed * 57.3).toFixed(2) + ' deg/s'], ['hull', fmt(t.hullT) + ' K'], ['throttle', (flight.controller.throttle * 100).toFixed(0) + ' %'], ['hover / assist', (memo.hover ? 'on' : 'off') + ' / ' + (memo.assist ?? true ? 'on' : 'off')], ['wheels', t.onGround ? 'on the ground' : '-']];
+    document.getElementById('panel').textContent = rows.map(([a, b]) => a.padEnd(17) + b).join('\n');
+    document.getElementById('note').textContent = [crash, note || 'Lift thrusters (dark rings) are not part of the hull model yet. Click the view to steer with the mouse.'].filter(Boolean).join('\n');
+  }
+
+  function draw(dt = 1) {
+    const r = flight.render(), p = r.p, up = unit(p), R = flight.body.R, h = len(p) - R, q = r.q;
+    model.root.position = Vector3.Zero(); model.root.rotationQuaternion ??= new Quaternion(); model.root.rotationQuaternion.set(...q);
+    model.gear?.setEnabled(flight.gear.down);
+    for (const j of jets) { const t = flight.engine(j.e.id).throttle; j.flame.setEnabled(t > 0.02); const length = (j.down ? 5 : 8) * t; j.flame.scaling.y = length; j.flame.position = V(add(j.e.pos, mul(j.e.dir, -length / 2 - (j.down ? 0.2 : 0.5)))); }
+    const east = unit(cross(up, [0, 1, 0]), [0, 0, 1]), north = cross(east, up), tilt = qlook(north, up);
+    const place = (mesh, at) => { mesh.position = V(sub(at, p)); mesh.rotationQuaternion ??= new Quaternion(); mesh.rotationQuaternion.set(...tilt); };
+    const near = h < 8000; for (const m of [ground, strip, grid, ...dashes]) m.setEnabled(near);
+    planet.scaling.setAll(R - (near ? 60 : 0)); planet.position = V(mul(p, -1));
+    planet.material.diffuseColor = flight.body.name === 'Moon' ? new Color3(0.45, 0.44, 0.42) : new Color3(0.2, 0.33, 0.45);
+    if (near) {
+      // Grid and ground slide in steps of one square, so that you see the speed.
+      const e = Math.atan2(p[2], p[0]) * R, n = Math.asin(p[1] / len(p)) * R, under = mul(up, R);
+      place(ground, add(under, mul(up, -0.15))); place(grid, add(add(under, mul(east, -(e % SPAN))), add(mul(north, -(n % SPAN)), mul(up, -0.08))));
+      const onRunway = flight.body.name === 'Earth'; strip.setEnabled(onRunway);
+      place(strip, [R - 0.01, 0, 1350]); strip.rotationQuaternion.set(...qlook([0, 0, 1], [1, 0, 0]));
+      dashes.forEach((d, i) => { d.setEnabled(onRunway); place(d, [R + 0.02, 0, -100 + i * 60]); d.rotationQuaternion.set(...qlook([0, 0, 1], [1, 0, 0])); });
+    }
+    const air = flight.atmosphere.sample(camera.globalPosition ? add(p, [camera.position.x, camera.position.y, camera.position.z]) : p, flight.time), thick = Math.min(1, air.rho / 1.0) ** 0.35;
+    scene.clearColor = new Color4(0.01 + 0.44 * thick, 0.012 + 0.6 * thick, 0.03 + 0.8 * thick, 1);
+    // The camera only looks: it follows the ship's heading, level with the ground below.
+    const nose = rotate([0, 0, 1], q), flat = sub(nose, mul(up, dot(nose, up))), fwd = len(flat) > 0.2 ? unit(flat) : unit(cross(rotate([1, 0, 0], q), up), east);
+    const goal = qlook(fwd, up); camQ = camQ ? goal.map((v, i) => camQ[i] + ((dot(camQ, goal) + camQ[3] * goal[3] < 0 ? -v : v) - camQ[i]) * Math.min(1, dt * 4)) : goal;
+    const cl = Math.hypot(...camQ); camQ = camQ.map((v) => v / cl);
+    const offset = rotate([Math.sin(look.yaw) * Math.cos(look.pitch) * -look.dist, Math.sin(look.pitch) * look.dist, -Math.cos(look.yaw) * Math.cos(look.pitch) * look.dist], camQ);
+    camera.position = V(offset); camera.upVector = V(up); camera.setTarget(V(mul(up, 1)));
+    for (const [name, v] of Object.entries(flight.vectors(14))) {
+      const a = arrows[name], l = len(v); a.node.setEnabled(arrowsOn && l > 0.3); if (l <= 0.3) continue;
+      const d = unit(v), side = unit(cross(d, Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1])); a.node.rotationQuaternion.set(...qlook(side, d));
+      a.shaft.scaling.y = l; a.shaft.position.y = l / 2; a.head.position.y = l + 0.9;
+    }
+    panel(flight.telemetry());
+  }
+
+  scenario(+(new URLSearchParams(location.search).get('s') ?? 1));
+  let paused = false; window.pause = (on) => { paused = on; };
+  engine.runRenderLoop(() => {
+    const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
+    if (!paused) flight.advance(dt, input(dt));
+    for (const e of flight.events.splice(0)) if (e.type === 'crash') { crash = `CRASH: ${e.part} hit at ${e.speed.toFixed(0)} m/s. Press 1-6 to start again.`; }
+    draw(dt); scene.render();
+  });
+  addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>

@@ -27,6 +27,7 @@ import { NearSea } from './nearSea.js';
 import { Dive } from './dive.js';
 import { Rails } from './rails.js';
 import { FAR, live, ringTexture, shader, auroraMaterial, earthAir, setAir, setLite, wantMap } from './shaders.js';
+import { Relief, reliefWanted } from './relief.js';
 import { Q, World, LEVELS, use, guess, Governor } from './quality.js';
 import { HUD, LOOK, pages } from './settings.js';
 import { Stats } from './perf.js';
@@ -129,11 +130,11 @@ const unpack = asker(new Worker(new URL('./demWorker.js', import.meta.url), { ty
 /** The loading screen: what is happening and how far along it is. */
 const status = (t, k) => { $('loadtext').textContent = t; if (k !== undefined) $('loadfill').style.transform = `scaleX(${k})`; };
 status('Unfolding the maps', 0.08);
-let earthDem, marsDem, moonDem, earthColor, ringTex, placeData;
-try { [placeData, earthDem, marsDem, moonDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), dem('earth_s'), dem('mars_s'), dem('moon_s'), dem('earth_color', true), ringTexture(scene)]); }
+let earthDem, earthColor, ringTex, placeData;
+try { [placeData, earthDem, earthColor, ringTex] = await Promise.all([fetch('/data/places.json').then((r) => { if (!r.ok) throw new Error('Missing place names'); return r.json(); }), dem('earth_s'), dem('earth_color', true), ringTexture(scene)]); }
 catch (e) { status(`${e.message}. Reload the page to try again.`); throw e; }
 const places = new Places(placeData), store = new Map(), cityDirs = places.cities.map(([, lon, lat, pop]) => [...lonLat(lon, lat).asArray(), 2 + Math.sqrt(pop) * 0.25]);
-const dems = { earth: { dem: earthDem, color: earthColor, tiles: store, cities: cityDirs }, mars: { dem: marsDem }, moon: { dem: moonDem } }; for (const n of ['mercury', 'venus']) dems[n] = { dem: share(new ArrayBuffer(16), Int16Array), later: true }; // flat until you come close, so the start stays quick
+const dems = { earth: { dem: earthDem, color: earthColor, tiles: store, cities: cityDirs } }, noDem = share(new ArrayBuffer(16), Int16Array); for (const n of ['mars', 'moon', 'mercury', 'venus']) dems[n] = { dem: noDem }; // flat until you come close (relief.js)
 
 // Every planet is where it really is today. The game's axes turn with the world you are at, so its ground stays still and the sky moves.
 const skyPos = (d) => { if (d.type === 'sun') return [0, 0, 0]; const p = planetPos(d.moonOf ?? d.name); return d.moonOf ? moonOffset(d.name).map((v, i) => v + p[i]) : p; };
@@ -1252,19 +1253,17 @@ function step(dt) {
 }
 
 /** Loads the pictures and the exact ground of the worlds you are near, and frees those far behind. */
-const sharp = new Set(), needs = new Map(); let opened = false, openedAt = 0; // the big pictures wait until the menu is there
-async function exact(b) {
-  const n = b.def.dem; if (!n || sharp.has(n) || !opened || b === home && (pool.quiet || performance.now() - openedAt < 2500)) return; sharp.add(n);
-  try {
-    const steps = dems[n].later ? [`${n}_s`, n] : [n]; for (const name of steps) {
-      const d = await dem(name); dems[n].later = false; const mine = [[ship.pos, ship.body === b && (ship.landed || b !== home && ship.alt < 1e5)], [player.pos, player.planet === b && mode === 'foot'], [car?.pos, car?.P === b]].filter((q) => q[0] && q[1]).map(([p]) => { const v = p.subtract(b.pos).normalize(); return [p, v, b.ground(v).r]; });
-      b.refine(d); for (const [p, v, r] of new Map(mine.map((q) => [q[0], q])).values()) p.addInPlace(v.scale(b.ground(v).r - r)); // you keep your height above the ground when it changes
-      for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r;
-    }
-  } catch { setTimeout(() => sharp.delete(n), 8000); }
+const needs = new Map(); let opened = false, openedAt = 0; // the big pictures wait until the menu is there
+/** Gives a world another height map; what stands on it keeps its height above the ground. */
+function shapeWorld(n, d) {
+  const b = systems[0].find((q) => q.def.dem === n);
+  const mine = [[ship.pos, ship.body === b && (ship.landed || b !== home && ship.alt < 1e5)], [player.pos, player.planet === b && mode === 'foot'], [car?.pos, car?.P === b]].filter((q) => q[0] && q[1]).map(([p]) => { const v = p.subtract(b.pos).normalize(); return [p, v, b.ground(v).r]; });
+  b.refine(d); for (const [p, v, r] of new Map(mine.map((q) => [q[0], q])).values()) p.addInPlace(v.scale(b.ground(v).r - r)); // you keep your height above the ground when it changes
+  for (const c of crystals) if (c.planet === b) c.r = b.ground(c.dir).r;
 }
+const relief = new Relief({ load: dem, apply: shapeWorld, base: { earth: earthDem } });
 function nearMaps() {
-  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.tex > 1 && opened && !pool.quiet && performance.now() - openedAt > 2500 ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); if (near && b.def.dem && (k > 0.025 || ship.nav === b)) exact(b); }
+  needs.clear(); for (const s of systems) for (const b of s) { const near = bodies === s, k = near ? b.R / Vector3.Distance(b.pos, camAbs) : 0, level = b === target && near && ship.nav ? 1 : k > 0.02 ? (Q.tex > 1 && opened && !pool.quiet && performance.now() - openedAt > 2500 ? 2 : 1) : k > 0.0015 ? 1 : k > 0.0006 ? 0.5 : 0; for (const n of [b.def.map, b.def.night, b.def.clouds?.live ? null : b.def.clouds?.map]) if (n) needs.set(n, Math.max(level, needs.get(n) ?? 0)); const n = b.def.dem; if (n && opened && !(b === home && (pool.quiet || performance.now() - openedAt < 2500))) relief.want(n, reliefWanted(k, near && ship.nav === b, relief.has(n))); }
   for (const [n, l] of needs) if (l !== 0.5 && (opened || n.startsWith('earth'))) wantMap(scene, n, l); // 0.5: keep what is there
 }
 const drift = new Vector3(); // out between the stars the ship stands at zero, so the passing dust gets its own way

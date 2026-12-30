@@ -1,15 +1,17 @@
 // On foot, and the key that gets you in and out.
+
 import { Quaternion, Vector3 } from '#core/babylon.ts';
 import { clamp } from '#core/math.ts';
 import { byShip, crystalId, facing, GEAR, player, ship, shipLocal, underBelly, underHull } from '#game/actors.ts';
 import { crystals } from '#game/crystals.ts';
 import { keep, key, opts, pressed, sound } from '#game/input.ts';
 import { fmtP, say, the } from '#game/messages.ts';
-import { arcade, pilot } from '#game/rig.ts';
+import { arcade, diving, pilot } from '#game/rig.ts';
 import { endDrive } from '#game/shipDrive.ts';
 import { astro } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
 import { nearStop, useStop } from '#game/surroundings.ts';
+import { diveStep } from '#game/swim.ts';
 import { boardTrain, leaveTrain, parked, traffic, trains } from '#game/transit.ts';
 import type { Body } from '#game/types.ts';
 import { dot, ease, flat, look, must, rot, tangent } from '#game/util.ts';
@@ -81,7 +83,7 @@ export function updatePlayer(dt: number) {
     speed = player.swim ? go.swim : run ? go.run : go.walk;
   player.v = Vector3.Lerp(flat(player.v, up), move.scale(speed * push), ease(player.grounded ? 12 : 3, dt));
   player.jet = false;
-  if (key('Space')) {
+  if (key('Space') && !(player.deep > 0)) {
     if (player.grounded && pressed.has('Space')) {
       player.vr = 3.2;
       player.grounded = false;
@@ -154,7 +156,24 @@ export function updatePlayer(dt: number) {
   up = local.normalizeToNew();
   const g = standOn(P, up, r + 0.7, true),
     floor = g.r - (g.liquid ? astro.size.H * 0.78 : 0);
+  const before = r;
   r += player.vr * dt;
+  // In the sea you can go under: C down, Space up.
+  const dive =
+    P === home && g.liquid
+      ? diveStep(
+          { r: player.deep > 0 ? before : r, speed: player.sink },
+          { float: floor, bed: g.r - diving.depth(up) },
+          { down: key('KeyC') > 0, up: key('Space') > 0 },
+          dt,
+        )
+      : null;
+  if (dive) {
+    r = dive.r;
+    player.vr = 0;
+  }
+  player.sink = dive?.speed ?? 0;
+  player.deep = dive ? Math.max(0, floor - dive.r) : 0;
   if (g.tunnel && r > g.tunnel.top - astro.size.H - 0.12) {
     r = g.tunnel.top - astro.size.H - 0.12;
     player.vr = Math.min(0, player.vr);
@@ -167,7 +186,7 @@ export function updatePlayer(dt: number) {
       player.vr = Math.min(0, player.vr);
     }
   } // the belly overhead
-  if (r <= floor || (player.grounded && r - floor < 0.8)) {
+  if (!dive && (r <= floor || (player.grounded && r - floor < 0.8))) {
     if (player.vr < -9) sound.thud();
     r = floor;
     player.vr = 0;

@@ -524,11 +524,13 @@ export function updateHud() {
                   ? `E to get on the ${car.T.name.toLowerCase()}`
                   : byShip(player.pos)
                     ? 'Click or press E to board'
-                    : stopHere()
-                      ? must(state.stopNow).below
-                        ? `E to go ${must(state.stopNow).s.out ? 'down' : 'up'} to the street`
-                        : `E to go ${must(state.stopNow).s.out ? 'up' : 'down'} to ${must(state.stopNow).s.name}`
-                      : '');
+                    : player.swim
+                      ? 'C to dive, Space to come up'
+                      : stopHere()
+                        ? must(state.stopNow).below
+                          ? `E to go ${must(state.stopNow).s.out ? 'down' : 'up'} to the street`
+                          : `E to go ${must(state.stopNow).s.out ? 'up' : 'down'} to ${must(state.stopNow).s.name}`
+                        : '');
   touch.set(
     ship.dead
       ? 'dead'
@@ -565,7 +567,9 @@ export function updateHud() {
           plane: 'W S Power,A D Turn,Space Nose up,C Nose down',
           hover: 'Space Up,C Down,W S Move,A D Turn',
         }[car.T.kind] + ',E Get out,G Vehicles,H Keys'
-      : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
+      : player.swim
+        ? 'WASD Swim,C Down,Space Up,G Vehicles,M Map,T Time,H Keys'
+        : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
   if (set !== helpFor) {
     helpFor = set;
     if (state.helpUntil < 1e12 && state.helpUntil - performance.now() < 1e8)

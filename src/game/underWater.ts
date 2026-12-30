@@ -2,7 +2,7 @@
 
 import { Vector3 } from '#core/babylon.ts';
 import { smooth } from '#core/noise.ts';
-import { ship } from '#game/actors.ts';
+import { player, ship } from '#game/actors.ts';
 import type { Here } from '#game/here.ts';
 import type { Lighting } from '#game/lighting.ts';
 import { ambient, camera, sunLight, torch } from '#game/render.ts';
@@ -19,14 +19,18 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
     { dull, lamp, nose } = lit;
   // Under water: only what is in the water is drawn, and the light of the Sun fades with depth.
   {
-    const sunk = state.mode === 'ship' && ship.deep > 0,
+    const onFoot = state.mode === 'foot',
+      deep = onFoot ? player.deep : ship.deep || 0,
+      sunk = deep > 0,
       day0 = new Vector3(sunLight.diffuse.r, sunLight.diffuse.g, sunLight.diffuse.b)
         .scaleInPlace(sunLight.intensity * Math.max(0, mu > 0 ? 0.25 + 0.75 * mu : 0))
         .addInPlaceFromFloats(ambient.diffuse.r * 0.5, ambient.diffuse.g * 0.5, ambient.diffuse.b * 0.5),
-      dark = smooth(60, 220, ship.deep || 0),
-      eye = sunk ? 1.7 * Math.min(60, Math.max(seaLight(ship.deep)[2], 1e-6) ** -0.65) : 1,
+      dark = smooth(60, 220, deep),
+      eye = sunk ? 1.7 * Math.min(60, Math.max(seaLight(deep)[2], 1e-6) ** -0.65) : 1,
       lampOn = sunk ? Math.max(dark, lamp) : 0;
-    const lp = rot(new Vector3(0, -0.5, DIM.nose + 0.5), ship.q),
+    const lp = onFoot
+        ? player.pos.add(player.up.scale(1.6)).subtract(focus)
+        : rot(new Vector3(0, -0.5, DIM.nose + 0.5), ship.q),
       wetEye = ocean.update(
         state.camAbs,
         focus,
@@ -40,7 +44,7 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
         { on: lampOn, pos: lp, dir: nose.subtract(up.scale(smooth(70, 15, ship.alt) * 0.4)).normalize() },
       );
     if (sunk) {
-      const f = seaLight(ship.deep).map((q) => q * eye);
+      const f = seaLight(deep).map((q) => q * eye);
       sunLight.diffuse.r *= f[0];
       sunLight.diffuse.g *= f[1];
       sunLight.diffuse.b *= f[2];
@@ -82,10 +86,15 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
       const f = rot(FWD, ship.q);
       diving.update(
         state.playing ? dt : 0,
-        ship.pos.add(f.scale(DIM.nose)),
-        f,
-        sunk && state.playing && body === home && !state.sysId && ship.deep > 2 && !(ship.rock > 0),
-        { sun: sunDir, day: smooth(-0.1, 0.35, mu), clouds: weather.dim ?? 0, lamp: ship.deep > 25 || mu < 0 },
+        onFoot ? player.pos.add(player.up.scale(1.6)) : ship.pos.add(f.scale(DIM.nose)),
+        onFoot ? player.face : f,
+        sunk &&
+          state.playing &&
+          body === home &&
+          !state.sysId &&
+          deep > (onFoot ? 1 : 2) &&
+          !(!onFoot && ship.rock > 0),
+        { sun: sunDir, day: smooth(-0.1, 0.35, mu), clouds: weather.dim ?? 0, lamp: deep > 25 || mu < 0 },
       );
     }
     const sky2 = ambient.diffuse,

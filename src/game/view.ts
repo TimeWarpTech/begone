@@ -104,7 +104,7 @@ export function updateCamera(dt: number) {
     const v = player.pos.subtract(home.pos),
       l0 = v.length(),
       t = tunnels.at(v.scale(1 / l0), l0 + 0.5);
-    below = t ? t.g - l0 > 0.7 : l0 < home.ground(v.scale(1 / l0)).r - 1.5; // also in a small gap between two tracks
+    below = t ? t.g - l0 > 0.7 : !(player.deep > 0) && l0 < home.ground(v.scale(1 / l0)).r - 1.5; // also in a small gap between two tracks
     const eye = player.pos.add(player.up.scale(car?.on ? 1.65 : astro.size.eye)),
       full = Vector3.Distance(eye, pos),
       free = (m: number) => {
@@ -150,7 +150,8 @@ export function updateCamera(dt: number) {
       const u = d.scale(1 / l),
         G = b.ground(u),
         m =
-          (state.mode === 'ship' && ship.deep > 0 && b === home && (G.liquid || ship.deep > 30)
+          (b === home &&
+          (state.mode === 'ship' ? ship.deep > 0 && (G.liquid || ship.deep > 30) : player.deep > 0 && G.liquid)
             ? ocean.floor(u).r
             : G.r) + 0.7;
       if (l < m) pos = b.pos.add(u.scale(m));

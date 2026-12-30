@@ -167,6 +167,9 @@ export type Player = {
   planet: Body;
   jet: boolean;
   swim: boolean;
+  /** How far under the floating place you have dived, in metres, and how fast you sink or rise. */
+  deep: number;
+  sink: number;
   up: Vector3;
   chute?: boolean;
 };

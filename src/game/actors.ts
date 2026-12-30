@@ -97,6 +97,8 @@ export function initActors() {
     planet: home,
     jet: false,
     swim: false,
+    deep: 0,
+    sink: 0,
   };
   {
     const d = boardDir(home);

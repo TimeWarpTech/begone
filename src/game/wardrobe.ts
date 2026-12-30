@@ -69,6 +69,7 @@ function usePerson(o: SavedLook) {
   state.nearNow = '';
   astro.dispose();
   Object.assign(astro, buildPerson(scene, opts.person));
+  for (const m of astro.root.getChildMeshes()) m.layerMask = BOTH; // seen under water too
   astro.root.position = p;
   astro.root.rotationQuaternion = q;
   astro.root.setEnabled(on);

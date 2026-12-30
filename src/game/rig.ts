@@ -9,7 +9,7 @@ import { ship } from '#game/actors.ts';
 import { engine } from '#game/boot.ts';
 import { opts, sound } from '#game/input.ts';
 import { camera, scene } from '#game/render.ts';
-import { shipModel } from '#game/shipFx.ts';
+import { astro, shipModel } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
 import { city, home, nearSea, sea } from '#game/worlds.ts';
 import { Dive } from '#water/dive.ts';
@@ -89,7 +89,7 @@ export function initRig() {
   });
   dust = motesMesh('dust', 240, '#c6dcff', 0.5, 260);
   ice = motesMesh('ice', 900, '#d9d2c4', 1, 900);
-  for (const m of [...shipModel.root.getChildMeshes(), dust.m]) m.layerMask = BOTH;
+  for (const m of [...shipModel.root.getChildMeshes(), ...astro.root.getChildMeshes(), dust.m]) m.layerMask = BOTH; // seen under water too
   Effect.ShadersStore.tunnelVertexShader = `precision highp float; attribute vec3 position; uniform mat4 world, viewProjection; varying vec3 vP; void main(){ vP = position; gl_Position = viewProjection * world * vec4(position,1.); gl_Position.z = 0.; }`;
   Effect.ShadersStore.tunnelFragmentShader = `#extension GL_EXT_frag_depth : enable
 precision highp float; varying vec3 vP; uniform vec3 uFwd; uniform float uTime, uK;

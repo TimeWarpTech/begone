@@ -38,8 +38,8 @@ const wanted = () => {
   return 'en';
 };
 const BOOK: Record<string, () => Promise<{ default: Dictionary }>> = {
-  ja: () => import('#lang/ja.js'),
-  pt: () => import('#lang/pt.js'),
+  ja: () => import('#lang/ja.ts'),
+  pt: () => import('#lang/pt.ts'),
 };
 /** Chooses a language: 'auto', 'en', 'ja' or 'pt'. */
 export async function speak(choice = 'auto') {

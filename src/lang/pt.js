@@ -817,4 +817,11 @@ export default {
   'No catalogue lists this star. It is filled in, with as many stars here as were counted. {0} °C hot, {1} as wide as the Sun and {2}': 'Nenhum catálogo lista esta estrela. Ela foi completada, com tantas estrelas aqui quantas foram contadas. {0} °C, {1} a largura do Sol e {2}',
   'No telescope can list the stars here one by one. This one is filled in from what is known about such galaxies. {0} °C hot, {1} as wide as the Sun and {2}': 'Nenhum telescópio consegue listar as estrelas daqui uma a uma. Esta foi completada com o que se sabe sobre galáxias assim. {0} °C, {1} a largura do Sol e {2}',
   'A star of an invented universe. {0} °C hot, {1} as wide as the Sun and {2}': 'Uma estrela de um universo inventado. {0} °C, {1} a largura do Sol e {2}',
+  'Waiting for the 3D graphics': 'Esperando os gráficos 3D',
+  'The 3D graphics did not start yet. Trying again by itself': 'Os gráficos 3D ainda não iniciaram. Tentando de novo sozinho',
+  'The 3D graphics did not start.': 'Os gráficos 3D não iniciaram.',
+  'If it stays like this: close and open the browser, switch on graphics acceleration in its settings (System), and update the driver of the graphics card.': 'Se continuar assim: feche e abra o navegador, ligue a aceleração gráfica nas configurações dele (Sistema) e atualize o driver da placa de vídeo.',
+  'Try again now': 'Tentar agora',
+  'That setting stopped the graphics card. Going back to the one before': 'Essa opção fez a placa de vídeo parar. Voltando para a anterior',
+  'Last graphics problem': 'Último problema gráfico',
 };

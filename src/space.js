@@ -7,6 +7,7 @@ import { basisOf, turned, toWorld } from './turned.js';
 import { rateOf } from './spin.js';
 import { clock } from './clock.js';
 import { stormsAt } from './storms.js';
+import { archesAt, cycleAt, flareAt, placeOf, spotsAt } from './sun.js';
 
 const none = { T: 0, P: 0, rho: 0 };
 class Body {
@@ -70,7 +71,7 @@ export class Star extends Body {
   layer(h) { const f = 1 + h / this.R; return f > 1 ? 'corona' : f > 0.99 ? 'surface' : f > 0.71 ? 'convection zone' : f > 0.25 ? 'radiation zone' : 'core'; }
   constructor(scene, def) {
     super(scene, def); this.depth = def.R * 0.2;
-    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist', 'uTint', 'uUp', 'uRef', 'uHR'], [], { blend: 'add' }); this.mesh.alphaIndex = 0; this.inner(this.mesh);
+    this.mesh = this.proxy(def.R * 8.2); this.mesh.material = shader(scene, 'sun', ['uRel', 'uDist', 'uTint', 'uUp', 'uRef', 'uHR', 'uAx', 'uAy', 'uAz', 'uSpots', 'uAlong', 'uArch', 'uArchA', 'uView', 'uPx'], [], { blend: 'pre' }); this.mesh.alphaIndex = 0.5; this.inner(this.mesh); // after the stars, which it hides
     this.glare = MeshBuilder.CreatePlane('glare', { size: 1 }, scene); this.glare.material = shader(scene, 'glare', ['uAmt', 'uTint'], [], { blend: 'add' }); this.glare.alphaIndex = 0; this.glare.alwaysSelectAsActiveMesh = true; this.meshes.push(this.glare);
   }
   update(ctx) {
@@ -79,8 +80,16 @@ export class Star extends Body {
     this.mesh.position = at; this.mesh.scaling.setAll(this.R * 8.2 * k);
     // Seen through air near the horizon the disc is bent: flattened, and still up a little after it has set.
     const air = ctx.sky, m = this.mesh.material, b = air?.def.bend; m.setVector4('uRef', b ? { x: b.N, y: b.F, z: air.h, w: air.def.R / 1000 } : { x: 0, y: 1, z: 0, w: 1 }); if (b) { m.setVector3('uUp', air.up); m.setFloat('uHR', air.def.atmo.HR); } this.mesh.material.setVector3('uRel', cam.scale(1 / this.R)); this.mesh.material.setFloat('uDist', r / 1000 * k); this.mesh.setEnabled(!!this.active && this.R / r > 1e-6);
+    if (r < this.R * 41) this._weather(m);
     const tint = this.colour ?? ctx.tint ?? Vector3.OneReadOnly, white = Math.min(1, ((ctx.eye ?? 1) - 1) / 5); // in a total eclipse the crown of the Sun is white
-    this.mesh.material.setVector3('uTint', tint.scale((ctx.eye ?? 1) * (air?.boost ?? 1)).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = b ? lifted(at, ctx.cam.subtract(ctx.focus), air) : at; this.glare.scaling.setAll(r * k * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(!!this.active && r > this.R && this.fade !== 0); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * (this.fade ?? 1) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 * Math.sqrt(this.def.lum ?? 1) / r) ** 0.35));
+    this.mesh.material.setVector3('uTint', tint.scale((ctx.eye ?? 1) * (air?.boost ?? 1)).multiplyByFloats(1, 1 + white * 0.3, 1 + white * 0.9)); this.glare.material.setVector3('uTint', tint); this.glare.position = b ? lifted(at, ctx.cam.subtract(ctx.focus), air) : at; this.glare.scaling.setAll(r * k * 0.9); this.glare.rotationQuaternion = ctx.q; this.glare.setEnabled(!!this.active && r > this.R && this.fade !== 0); this.glare.material.setFloat('uAmt', (0.05 + 0.95 * (ctx.free ?? 1)) * (this.fade ?? 1) * Math.min(1.6, 0.35 + 0.65 * (1.5e11 * Math.sqrt(this.def.lum ?? 1) / r) ** 0.35) * Math.min(1, Math.max(0.04, (r / this.R - 8) / 32)));
+  }
+  /** Spots, arches and flares as they stand now, in the game's axes. */
+  _weather(m) {
+    const at = performance.now() / 1000, d = clock.days, q = basisOf(this), vec = (v) => toWorld(this, new Vector3(...v)); if (!this.spots || Math.abs(d - this.spotsOn) > 0.02) { this.spotsOn = d; this.spots = spotsAt(d); this.arches = archesAt(d); this.busy = cycleAt(d).active; }
+    const fill = (list, n, flare) => { const A = [], B = []; for (let i = 0; i < n; i++) { const s = list[i]; if (!s) { A.push(0, 1, 0, 0); B.push(1, 0, 0, 0); continue; } const p = placeOf(s), v = vec(p.n), a = vec(p.a); A.push(v.x, v.y, v.z, s.size); B.push(a.x, a.y, a.z, flare?.at === i ? flare.k : 0); } return [A, B]; };
+    const [S, L] = fill(this.spots, 8, flareAt(at, this.busy, this.spots.length)), [P, T] = fill(this.arches, 4); m.setArray4('uSpots', S); m.setArray4('uAlong', L); m.setArray4('uArch', P); m.setArray4('uArchA', T);
+    m.setVector3('uAx', q ? q[0] : Vector3.Right()); m.setVector3('uAy', q ? q[1] : Vector3.Up()); m.setVector3('uAz', q ? q[2] : new Vector3(0, 0, 1)); m.setVector2('uView', new Vector2(World.sunView, this.colour ? 0 : 1)); const cam = this.scene.activeCamera; m.setFloat('uPx', cam ? 2 * Math.tan(cam.fov / 2) / Math.max(1, this.scene.getEngine().getRenderHeight()) : 0.0012);
   }
 }
 

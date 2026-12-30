@@ -25,7 +25,8 @@ import { Dive } from './dive.js';
 import { Rails } from './rails.js';
 import { FAR, live, ringTexture, shader, auroraMaterial, earthAir, setAir, setLite, wantMap } from './shaders.js';
 import { Q, World, LEVELS, use, guess, Governor } from './quality.js';
-import { HUD, LOOK, Stats, pages } from './settings.js';
+import { HUD, LOOK, pages } from './settings.js';
+import { Stats } from './perf.js';
 import { asker } from './ask.js';
 import { mat } from './models.js';
 import { marsWind, titanWind, TITAN_FALL } from './storms.js';
@@ -1583,9 +1584,9 @@ engine.runRenderLoop(() => {
   // Behind an open menu 30 pictures a second are plenty, except in the options: there the display must show the real speed.
   const now = performance.now(), gap = now - drawnAt, limit = opts.look.limit; if (started && !playing && !dive && gap < 30 && $('s-settings').hidden || limit && gap < 1000 / limit - 2) return; drawnAt = now;
   if (playing && !document.hidden) { if (opts.quality === 'auto' && !(limit && limit < 60)) governor.frame(gap); } else governor.rest();
-  stats.frame(gap, now, opts.hud.stats, opts.quality === 'auto' ? `Automatic (${Q.name})` : opts.quality[0].toUpperCase() + opts.quality.slice(1), scene.getActiveMeshes().length);
+  stats.begin(); stats.frame(gap, now, opts.hud, opts.quality === 'auto' ? `Automatic (${Q.name})` : opts.quality[0].toUpperCase() + opts.quality.slice(1), scene.getActiveMeshes().length);
   // One mistake in one frame must not stop the picture.
-  try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, (limit ? gap : engine.getDeltaTime()) / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } if (diving.on) diving.render(); else scene.render(); });
+  try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, (limit ? gap : engine.getDeltaTime()) / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } try { if (diving.on) diving.render(); else scene.render(); } finally { stats.end(); } });
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on) pause(); }); // a call or another app
 status('Shaping the ground', 0.7);

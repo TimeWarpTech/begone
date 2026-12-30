@@ -1,6 +1,7 @@
-// The Graphics and World pages of the options, and the performance display. Every row is a button: click it or press left and right.
+// The Graphics and World pages of the options. Every row is a button: click it or press left and right.
 import { LEVELS, Q, World } from './quality.js';
 import { put } from './i18n.js';
+import { PARTS } from './perf.js';
 
 const own = (keys) => LEVELS.map((l) => Object.fromEntries(keys.map((k) => [k, l[k]]))), four = (keys) => own(keys).map((v, i) => [['Low', 'Medium', 'High', 'Ultra'][i], v]);
 // name, what it does, what it costs, its choices. A choice is a set of values for `Q`.
@@ -55,6 +56,7 @@ const WORLD = [
     ['marsDust', 'Dust on Mars', 'By season: storms come when they do in real life, mostly in the southern spring and summer. Storm now: a storm as strong as the one of 2018.', '', [['By season', 0], ['Storm now', 1]]],
     ['titanRain', 'Rain on Titan', 'By season: storms of liquid methane are rare and follow the summer from pole to pole. Storm now: it rains wherever you are on Titan.', '', [['By season', 0], ['Storm now', 1]]],
     ['whiteSpot', 'White storm on Saturn', 'By date: a storm that wraps round the whole planet came in 1876, 1903, 1933, 1960, 1990 and 2010. Storm now: one like that of 2010.', '', [['By date', 0], ['Storm now', 1]]],
+    ['sunView', 'The Sun from close by', 'Telescope: the boiling gas with its arches and flares, in the red light in which solar telescopes look at it. Naked eye: its true colour is white, and it is much calmer. All movement is shown faster than in real life.', 'Graphics card: medium', [['Telescope', 0], ['Naked eye', 1]]],
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],
   ]],
   ['Space and more', [
@@ -62,9 +64,10 @@ const WORLD = [
     ['signs', 'Street and shop signs', 'The real names of streets, stops and shops.', 'Graphics card: low'],
   ]],
 ];
-export const HUD = { mini: true, worlds: true, places: true, names: true, keys: true };
+export const HUD = { mini: true, worlds: true, places: true, names: true, keys: true, ...PARTS };
 const SCREEN = [
-  ['stats', 'Performance display', 'Simple shows the pictures per second. Full also shows slow pictures, resolution and graphics card.', '', [['Off', 0], ['Simple', 1], ['Full', 2]]],
+  ['stats', 'Performance display', 'Stands at the bottom right. Simple shows the pictures per second. Full shows all the lines you switch on below.', '', [['Off', 0], ['Simple', 1], ['Full', 2]]],
+  ['pLow', 'Display: slowest pictures', 'The speed of the slowest 1% and 0.1% of the pictures. A low number means that the game stutters.', ''], ['pGpu', 'Display: graphics card', 'Load of the graphics card, its time for one picture and its memory. The load is only known when the game runs on your own computer.', ''], ['pCpu', 'Display: processor', 'Load of the whole processor, and the time the game needs for one picture. The load is only known when the game runs on your own computer.', ''], ['pRam', 'Display: memory', 'Memory in use in the whole computer, and by the game itself. The first is only known when the game runs on your own computer.', ''], ['pGraph', 'Display: graph', 'The time of the last pictures. The lines stand at 60 and at 30 pictures per second.', ''], ['pScene', 'Display: picture details', 'Resolution, quality, number of things drawn and the name of your graphics card.', ''],
   ['mini', 'Small map', 'The round map at the top left.', ''], ['worlds', 'All planets on the small map', 'Every planet shows on the small map, however far away it is. On Earth they stand at the edge, in their real direction. Off shows only what is near and where you are going.', ''], ['places', 'Places list', 'The list of places on the right.', ''], ['names', 'Names in the world', 'Names of cities, planes and planets in the picture.', ''], ['keys', 'Key hints', 'The keys at the bottom right. H still shows all keys.', ''],
 ];
 const same = (v) => Object.entries(v).every(([k, x]) => Q[k] === x);
@@ -91,17 +94,4 @@ export function pages(opts, $, on) {
   for (const r of SCREEN) add(S, r, (list) => list.findIndex((o) => o[1] === opts.hud[r[0]]), (v) => { opts.hud[r[0]] = v; on('screen'); }, 'tip-game');
   const tabs = [...document.querySelectorAll('#tabs button')], open = (k) => { tabs.forEach((b) => { const me = b.dataset.tab === k; b.classList.toggle('on', me); b.setAttribute('aria-selected', me); $('tab-' + b.dataset.tab).hidden = !me; }); hint('tip-' + k); }; tabs.forEach((b) => { b.onclick = () => open(b.dataset.tab); }); open('graphics');
   return { paint: () => rows.forEach((q) => q()), turn: (d) => { const i = tabs.findIndex((b) => b.classList.contains('on')), b = tabs[(i + d + tabs.length) % tabs.length]; open(b.dataset.tab); b.focus({ focusVisible: true }); } };
-}
-
-/** The display with the pictures per second. */
-export class Stats {
-  constructor(el, engine) { this.el = el; this.engine = engine; this.gaps = []; this.at = 0; this.mode = -1; this.card = (engine.getGlInfo?.().renderer ?? '').replace(/^ANGLE \((.*)\)$/, '$1').replace(/^[^,]*, (ANGLE Metal Renderer: )?/, '').split(/, | Direct3D| \(0x/)[0].trim(); }
-  frame(gap, now, mode, level, draw) {
-    if (mode !== this.mode) { this.mode = mode; this.el.replaceChildren(); this.gaps = []; if (mode === 2) { this.text = document.createElement('div'); this.graph = document.createElement('canvas'); this.graph.width = 200; this.graph.height = 44; this.el.append(this.text, this.graph); } } if (!mode) return;
-    if (gap < 1000) { this.gaps.push(gap); if (this.gaps.length > 400) this.gaps.shift(); } if (now - this.at < 500 || !this.gaps.length) return; this.at = now;
-    let n = 0, t = 0; for (let i = this.gaps.length - 1; i >= 0 && t < 1000; i--) { t += this.gaps[i]; n++; } const fps = Math.round(n / t * 1000); if (mode === 1) { this.el.textContent = `${fps} fps`; return; }
-    const worst = [...this.gaps].sort((a, b) => b - a), k = Math.max(1, Math.round(worst.length / 100)), low = Math.round(1000 / (worst.slice(0, k).reduce((a, b) => a + b, 0) / k)), memory = performance.memory?.usedJSHeapSize;
-    this.text.textContent = [`${fps} fps · ${(t / n).toFixed(1)} ms`, `Slowest 1%: ${low} fps`, `${this.engine.getRenderWidth()} × ${this.engine.getRenderHeight()} · ${level}`, `${draw} things drawn${memory ? ` · ${Math.round(memory / 1e6)} MB` : ''}`, this.card].filter(Boolean).join('\n');
-    const g = this.graph.getContext('2d'), l = this.gaps.slice(-100); g.clearRect(0, 0, 200, 44); g.fillStyle = '#ffffff40'; g.fillRect(0, 44 - 16.7 * 0.8, 200, 1); l.forEach((v, i) => { g.fillStyle = v < 20 ? '#7dffe0' : v < 36 ? '#ffc21a' : '#ff5a4a'; const h = Math.min(44, v * 0.8); g.fillRect(i * 2, 44 - h, 1.5, h); });
-  }
 }

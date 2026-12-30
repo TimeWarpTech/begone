@@ -669,6 +669,49 @@ void main(){
 Effect.ShadersStore.sunVertexShader = VERT;
 Effect.ShadersStore.sunFragmentShader = HEAD + `
 uniform vec3 uTint; uniform vec3 uRel; uniform float uDist;
+// The Sun's own axes. The groups of spots: way to the middle and size, then the way along the group and how strongly it flares. The prominences in the same way.
+uniform vec3 uAx, uAy, uAz; uniform vec4 uSpots[8], uAlong[8], uArch[4], uArchA[4]; uniform float uPx; uniform vec2 uView; // x: 1 = as the eye sees it, 0 = as a solar telescope does. y: 1 = the Sun, 0 = another star
+#ifdef LITE
+#define STEPS 12
+#else
+#define STEPS 26
+#endif
+// Distance to the nearest and the second nearest of moving points: the cells of hot gas that rise, with dark lanes between them where it sinks.
+vec2 cells(vec3 p){ vec3 i = floor(p), f = p - i; vec2 d = vec2(9.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) { vec3 g = vec3(x, y, z), k = i + g, h = vec3(h13(k), h13(k + 17.3), h13(k + 41.7)), o = g + .5 + .42 * sin(uTime * .28 + 6.283 * h) - f; float q = dot(o, o); if (q < d.x) d = vec2(q, d.x); else if (q < d.y) d.y = q; } return sqrt(d); }
+// Colour of the gas in the light of a telescope: from dark red over orange to nearly white.
+vec3 heat(float h){ if (uView.y < .5) return vec3(h * h * 1.5); return vec3(1.5, .34, .035) * smoothstep(0., .62, h) * (.25 + .75 * h) + vec3(.75, .85, .12) * smoothstep(.45, .95, h) + vec3(.6, .9, .9) * smoothstep(.85, 1.4, h); }
+// One arch over the surface. n: way to its middle, a: way along it, s: size. Gives light and how much it hides. kind 0: thin bright loops over spots, 1: a prominence of cooler gas.
+vec4 arch(vec3 rd, float end, vec3 n, vec3 a, float s, float kind, float flare){
+  float R = s * (kind > .5 ? 1.25 : 3.4); vec3 at = n - uRel; float b = dot(at, rd), q = dot(at, at) - b * b; if (q > R * R) return vec4(0.); float h = sqrt(R * R - q), t0 = max(0., b - h), t1 = min(end, b + h); if (t1 <= t0) return vec4(0.);
+  vec3 c = cross(n, a); float dt = (t1 - t0) / float(STEPS), sum = 0., t = t0 + dt * h13(vec3(gl_FragCoord.xy, 3.)), id = dot(n, vec3(31., 57., 83.));
+  for (int i = 0; i < STEPS; i++, t += dt) { vec3 p = uRel + rd * t; float up = length(p) - 1.; if (up < 0.) continue; p -= n; vec3 l = vec3(dot(p, a), up, dot(p, c)) / s;
+    if (kind > .5) { // a curtain of threads on both sides of an arch, slowly flowing
+      float bend = (vn(vec3(l.x * 2.5, l.y * 2., id + uTime * .02)) - .5) * .5, r = length(vec2(l.x, l.y * 1.25)), w = atan(l.y, l.x); float thread = vn(vec3(l.x * 16. + l.y * 5., l.y * 5. - uTime * .10, l.z * 9. + id)) * .6 + vn(vec3(l.x * 40., l.y * 13. - uTime * .22, id)) * .4;
+      float body = smoothstep(.30, .0, abs(r - .82 + bend * .5)) + .35 * smoothstep(.85, .3, r) * smoothstep(.45, .75, vn(vec3(l.x * 7., id, uTime * .015))); sum += body * smoothstep(.16, .02, abs(l.z + bend * .55)) * smoothstep(.38, .72, thread) * 5.;
+    } else { // nested loops from one spot to the other, with gas streaming along them
+      float r = length(vec2(l.x, l.y * .9)), w = atan(l.y, l.x), z = l.z / (.35 + r * .5); if (r > 3.3 || abs(z) > 1.) continue; float line = vn(vec3(r * 9. + id, z * 5. + r * 1.5, id)), fine = vn(vec3(r * 26., z * 13., id + 5.)), run = vn(vec3(w * 4. - uTime * .35, r * 4., id));
+      sum += smoothstep(.58, .82, line * .65 + fine * .35) * (.45 + .9 * run) * smoothstep(3.3, 1.4, r) * smoothstep(.35, .8, r) * smoothstep(1., .5, abs(z)) * 3.2 * (1. + flare * 5.); }
+  }
+  sum *= dt / s; if (kind > .5) { float k = 1. - exp(-sum * 1.1); return vec4((uView.x > .5 ? vec3(1.15, .26, .36) : vec3(1.35, .40, .05) * mix(vec3(.6), vec3(1., 1.35, 2.2), k)) * k, k * .85); } return vec4((uView.x > .5 ? vec3(0.) : uView.y > .5 ? vec3(1.5, .62, .16) : vec3(1.)) * (1. - exp(-sum * .8)), 0.);
+}
+// The surface at p (radius 1). mu: how straight we look at it, px: size of a point of the picture. w: how bright beyond a quiet place.
+vec3 surface(vec3 p, float mu, float px){
+  vec3 L = vec3(dot(p, uAx), dot(p, uAy), dot(p, uAz)); float T = uTime * .05, tele = 1. - uView.x;
+  vec3 W = vec3(vn(L * 9. + T), vn(L * 9. + 31. - T), vn(L * 9. + 67. + T * .7)) - .5; float big = fbm(L * 5. + W * .9), mid = fbm(L * 26. + W * 5. + vec3(0., T * 1.3, 0.)), net = 1. - abs(2. * vn(L * 24. + W * 4.) - 1.); // wide patches, clouds of gas, the net between the great cells
+  float grain = 0., near = smoothstep(.0012, .00022, px); if (near > 0.) { vec3 g = L * 600.; g += (vec3(vn(g * 1.7 + 3.), vn(g * 1.7 + 19.), vn(g * 1.7 + 43.)) - .5) * .75 + (vec3(vn(g * 5.3), vn(g * 5.3 + 11.), vn(g * 5.3 + 29.)) - .5) * .16; vec2 c = cells(g);
+    float own = vn(floor(g) + .5), puff = vn(g * 3.1 + vec3(0., uTime * .3, 0.)) * .6 + vn(g * 8. - uTime * .2) * .4; grain = (smoothstep(-.05, .42, c.y - c.x) * (1.2 - c.x * .75) * (.8 + .4 * own) + (puff - .5) * .45 - .62) * near; }
+  float fine = near < 1. ? (fbm(L * 150. + W * 14. + vec3(T * 5., 0., T * 3.)) - .5) * smoothstep(.006, .0015, px) * (1. - near * .7) : (fbm(L * 150. + W * 14. + vec3(T * 5., 0., T * 3.)) - .5) * .3;
+  float um = 0., pen = 0., plage = 0., fil = 0., ribbon = 0.;
+  for (int i = 0; i < 8; i++) { float s = uSpots[i].w; vec3 n = uSpots[i].xyz; if (s <= 0. || dot(p, n) < .97) continue; vec3 a = uAlong[i].xyz, c = cross(n, a); vec2 q = vec2(dot(p, a), dot(p, c)) / s; float r0 = length(q); if (r0 > 7.) continue;
+    float rough = (fbm(vec3(q * 1.7, float(i) * 9.)) - .5), fr = fbm(vec3(q * 5., float(i) * 5. + T)) - .5;
+    for (int k = 0; k < 4; k++) { vec2 at = k == 0 ? vec2(1.5, 0.) : k == 1 ? vec2(-1.4, .15) : k == 2 ? vec2(-.35, .55) : vec2(-2.3, -.5); float size = k == 0 ? 1. : k == 1 ? .72 : .3; vec2 e = (q - at) / size; float r = length(e), w = atan(e.y, e.x), ray = vn(vec3(cos(w) * 23. + r, sin(w) * 23., r * 1.6 - T * 2. + float(k) * 7.)) * .6 + vn(vec3(cos(w) * 57., sin(w) * 57. + r * 2., r * 2.5 - T * 3.)) * .4 - .5; r += rough * .7 + (fbm(vec3(e.x * 1.5 + e.y * .9, e.y * 1.5 - e.x * .9, float(i + k * 3) + .37)) - .48) * .5 + ray * .06;
+      um = max(um, smoothstep(.50, .38, r)); float pp = smoothstep(1.06, .94, r + ray * .22); fil += pp * ray * 1.1 * (1. - um); pen = max(pen, pp); }
+    plage += smoothstep(4.6, .8, r0 + rough * 5.) * (.55 + fr * 1.7) * smoothstep(.0, .012, s); float line = abs(q.y + sin(q.x * 1.8 + float(i)) * .4 + rough * .8); ribbon += uAlong[i].w * smoothstep(.26, .05, abs(line - .42)) * smoothstep(2.3, 1.2, abs(q.x)) * (1. + fr);
+    fil += (vn(vec3(atan(q.y, q.x) * 9., r0 * 1.2, float(i))) - .5) * .35 * smoothstep(5., 2., r0) * smoothstep(.8, 1.6, r0) * tele; }
+  plage *= 1. - pen; grain *= 1. - .92 * pen; fine *= 1. - .6 * pen;
+  if (tele > .5) { float h = .50 + (big - .48) * .55 + (mid - .48) * .75 + (net - .6) * .12 + fine * .55 + grain * .34 + plage * .27 + fil * .4; h = mix(h, .34 + fil * .45, pen * .8); h = mix(h, .10 + fine * .1, um); h *= .72 + .28 * mu; h += .22 * pow(1. - mu, 4.); return heat(max(0., h)) + vec3(2.2, 2., 1.7) * ribbon; }
+  vec3 k = vec3(1.) - vec3(.58, .70, .80) * (1. - mu); k *= 1. + grain * .5 + fine * .22 + (big - .48) * .03 + plage * .32 * smoothstep(.75, .25, mu); vec3 dark = mix(vec3(1.), vec3(.79, .76, .72) * (1. + fil * .5), pen); dark = mix(dark, vec3(.30, .24, .19), um); return vec3(1., .89, .86) * k * dark + vec3(1.2) * ribbon;
+}
 // Seen through air: uUp = up at the camera, uRef = n - 1 at the ground, sqrt(PI R / 2 HR), height (km), radius (km). uHR = scale height (km).
 uniform vec3 uUp; uniform vec4 uRef; uniform float uHR;
 // The true direction of what you see in direction d. k: blue bends a little more than red.
@@ -680,7 +723,7 @@ vec3 unbent(vec3 d, float k){
 void main(){
   vec3 seen = normalize(vW - uCam), rd = seen; vec3 lim = vec3(-1.);
   if (uRef.x > 0.) { rd = unbent(seen, 1.); vec3 lo = unbent(seen, .98), hi = unbent(seen, 1.03); float a = dot(uRel, lo), c = dot(uRel, hi), own = dot(uRel, uRel); lim = vec3(own - a*a, 0., own - c*c); }
-  float b = dot(uRel, rd), cc = dot(uRel, uRel), m2 = cc - b*b, m = sqrt(max(0., m2)); vec3 col = vec3(0.);
+  float b = dot(uRel, rd), cc = dot(uRel, uRel), m2 = cc - b*b, m = sqrt(max(0., m2)); vec3 col = vec3(0.); float hide = 0., end = 1e6, close = smoothstep(40., 16., sqrt(cc)); if (cc < 1.) hide = 1.;
   if (cc < 1.) {
     // Inside the star: churning cells near the surface, calmer and bluer toward the core.
     float k = 1. - sqrt(cc), core = smoothstep(.55, .95, k); vec3 q = rd * 3.2 + uRel * 26.;
@@ -688,19 +731,26 @@ void main(){
     vec3 c = mix(mix(vec3(1.15,.30,.05), vec3(1.25,.72,.26), smoothstep(0., .3, k)), vec3(.62,.80,1.25), core); col = c * cell * (1. + .7 * pow(max(0., dot(rd, -normalize(uRel + 1e-6))), 5.));
   }
   else if ((m < 1. || uRef.x > 0. && min(lim.r, lim.b) < 1.) && b < 0.) {
-    float t = -b - sqrt(max(0., 1. - m2)); vec3 p = uRel + rd * t; float mu = sqrt(max(0., 1. - m2)), px = t / 900.;
-    float big = fbm(p * 7. + uTime * .01), g = 0.;
-    g += (fbm(p * 38. + uTime * .03) - .5) * smoothstep(.02, .004, px); g += (vn(p * 420. + uTime * .2) - .5) * .8 * smoothstep(.002, .0004, px);
-    float spot = smoothstep(.70, .78, fbm(p * 5. + 9.));
-    col = vec3(6., 4.3, 2.5) * (.35 + .65 * mu) * (1. + g * .9 + (big - .5) * .5) * (1. - spot * .8); col.gb *= vec2(.75 + .25 * mu, .5 + .5 * mu);
-    if (uRef.x > 0.) { vec3 q = vec3(lim.r, m2, lim.b); col *= step(q, vec3(1.)) * (.35 + .65 * sqrt(max(vec3(0.), 1. - q))) / (.35 + .65 * mu); }
+    end = -b - sqrt(max(0., 1. - m2)); vec3 p = normalize(uRel + rd * end); float mu = sqrt(max(0., 1. - m2)); hide = 1.;
+    vec3 U = vec3(.58, .70, .80), plain = vec3(6., 5.34, 5.16) * (1. - U * (1. - mu)); col = plain;
+    if (close > 0.) col = mix(plain, surface(p, mu, end * uPx / max(.12, mu)) * mix(1.12, 1.05, uView.x), close);
+    if (uRef.x > 0.) { vec3 q = vec3(lim.r, m2, lim.b); col *= step(q, vec3(1.)) * (1. - U * (1. - sqrt(max(vec3(0.), 1. - q)))) / (1. - U * (1. - mu)); }
   }
   if (m >= 1. || b > 0.) {
     float d = max(1., b < 0. ? m : sqrt(cc)); vec3 q = normalize(uRel + rd * max(0., -b));
     float ray = .55 + .9 * fbm(q * 5. + vec3(0., 0., uTime * .02)) * fbm(q * 13.);
-    float fade = smoothstep(8., 4., d); col += (vec3(1., .72, .42) * 1.6 * ray / pow(d, 5.) + vec3(1., .5, .2) * 3. * exp(-(d - 1.) * 45.)) * fade;
+    float fade = smoothstep(8., 4., d); vec3 far = (vec3(1., .72, .42) * 1.6 * ray / pow(d, 5.) + vec3(1., .5, .2) * 3. * exp(-(d - 1.) * 45.)) * fade;
+    if (close > 0.) { // the red rim with its jets, and the thin hot crown
+      float e = d - 1., px = uPx * max(1e-4, -b), jet = 0.; vec3 L = vec3(dot(q, uAx), dot(q, uAy), dot(q, uAz)), side = L * 260.; float hi = .0035 + .0085 * pow(vn(side + vec3(0., uTime * .10, e * 240.)), 2.) * (.4 + 1.2 * vn(L * 45. + uTime * .03));
+      jet = smoothstep(hi + px, hi * .35, e); if (b > 0.) jet *= 0.; vec3 rim = uView.x > .5 ? vec3(1., .25, .35) * .8 * jet : heat(.74) * jet + (uView.y > .5 ? vec3(.5, .13, .015) : vec3(.3)) * .5 * exp(-e / .012);
+      float streams = pow(fbm(L * 4. + 3.), 2.) * 3.2 * (.6 + .8 * vn(L * 22.)); vec3 crown = (uView.x > .5 ? vec3(.05, .05, .055) : (uView.y > .5 ? vec3(.42, .15, .03) : vec3(.25))) * streams / pow(d, 7.) * fade; hide = min(.9, jet) * (uView.x > .5 ? .5 : .9); far = mix(far, rim + crown, close); }
+    col += far;
   }
-  gl_FragColor = vec4(col * uTint, 1.); ${depthAt('uDist * 1000. * max(.01, dot(rd, uFwd))')}
+  if (close > 0. && cc > 1.) {
+    for (int i = 0; i < 8; i++) if (uSpots[i].w > 0.) { vec4 v = arch(rd, end, uSpots[i].xyz, uAlong[i].xyz, uSpots[i].w, 0., uAlong[i].w); col += v.rgb * close * (end < 1e5 ? .35 : 1.); }
+    for (int i = 0; i < 4; i++) if (uArch[i].w > 0.) { vec4 v = arch(rd, end, uArch[i].xyz, uArchA[i].xyz, uArch[i].w, 1., 0.); v *= close; float disc = end < 1e5 ? 1. : 0.; if (uView.x > .5) v *= 1. - disc; col = col * (1. - v.a) + v.rgb * mix(1., .42, disc); hide = max(hide, v.a); } // before the disc a prominence is a dark line
+  }
+  gl_FragColor = vec4(col * uTint, hide); ${depthAt('uDist * 1000. * max(.01, dot(rd, uFwd))')}
 }`;
 Effect.ShadersStore.glareVertexShader = `precision highp float; attribute vec3 position; uniform mat4 world, viewProjection; varying vec3 vP; varying vec3 vW; varying float vFD;
 void main(){ vP = position; vec4 w = world * vec4(position,1.); vW = w.xyz; gl_Position = viewProjection * w; vFD = 1. + gl_Position.w; gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)}; }`;

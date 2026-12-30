@@ -31,3 +31,9 @@ test('volumetric clouds give way to the flat shell towards space', () => {
 test('live cover: low clouds count fully, middle ones partly', () => {
   assert.equal(liveCover(0, 0), 0); assert.equal(liveCover(1, 0), 1); assert.ok(liveCover(0, 1) > 0 && liveCover(0, 1) < 1);
 });
+test('fog lies on the ground: thin from above, and never too thick to play', async () => {
+  const { FOG_MOST, fogAt } = await import('../src/cloudMath.js'); assert.deepEqual(fogAt(0, 0.9), { here: 1, down: 1 }); let last = 1;
+  for (const h of [0.05, 0.3, 1, 3, 8]) { const f = fogAt(h, 0.15); assert.ok(f.here < f.down && f.down < last); last = f.down; }
+  const lost = (h) => 1 - Math.exp(-FOG_MOST[1] * h * fogAt(h, 0.15).down); assert.ok(lost(1) < 0.2 && lost(5) < 0.2); // straight down you see the ground
+  assert.ok(3.4 / FOG_MOST[1] > 3 && FOG_MOST[0] === 0);
+});

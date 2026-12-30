@@ -734,4 +734,6 @@ export default {
   'Telescope: the boiling gas with its arches and flares, in the red light in which solar telescopes look at it. Naked eye: its true colour is white, and it is much calmer. All movement is shown faster than in real life.': '望遠鏡: 太陽望遠鏡が見る赤い光で、沸き立つガスとアーチやフレアを表示します。肉眼: 本当の色は白で、ずっと穏やかです。動きはすべて実際より速く見せています。',
   'Telescope': '望遠鏡',
   'Naked eye': '肉眼',
+  'Fog and haze': '霧ともや',
+  'Light: fog comes when it is really there, but you always see about 3 km far. Real: as thick as it really is, sometimes only 100 m. Off: always clear air near the ground.': 'ライト: 本当に霧があるときに出ますが、常に約3km先まで見えます。リアル: 実際と同じ濃さで、100mしか見えないこともあります。オフ: 地上付近の空気は常に澄んでいます。',
 };

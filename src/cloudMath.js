@@ -58,3 +58,7 @@ export function shadowFrame(sun, c, size, res) {
 export const orbitBlend = (h) => 1 - smooth(30, 100, h);
 /** The part of the sky the volume must cover, from the live numbers for low and middle clouds. */
 export const liveCover = (low, mid) => 1 - (1 - clamp(low)) * (1 - 0.45 * clamp(mid));
+/** Fog lies on the ground and thins out upwards. `above`: km over the ground, `deep`: the height in which it falls to a third. Gives how thick it is there, and its mean on the way down: 1 = as thick as on the ground. */
+export function fogAt(above, deep) { const a = Math.max(0, above) / Math.max(0.05, deep); return { here: Math.exp(-a), down: a < 0.01 ? 1 : (1 - Math.exp(-a)) / a }; }
+/** The most fog for each setting: off, light (you still see some 3 km), real. */
+export const FOG_MOST = [0, 1.1, 99];

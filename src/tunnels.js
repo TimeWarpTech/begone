@@ -158,7 +158,7 @@ export class Tunnels {
     }
     const c = this._spot(cam), on = p && c; if (p && (this.dirty && (!this.busy || frame % 40 === 0) || this.holeAt && Math.hypot(p[0] - this.holeAt[0], p[1] - this.holeAt[1]) * p[2] > 90)) this._cut(p);
     const cr = cam.length(), sunk = on && this.close && cr < this.earth.ground(cam.scale(1 / cr)).r - 0.5 ? -1 : 1; // negative: the viewer is underground
-    for (const m of this.materials) if (on && this.close) m.setVector3('uHoleP', new Vector3((c[0] - this.holeAt[0]) * this.holeAt[2] / VIEW + 0.5, (c[1] - this.holeAt[1]) * this.holeAt[2] / VIEW + 0.5, sunk * WORLD * this.holeAt[2] / VIEW)); else m.setVector3('uHoleP', new Vector3(0, 0, 0));
+    this.earth.holes = !!(on && this.close); for (const m of this.materials) if (on && this.close) m.setVector3('uHoleP', new Vector3((c[0] - this.holeAt[0]) * this.holeAt[2] / VIEW + 0.5, (c[1] - this.holeAt[1]) * this.holeAt[2] / VIEW + 0.5, sunk * WORLD * this.holeAt[2] / VIEW)); else m.setVector3('uHoleP', new Vector3(0, 0, 0));
     // From the street only the ramps close by can be seen: further away the ground has no opening.
     for (const T of this.list.values()) {
       if (!p || sunk > 0 && !T.near) { if (T.shown) { T.shown = false; for (const m of T.meshes) m.setEnabled(false); } continue; } T.shown = true;

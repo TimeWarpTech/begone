@@ -739,4 +739,6 @@ export default {
   'Telescope: the boiling gas with its arches and flares, in the red light in which solar telescopes look at it. Naked eye: its true colour is white, and it is much calmer. All movement is shown faster than in real life.': 'Telescópio: o gás fervente com seus arcos e explosões, na luz vermelha em que os telescópios solares o observam. A olho nu: a cor verdadeira é branca, e ele é muito mais calmo. Todo movimento aparece mais rápido do que na vida real.',
   'Telescope': 'Telescópio',
   'Naked eye': 'A olho nu',
+  'Fog and haze': 'Neblina e névoa',
+  'Light: fog comes when it is really there, but you always see about 3 km far. Real: as thick as it really is, sometimes only 100 m. Off: always clear air near the ground.': 'Leve: a neblina aparece quando existe de verdade, mas você sempre enxerga cerca de 3 km. Real: tão densa quanto na realidade, às vezes só 100 m. Desligado: ar sempre limpo perto do chão.',
 };

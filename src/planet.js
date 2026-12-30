@@ -56,7 +56,7 @@ export class Planet {
     this.pos = new Vector3(...def.pos);
     this.sun = this.pos.scale(-1).normalize();
     this.terrain = makeTerrain(def, data); pool.add(def, data); this.trash = [];
-    this.material = terrainMaterial(scene, def); this.farMaterial = terrainMaterial(scene, def, true); this.materials = [this.material, this.farMaterial];
+    this.material = terrainMaterial(scene, def); this.farMaterial = terrainMaterial(scene, def, true); this.midMaterial = terrainMaterial(scene, def, 'mid'); this.highMaterial = terrainMaterial(scene, def, 'high'); this.holesMaterial = def.name === 'Earth' ? terrainMaterial(scene, def, 'holes') : this.farMaterial; this.materials = [...new Set([this.material, this.farMaterial, this.holesMaterial, this.midMaterial, this.highMaterial])];
     if (def.atmo) {
       this.sky = MeshBuilder.CreateSphere('sky-' + def.name, { diameter: 2, segments: 48 }, scene);
       this.sky.scaling.setAll((def.R + def.atmo.top * 1000) * 1.02); this.sky.isPickable = false; this.sky.alwaysSelectAsActiveMesh = true; this.sky.alphaIndex = 2;
@@ -110,6 +110,8 @@ export class Planet {
     if (!on) { for (const n of this.live) n.mesh?.setEnabled(false), n.props?.forEach((p) => this.show(p, false)); this.sky?.setEnabled(false); }
   }
 
+  /** Gives a tile its shader. One that is still being made would leave a hole in the ground, so until then the tile keeps the full one. */
+  _dress(mesh, want) { if (!want.warm && want !== this.material) { if (want.isReady(mesh)) want.warm = true; else want = this.material; } if (mesh.material !== want) mesh.material = want; }
   _node(f, l, i, j) { return { f, l, i, j, size: this.R * Math.PI / 2 / 2 ** l, mesh: null, kids: null, props: null, solids: null, C: null, seen: 0 }; }
 
   _request(n) {
@@ -204,7 +206,8 @@ export class Planet {
     // Skip tiles outside the cone the camera sees.
     const seen = !over && (edge <= 0 || this.sees(n.C.subtract(cam), n.rad));
     n.mesh.setEnabled(seen);
-    if (seen) { n.mesh.material = edge < 90 ? this.material : this.farMaterial; n.mesh.near = edge; put(n.mesh, n.C.add(this.pos).subtractInPlace(focus)); }
+    if (seen) { this._dress(n.mesh, edge < 90 ? this.material : edge < 950 ? (this.holes ? this.holesMaterial : this.farMaterial) : edge < 9500 ? this.midMaterial : this.highMaterial); // the farther, the lighter the shader
+      n.mesh.near = edge; put(n.mesh, n.C.add(this.pos).subtractInPlace(focus)); }
     if (!over && edge <= 0) this.finest = Math.max(this.finest, n.l);
   }
 }

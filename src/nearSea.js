@@ -80,7 +80,7 @@ void lightHere(vec3 up, float t, out vec3 direct, out vec3 amb){
 }
 vec3 hazed(vec3 col, vec3 rd, float t){
   if (uHas > .5) { vec3 Tv; col = air(rd, 0., t, col, 2, Tv); }
-  return uWx.z > 0. ? mix(uFog.rgb, col, exp(-uWx.z * t)) : col;
+  return uWx.z > 0. ? mix(uFog.rgb, col, fogT(dot(uUp, rd), t)) : col;
 }`;
 
 Effect.ShadersStore.nearseaFragmentShader = `#extension GL_OES_standard_derivatives : enable

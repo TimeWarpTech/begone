@@ -70,15 +70,17 @@ ${BASIS}void main(){
 // The light is the one StandardMaterial gives the mesh: Sun, sky from above and ground from below, then fog.
 S.impostorFragmentShader = `#extension GL_EXT_frag_depth : enable
 precision highp float; uniform sampler2D uAlbedo, uNormals; uniform mat4 viewProjection;
-uniform vec3 uEye, uSunDir, uSun, uUp, uSky, uGround, uEmissive, uFog; uniform float uN, uFogDensity, uLog, uLinear;
+uniform vec3 uEye, uSunDir, uSun, uUp, uSky, uGround, uEmissive, uFog; uniform float uN, uFogDensity, uLog, uLinear; uniform vec2 uFogLies;
 varying vec3 vP, vW, vAxis, vTint; varying vec4 vCell; varying vec2 vMix; varying vec3 vX, vY, vZa; varying float vFade, vFD;
 ${BASIS}${NOISE}
+// Fog lies on the ground: its mean on the way to something that stands higher or lower. The same formula as fogT in shaders.js.
+float thins(float up){ if (uFogLies.y <= 0.) return 1.; float a = uFogLies.x, b = max(0., a + up * uFogLies.y); return abs(b - a) < .02 ? exp(-.5 * (a + b)) : (exp(-a) - exp(-b)) / (b - a); }
 void take(vec2 c, float k, inout vec4 a, inout vec4 n){ vec3 d = cellDir(c), r = rightOf(d), u = cross(d, r); vec2 q = clamp(vec2(dot(vP, r), dot(vP, u)), -1., 1.), at = (c + .5 + q * .5) / uN; a += texture2D(uAlbedo, at) * k; n += texture2D(uNormals, at) * k; }
 void main(){ if (impNoise() >= vFade) discard; vec2 c = floor(vCell.xy + .5); vec4 a = vec4(0.), n = vec4(0.);
   take(c, (1. - vMix.x) * (1. - vMix.y), a, n); take(c + vec2(1., 0.), vMix.x * (1. - vMix.y), a, n); take(c + vec2(0., 1.), (1. - vMix.x) * vMix.y, a, n); take(c + vec2(1.), vMix.x * vMix.y, a, n);
   if (a.a < .4) discard; vec3 nl = n.rgb / a.a * 2. - 1.; vec3 N = normalize(vX * nl.x + vY * nl.y + vZa * nl.z), at = vW + vAxis * (n.a / a.a * 2. - 1.);
   vec3 light = uSun * max(0., dot(N, uSunDir)) + mix(uGround, uSky, dot(N, uUp) * .5 + .5), col = clamp(light + uEmissive, 0., 1.) * a.rgb / a.a * vTint;
-  col = mix(uFog, col, clamp(exp(-distance(at, uEye) * uFogDensity), 0., 1.)); if (uLinear > .5) col = pow(col, vec3(2.2)); gl_FragColor = vec4(col, 1.);
+  col = mix(uFog, col, clamp(exp(-distance(at, uEye) * uFogDensity * thins(dot(at - uEye, uUp))), 0., 1.)); if (uLinear > .5) col = pow(col, vec3(2.2)); gl_FragColor = vec4(col, 1.);
   gl_FragDepthEXT = log2(max(1e-6, 1. + (viewProjection * vec4(at, 1.)).w)) * uLog; }`;
 
 // ---------- the mesh side of the change ----------
@@ -114,7 +116,7 @@ export class Impostors {
   }
   ready(key) { return !!this.templates.get(key)?.ready; }
   _material(key, emissive) {
-    const m = new B.ShaderMaterial('impostor-' + key, this.scene, { vertex: 'impostor', fragment: 'impostor' }, { attributes: ['position', 'tint'], uniforms: ['world', 'viewProjection', 'uBall', 'uEye', 'uN', 'uNear', 'uBand', 'uSunDir', 'uSun', 'uUp', 'uSky', 'uGround', 'uEmissive', 'uFog', 'uFogDensity', 'uLog', 'uLinear'], samplers: ['uAlbedo', 'uNormals'] });
+    const m = new B.ShaderMaterial('impostor-' + key, this.scene, { vertex: 'impostor', fragment: 'impostor' }, { attributes: ['position', 'tint'], uniforms: ['world', 'viewProjection', 'uBall', 'uEye', 'uN', 'uNear', 'uBand', 'uSunDir', 'uSun', 'uUp', 'uSky', 'uGround', 'uEmissive', 'uFog', 'uFogDensity', 'uFogLies', 'uLog', 'uLinear'], samplers: ['uAlbedo', 'uNormals'] });
     m.backFaceCulling = false; m.setFloat('uN', this.grid); m.setFloat('uBand', this.band); m.setVector3('uEmissive', new B.Vector3(...emissive));
     m.onBindObservable.add((mesh) => m.getEffect().setFloat('uNear', mesh.impostorNear ?? 0)); return m;
   }
@@ -137,7 +139,7 @@ export class Impostors {
     const dir = sun.direction.normalizeToNew().scaleInPlace(-1), k = sun.isEnabled() ? sun.intensity : 0, s = sun.diffuse, d = sky.diffuse, g = sky.groundColor, i = sky.intensity, up = sky.direction.normalizeToNew();
     for (const T of this.templates.values()) {
       const m = T.material; m.setVector3('uEye', cam.position); m.setVector3('uSunDir', dir); m.setVector3('uUp', up); m.setColor3('uSun', new B.Color3(s.r * k, s.g * k, s.b * k)); m.setColor3('uSky', new B.Color3(d.r * i, d.g * i, d.b * i)); m.setColor3('uGround', new B.Color3(g.r * i, g.g * i, g.b * i));
-      m.setColor3('uFog', scene.fogColor); m.setFloat('uFogDensity', scene.fogEnabled && scene.fogMode ? scene.fogDensity : 0); m.setFloat('uLog', 1 / Math.log2(cam.maxZ + 1)); m.setFloat('uLinear', scene.imageProcessingConfiguration.applyByPostProcess ? 1 : 0);
+      m.setColor3('uFog', scene.fogColor); const F = scene.fogLies; m.setFloat('uFogDensity', F ? F.most : scene.fogEnabled && scene.fogMode ? scene.fogDensity : 0); m.setVector2('uFogLies', new B.Vector2(F?.a ?? 0, F?.per ?? 0)); m.setFloat('uLog', 1 / Math.log2(cam.maxZ + 1)); m.setFloat('uLinear', scene.imageProcessingConfiguration.applyByPostProcess ? 1 : 0);
     }
   }
 

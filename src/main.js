@@ -188,7 +188,7 @@ function entry(dt, focus) {
   const wind = cfg ? atmosphereVelocity(cfg, rel.normalizeToNew().asArray(), h, { localWind: b === home ? weather.blow(h).asArray() : airMoves(b, rel.asArray(), h) }) : [0, 0, 0];
   reentry.step(playing ? dt : 0, { cfg, h, velocity: cfg ? v.asArray() : [0, 0, 0], wind, q: ship.q });
   reentryFx.update(playing ? dt : 0, { shipRender: shipModel.root.position, shipRel: rel, q: ship.q, visible: !ship.dead && !warp && !(ship.rock > 0 || ship.deep > 0) });
-  pipe.imageProcessing.exposure = 1.15 * opts.look.bright * reentryFx.exposure;
+  pipe.imageProcessing.imageProcessingConfiguration._exposure = 1.15 * opts.look.bright * reentryFx.exposure + 1e-6; // written past the setter: that one makes the library check every material again, 25 ms for each small step. It must never be exactly 1, or the step is left out
 }
 // The exhaust bends the picture behind it. That pass has to come after the film effects, and only runs while the engines burn.
 const haze = plumeHaze(scene, camera); camera.detachPostProcess(haze); let hazy = false, heated = false;

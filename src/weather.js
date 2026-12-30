@@ -1,8 +1,9 @@
 // The weather as it is right now: clouds over the whole Earth, and wind, rain, snow, fog, thunder and warmth where you are. Without live data there is none.
 import { fmtV } from './units.js';
-import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Texture, Vector3, Vector4, VertexData } from './babylon.js';
+import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Texture, Vector2, Vector3, Vector4, VertexData } from './babylon.js';
 import { asker } from './ask.js';
 import { Clouds } from './clouds.js';
+import { FOG_MOST, fogAt } from './cloudMath.js';
 import { lonLatOf } from './terrain.js';
 import { mat } from './models.js';
 import { Q, World } from './quality.js';
@@ -12,7 +13,7 @@ import { cloudLimit, earthAir, earthSky, giveMap, puffAt } from './shaders.js';
 const FORCED = Number(new URLSearchParams(globalThis.location?.search).get('cover') ?? -1);
 const NOW = 'https://api.open-meteo.com/v1/forecast', AIR = 'https://air-quality-api.open-meteo.com/v1/air-quality', CLOUDS = 'https://clouds.matteason.co.uk/images/', RAD = Math.PI / 180, HOURS = 3.6e6, COLS = 18, ROWS = 12, dot = Vector3.Dot, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const NAMES = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail' };
-const LEAST = { 51: 0.2, 53: 0.5, 55: 1, 56: 0.2, 57: 1, 61: 0.6, 63: 2.5, 65: 8, 66: 0.6, 67: 5, 71: 0.5, 73: 1.5, 75: 4, 77: 0.3, 80: 1, 81: 3, 82: 9, 85: 1, 86: 4, 95: 4, 96: 6, 99: 9 }, ZERO = { cover: -1, dim: 0, gloom: 0, fog: 0, snow: 0, wet: 0, rain: 0, flakes: 0, e: 0, n: 0, low: 0, mid: 0, high: 0, base: 1.6, thick: 1, hail: 0, dust: 0, haze: 1 };
+const LEAST = { 51: 0.2, 53: 0.5, 55: 1, 56: 0.2, 57: 1, 61: 0.6, 63: 2.5, 65: 8, 66: 0.6, 67: 5, 71: 0.5, 73: 1.5, 75: 4, 77: 0.3, 80: 1, 81: 3, 82: 9, 85: 1, 86: 4, 95: 4, 96: 6, 99: 9 }, ZERO = { cover: -1, dim: 0, gloom: 0, fog: 0, snow: 0, wet: 0, rain: 0, flakes: 0, e: 0, n: 0, low: 0, mid: 0, high: 0, base: 1.6, thick: 1, hail: 0, dust: 0, haze: 1, deep: 1 };
 const POINTS = Array.from({ length: COLS * ROWS }, (_, k) => [(k / COLS | 0) * 15 - 82.5, (k % COLS) * 20 - 170]);
 
 export class Weather {
@@ -42,7 +43,7 @@ export class Weather {
   /** Dust and smoke in the air: how far you can see, and the colour of it. */
   dirt(q, c) {
     const dust = c?.dust ?? 0, fine = c?.pm2_5 ?? 0, km = dust * 0.0006 + fine * 0.0035; q.haze = clamp((c?.aerosol_optical_depth ?? 0.12) / 0.12, 0.5, 6); // what a kilometre of this air swallows
-    if (km > 0.12) { q.fog = Math.max(q.fog, km - 0.1); q.dust = clamp(dust * 0.0006 / km) * smooth(0.15, 0.6, km); } if (dust > 1500) q.name = 'Dust storm'; else if (dust > 400) q.name = `${q.name} with dust`; else if (fine > 55) q.name = `${q.name} with smog`;
+    if (km > 0.12) { q.fog = Math.max(q.fog, km - 0.1); q.deep = Math.max(q.deep, 1.2); q.dust = clamp(dust * 0.0006 / km) * smooth(0.15, 0.6, km); } if (dust > 1500) q.name = 'Dust storm'; else if (dust > 400) q.name = `${q.name} with dust`; else if (fine > 55) q.name = `${q.name} with smog`;
   }
   /** Turns the numbers of the weather service into what the game needs. */
   read(c, elevation = 0, seconds = 900) {
@@ -50,7 +51,7 @@ export class Weather {
     const rain = snowy ? wet : Math.max(wet, LEAST[code] ?? 0), flakes = snowy ? Math.max(white, LEAST[code] * 3) : white, sight = code === 45 || code === 48 ? Math.min(c.visibility ?? 500, 900) : c.visibility ?? 24000, cover = (c.cloud_cover ?? 0) / 100, a = ((c.wind_direction_10m ?? 0) + 180) * RAD, w = c.wind_speed_10m ?? 0;
     // Clouds start where rising air gets cold enough: 125 m higher for every degree between the warmth and the dew point.
     const low = c.cloud_cover_low == null ? cover : c.cloud_cover_low / 100, mid = (c.cloud_cover_mid ?? 0) / 100, high = (c.cloud_cover_high ?? 0) / 100, thunder = code >= 95, base = (elevation || 0) / 1000 + clamp(0.125 * ((c.temperature_2m ?? 15) - (c.dew_point_2m ?? 7)), 0.35, 3), thick = thunder ? 4 : rain > 2 ? 2 : low > 0.9 ? 0.7 : 1.1, shut = 1 - (1 - low) * (1 - mid * 0.75) * (1 - high * 0.2);
-    return { hail: code === 96 || code === 99 ? (code === 99 ? 1 : 0.5) : 0, dust: 0, haze: 1, low, mid, high, base, thick, name: NAMES[code] ?? '', temp: c.temperature_2m, pressure: c.surface_pressure, elevation: elevation || 0, thunder: code >= 95, speed: w, gust: c.wind_gusts_10m ?? w, from: c.wind_direction_10m ?? 0, cover, dim: smooth(0.62, 0.97, shut) * 0.92, gloom: clamp(smooth(0.2, 6, rain + flakes * 0.15) * 0.85 + (code >= 95 ? 0.3 : 0)), fog: Math.max(0, 3.4 / Math.max(0.05, sight / 1000) - 0.3), snow: smooth(0.004, 0.06, c.snow_depth ?? 0), wet: smooth(0.05, 1, rain), rain, flakes, e: Math.sin(a) * w, n: Math.cos(a) * w };
+    return { deep: code === 45 || code === 48 || sight < 1000 ? 0.15 : 0.9, hail: code === 96 || code === 99 ? (code === 99 ? 1 : 0.5) : 0, dust: 0, haze: 1, low, mid, high, base, thick, name: NAMES[code] ?? '', temp: c.temperature_2m, pressure: c.surface_pressure, elevation: elevation || 0, thunder: code >= 95, speed: w, gust: c.wind_gusts_10m ?? w, from: c.wind_direction_10m ?? 0, cover, dim: smooth(0.62, 0.97, shut) * 0.92, gloom: clamp(smooth(0.2, 6, rain + flakes * 0.15) * 0.85 + (code >= 95 ? 0.3 : 0)), fog: Math.max(0, 3.4 / Math.max(0.05, sight / 1000) - 0.3), snow: smooth(0.004, 0.06, c.snow_depth ?? 0), wet: smooth(0.05, 1, rain), rain, flakes, e: Math.sin(a) * w, n: Math.cos(a) * w };
   }
   /** `d` is the way from the middle of the Earth to the camera, `h` its height, `dry` is true where no rain can fall. */
   update(dt, d, h, focus, up, day, on, playing, dry, sun) {
@@ -62,11 +63,13 @@ export class Weather {
     const e = this._e ??= new Vector3(), n = this._n ??= new Vector3(); e.set(-d.z, 0, d.x).normalize(); n.set(0, 1, 0).subtractInPlace(d.scale(d.y)).normalize(); const gust = 1 + 0.22 * Math.sin(this.t * 0.7) * Math.sin(this.t * 0.31 + 2); this.wind.copyFrom(e).scaleInPlace(N.e * gust).addInPlace(n.scale(N.n * gust)); this.drift.addInPlace(this.wind.scale(dt * 0.0018));
     // Thunder: the light comes at once, the sound with 343 m/s.
     this.flash *= Math.exp(-dt * 7); if (near && World.rain && T.thunder && (this.next -= dt) < 0) { this.next = 4 + Math.random() * 14; const away = 600 + Math.random() * 6000; this.flash = clamp(2400 / away, 0.35, 1.6); this._bolt(away, focus, up); setTimeout(() => { if (this.live) this.on.thunder(away); }, away / 343 * 1000); }
-    const low = 1 - smooth(700, 2200, h - (this.data?.elevation ?? 0)), fog = N.fog * low, g = 0.02 + day * (0.62 - N.gloom * 0.3), D = N.dust, F = [g * (0.93 + D * 0.12), g * (0.97 - D * 0.2), g * (1 - D * 0.5)]; this.sight = fog;
-    this.scene.fogDensity = near ? fog / 1000 : 0; this.scene.fogColor.set(...F);
+    // Fog lies on the ground and thins out upwards. Very high up it is no longer drawn: it is only known for the place below you, not for all you see.
+    const above = Math.max(0, h - (this.data?.elevation ?? 0)), fog = Math.min(N.fog, FOG_MOST[World.fog] ?? FOG_MOST[1]) * (1 - smooth(2500, 7000, above)), { here, down } = fogAt(above / 1000, N.deep), g = 0.02 + day * (0.62 - N.gloom * 0.3), D = N.dust, F = [g * (0.93 + D * 0.12), g * (0.97 - D * 0.2), g * (1 - D * 0.5)]; this.sight = fog * here;
+    this.scene.fogDensity = near ? fog * down / 1000 : 0; this.scene.fogLies = near ? { most: fog / 1000, a: above / 1000 / N.deep, per: 0.001 / N.deep } : null; // for the pictures of far trees, which may stand on a hill above the fog
+    this.scene.fogColor.set(...F.map((v) => v ** (1 / 2.2))); // the library turns its fog into linear light, our own shaders use it as it is
     this._sky(dt, d, h, e, n, sun, near);
     this.clouds.update(on, focus, N, this.drift);
-    const U = this.uni ??= [0, 0, 0].map(() => new Vector4()); if (this.told !== earthAir.length) { this.told = earthAir.length; for (const m of earthAir) { m.setVector4('uWx', U[0]); m.setVector4('uFog', U[1]); m.setVector4('uDrift', U[2]); } } // all materials share these three
+    const U = this.uni ??= [0, 0, 0].map(() => new Vector4()); if (this.told !== earthAir.length) { this.told = earthAir.length; for (const m of earthAir) { m.setVector4('uWx', U[0]); m.setVector4('uFog', U[1]); m.setVector4('uDrift', U[2]); m.setVector2('uFogH', this.fogH ??= new Vector2()); } } this.fogH?.set((this.data?.elevation ?? 0) / 1000, 1 / Math.max(0.05, N.deep)); // all materials share these three
     U[0].set(h < 60000 ? N.cover : -1, near ? Math.max(N.dim, this.dim) : 0, near ? fog : 0, N.snow); U[1].set(F[0], F[1], F[2], N.gloom); U[2].set(this.drift.x, this.drift.y, this.drift.z, N.wet); const light = near && this.flash > 0.002 ? this.flash : 0; if (light !== this.lit) { this.lit = light; for (const m of earthAir) m.setFloat('uFlash', light); }
     const falls = near && World.rain && !dry && h < 6000 && day >= 0, r = falls ? N.rain : 0, s = falls ? N.flakes : 0; this._fill(this.stones, falls ? N.hail * 0.5 : 0, focus, up, 13, dt, false, 1); this._drip(dt, r, focus, up, d); this._fill(this.drops, r > 0.04 ? clamp(0.1 + Math.sqrt(r / 14)) : 0, focus, up, 3.8 + Math.min(5, r * 0.6), dt, false); this._fill(this.flakes, s > 0.1 ? clamp(0.12 + Math.sqrt(s / 45)) : 0, focus, up, 1.1, dt, true);
     this.on.noise(falls ? clamp(r / 10) : 0, near ? clamp(Math.hypot(N.e, N.n) * gust / 25) : 0);

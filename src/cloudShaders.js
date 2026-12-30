@@ -26,7 +26,8 @@ float coverAt(vec3 rel){
 float density(vec3 rel, float z, float lod, bool fine){
   if (z <= 0. || z >= 1.) return 0.; float c = coverAt(rel); if (c < .02) return 0.;
   float lim = 1. - c * .72 - .28 * c * c * c, n = textureLod(uBase3, rel / 7.5 + uOffA, lod).r;
-  float d = (n - lim - .5 * z * z - .3 * (1. - smoothstep(0., .1, z))) * 4.;
+  float d = (n - lim - .5 * z * z - .3 * (1. - smoothstep(0., .1, z)) - .6 * smoothstep(.6, 1., z)) * 4.; // rounded at the top, never cut off by the end of the layer
+
   if (d <= -.1) return 0.;
   if (fine) { float e = textureLod(uDet3, rel / 1.1 + uOffD, lod).r; d -= mix(1. - e, e, clamp(z * 4., 0., 1.)) * .9 * clamp(1. - d * .6, 0., 1.); }
   return clamp(d, 0., 1.);
@@ -54,15 +55,15 @@ void main(){
     t1 = min(t1, t0 + 28.);
     vec3 mid = uUp * (uR + uCamH) + rd * t0, d = normalize(mid); float ms = dot(d, uSun), nu = dot(rd, uSun), full = uCloud.z;
     vec3 ec = ecl(mid), sun = sunT(base + thick * .6, ms) * ec * sqrt(uE / 9.) * (1. - full * .7 * smoothstep(.25, .05, ms));
-    vec3 amb = uLit * uAmb * (ec * .97 + .03) * smoothstep(-.16, .3, ms) + uMoon.w * vec3(.55, .68, 1.) * .5 + vec3(.0012, .0014, .002) + uCity.w * vec3(1., .76, .52) * 1.6 * exp(-t0 / 22.);
+    vec3 amb = uLit * uAmb * (ec * .97 + .03) * smoothstep(-.16, .3, ms) + uMoon.w * vec3(.55, .68, 1.) * .5 + vec3(.0012, .0014, .002) + uCity.w * vec3(1., .76, .52) * 1.6 * exp(-t0 / 22.); if (uCamH < base) { sun *= 1. - .6 * full; amb *= 1. + .35 * full; } // below a closed sky the light comes from everywhere
     // Light scatters mostly forwards in cloud drops: thin edges against the Sun shine.
-    float phase = min(3.6, .5 + .55 * mix(hg(nu, -.2), hg(nu, .72), .38));
-    float fine = thick / 28., t = t0, sunUp = dot(d, uSun); bool big = true; int empty = 0;
-    t += jit * clamp(max(t0 * .012, fine), .025, .7);
+    float phase = mix(min(3.6, .5 + .55 * mix(hg(nu, -.2), hg(nu, .72), .38)), 1., full * .85); // under a closed sky there is no bright rim
+    float fine = min(thick / 28., (t1 - t0) / 6.), least = min(.025, fine), t = t0, sunUp = dot(d, uSun); bool big = true; int empty = 0;
+    t += jit * clamp(max(t0 * .012, fine), least, .7);
     int most = int(uVolQ.x), tries = most * 2, used = 0;
     for (int i = 0; i < 256; i++) {
       if (i >= tries || used >= most || t >= t1 || T < .02) break;
-      float dt = clamp(max(t * .012, fine), .025, .7), lod = clamp(log2(max(t, .1) * .03), 0., 4.);
+      float dt = clamp(max(t * .012, fine), least, .7), lod = clamp(log2(max(t, .1) * .03), 0., 4.);
       vec3 rel = rd * t; float z = (hAt(t, mu) - base) / thick;
       if (big) { if (density(rel, z, lod, false) <= 0.) { t += dt * 2.5; continue; } big = false; empty = 0; t = max(t0, t - dt * 1.8); continue; }
       float den = density(rel, z, lod, true);
@@ -70,7 +71,7 @@ void main(){
       empty = 0; used++;
       float od = 0., s = 0., ds = .045;
       for (int k = 0; k < 8; k++) { if (k >= int(uVolQ.y)) break; s += ds * .5; od += density(rel + uSun * s, z + s * sunUp / thick, lod + float(k) * .4, k < 2) * ds * SIGMA; s += ds * .5; ds *= 1.75; }
-      float lit = max(exp(-od), .4 * exp(-od * .18)), a = 1. - exp(-den * dt * SIGMA);
+      float lit = max(exp(-od), .4 * exp(-od * .18)), a = 1. - exp(-den * min(dt, t1 - t + dt * jit) * SIGMA);
       vec3 c = sun * lit * mix(.62, phase, exp(-od * .35)) + amb * (.5 + .75 * clamp(z, 0., 1.));
       L += T * a * c; sumT += T * a * t; sumW += T * a; T *= 1. - a; t += dt;
     }
@@ -80,7 +81,7 @@ void main(){
   if (sumW > 0.) {
     float A = 1. - T; L = mix(L, vec3(dot(L, vec3(.3333))), uCloud.z * .7) * mix(1., .34, uFog.w) + A * uFlash * vec3(.5, .55, .7);
     vec3 Ta, La = march(rd, 0., tm, 5, Ta); L = L * Ta + La * A; // the air in front of the cloud
-    if (uWx.z > 0.) L = mix(uFog.rgb * A, L, exp(-uWx.z * min(tm, .45 / max(.004, mu))));
+    if (uWx.z > 0.) L = mix(uFog.rgb * A, L, fogT(mu, tm));
     float keep = uVol.x * (1. - smoothstep(60., 120., tm)); L *= keep; T = 1. - A * keep;
   }
   vec4 now = vec4(L, T);
@@ -91,7 +92,7 @@ void main(){
       if (q.x > 0. && q.y > 0. && q.x < 1. && q.y < 1.) {
         vec4 old = texture2D(uHist, q); float od = texture2D(uHistD, q).r, w = uVolQ.w;
         w = max(w, smoothstep(.15, .6, abs(old.a - T))); // something else is there now
-        now = mix(old, now, w); tm = mix(od, tm, max(w, .3));
+        bool here = now.a < .996; now = mix(old, now, w); tm = !here ? (now.a < .996 ? od : 300.) : od > 299. ? tm : mix(od, tm, max(w, .3)); // the distance of empty sky must not be mixed in
       }
     }
   }
@@ -120,6 +121,8 @@ uniform sampler2D uVolC, uVolD; uniform vec2 uRes; uniform vec3 uRayF, uRayR, uR
 void main(){
   vec2 uv = gl_FragCoord.xy / uRes; vec4 c = texture2D(uVolC, uv); float a = 1. - c.a; if (a < .004) discard;
   vec3 rd = normalize(uRayF + uRayR * (uv.x * 2. - 1.) + uRayU * (uv.y * 2. - 1.));
-  gl_FragDepthEXT = log2(1. + max(.1, texture2D(uVolD, uv).r * 1000. * dot(rd, uRayF))) * ${logc};
+  // The nearest of the four points around: at an edge the others are empty sky, far behind the ground, and would cut the cloud into squares.
+  ivec2 last = textureSize(uVolD, 0) - 1, p = ivec2(floor(uv * vec2(last + 1) - .5)); float far = 300.; for (int i = 0; i < 4; i++) far = min(far, texelFetch(uVolD, clamp(p + ivec2(i & 1, i >> 1), ivec2(0), last), 0).r);
+  gl_FragDepthEXT = log2(1. + max(.1, far * 1000. * dot(rd, uRayF))) * ${logc};
   gl_FragColor = vec4(c.rgb + dith() * a * .5, a);
 }`;

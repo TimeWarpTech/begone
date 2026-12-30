@@ -26,6 +26,7 @@ export function attach(ship) {
      */
     update(dt, input, body, opts) {
       const c = arr(opts.centre), at = () => sub(arr(ship.pos), c);
+      if (flight && opts.config && flight.config !== opts.config) flight = null; // another ship
       if (!flight) flight = new FlightDynamics({ body, ground: opts.ground, environment: opts.environment, config: opts.config, thermal: opts.thermal, p: at(), v: arr(ship.vel), q: arr4(ship.q) });
       // Did someone else move it since we wrote it?
       const moved = len(sub(at(), flight.p)) > 0.05 + 1e-15 * len(c);

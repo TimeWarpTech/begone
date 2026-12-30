@@ -37,13 +37,13 @@ export function createPilot(ship) {
     get flight() { return link.flight; },
     get landing() { return !!memo.land; },
     /** The ship was put somewhere else: nothing of the old flight carries over. */
-    reset() { memo.fresh = true; memo.land = false; },
+    reset() { memo.fresh = true; memo.land = false; memo.keep = undefined; },
     /** Comes down where it is, on the lift thrusters and the gear. */
     land() { memo.land = true; memo.hover = true; memo.slid = 0; },
     cancelLanding() { memo.land = false; if (link.flight?.controller.guide?.type === 'land') link.flight.controller.guide = null; },
     /**
      * o: { body (the game's), turns, rate, free (no pull: the game counts it itself), pull(u, r), centre, agl (wheels above the ground),
-     * ground, environment, active (someone is at the controls), key, pressed, stick, safety }.
+     * ground, environment, config (the ship's, config.js), active (someone is at the controls), key, pressed, stick, safety }.
      * Gives { parked, events, landed (it has just come to rest) }.
      */
     step(dt, o) {
@@ -60,7 +60,7 @@ export function createPilot(ship) {
       if (ship.landed) {
         if (!asked() && !memo.land) { halt(); return { parked: true, events: [], landed: false }; }
         ship.landed = false; still = 0; memo.gear = undefined;
-        f = link.update(0, IDLE, pilot.bodyOf(o), { centre: o.centre, ground: o.ground ?? null, environment: o.environment, thermal: false });
+        f = link.update(0, IDLE, pilot.bodyOf(o), { centre: o.centre, ground: o.ground ?? null, environment: o.environment, config: o.config, thermal: false });
         f.resume({}); f.ground = o.ground ?? null; settle(f);
         const d = sub(f.p, sub(arr(ship.pos), arr(o.centre))); ship.pos.x += d[0]; ship.pos.y += d[1]; ship.pos.z += d[2]; [ship.q.x, ship.q.y, ship.q.z, ship.q.w] = f.q;
       }
@@ -81,8 +81,9 @@ export function createPilot(ship) {
         // On the ground with no power it holds, so it does not roll away down a slope.
         if (f.onGround && c.throttle < 0.02 && !(input.throttleRate > 0) && speed < 8) input.brake = 1;
       }
-      f = link.update(dt, input, pilot.bodyOf(o), { centre: o.centre, ground: o.ground ?? null, environment: o.environment, thermal: false });
+      f = link.update(dt, input, pilot.bodyOf(o), { centre: o.centre, ground: o.ground ?? null, environment: o.environment, config: o.config, thermal: false });
       f.ground = o.ground ?? null; Object.assign(f.body, { mu: o.free ? 0 : f.body.mu, accel: pilot.bodyOf(o).accel });
+      if (memo.keep !== undefined) { f.controller.throttle = memo.land ? 0 : memo.keep; memo.keep = undefined; }
       const events = f.events.splice(0);
       let landed = false;
       if (f.onGround && len(f.v) < 0.5 && !asked() && !(input.lift > 0) && f.controller.throttle < 0.02) still += dt; else still = 0;

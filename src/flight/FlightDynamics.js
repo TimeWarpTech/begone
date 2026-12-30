@@ -92,10 +92,11 @@ export class FlightDynamics {
     this.thermal?.step(dt, { cfg: this.atmosphere.cfg, air: this.air, v: this.v, q: this.q, load: this.load });
   }
 
-  /** Runs as many fixed steps as `frameDt` holds. Gives how far the picture is between the last two, 0..1. */
+  /** Runs as many fixed steps as `frameDt` holds, and a shorter one for what is left. Gives how far the picture is between the last two, 0..1. */
   advance(frameDt, input = {}) {
     this.debt = Math.min(this.debt + Math.max(0, frameDt), MOST * STEP);
     while (this.debt >= STEP - 1e-9) { this.step(input); this.debt = Math.max(0, this.debt - STEP); }
+    if (this.debt > 1e-4) { this.step(input, this.debt); this.debt = 0; } // the rest of the frame as one shorter step, or motion would stutter above 120 Hz
     return this.alpha = this.debt / STEP;
   }
   /** Where to draw the ship now: between the last two steps. */

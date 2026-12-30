@@ -28,9 +28,10 @@ import { Q, World, LEVELS, use, guess, Governor } from './quality.js';
 import { HUD, LOOK, Stats, pages } from './settings.js';
 import { asker } from './ask.js';
 import { buildAstronaut, mat } from './models.js';
-import { buildShipReal } from './shipReal.js';
+import { buildFleet } from './shipModels.js';
+import { FLEET, shipOf } from './fleet.js';
 import { plumeHaze, PlumeQuality } from './plume.js';
-import { DIM, WHEELS } from './shipLayout.js';
+import { DIM } from './shipLayout.js';
 import { rng, smooth } from './noise.js';
 import { Sound } from './sound.js';
 import { Meteors } from './meteors.js';
@@ -39,8 +40,10 @@ import { into, outOf, rateOf } from './spin.js';
 import { pad, thumbs, touch } from './touch.js';
 import { follow, glide, lead, loose, recount, shown, sunSpeed, turnSpeed, unturn } from './frame.js';
 import { planetAir, atmosphereVelocity, ReentrySim } from './reentry.js';
-import { fastDrive } from './flight/drive.js';
+import { fastDrive, spaceLine } from './flight/drive.js';
+import { arcadeSpeeds, arcadeStep, arcadeBrake, blendSet, handover } from './flight/arcade.js';
 import { createPilot } from './flight/pilot.js';
+import { configOf } from './flight/config.js';
 import { createFlightDebug } from './flight/debug.js';
 import { ReentryFx } from './reentryFx.js';
 import { toLocal, toWorld, starTurn } from './turned.js';
@@ -162,13 +165,14 @@ let settled = false; within(Promise.all([city.around(START), tunnels.around(STAR
 systems[0].forEach((b) => b.setActive(true));
 
 // ---------- ship, player, crystals ----------
-const shipModel = buildShipReal(scene), astro = buildAstronaut(scene);
+const shipModel = buildFleet(scene, saved.ship), astro = buildAstronaut(scene);
 shipModel.root.rotationQuaternion = new Quaternion(); astro.root.rotationQuaternion = new Quaternion();
-const casters = [...shipModel.root.getChildMeshes(), ...astro.root.getChildMeshes()].filter((m) => !['flame', 'jet', 'noz'].includes(m.name));
-casters.forEach((m) => { m.receiveShadows = !['canopy', 'visor'].includes(m.name); });
+const casters = [], castFrom = (root) => { for (const m of root.getChildMeshes()) if (!['flame', 'jet', 'noz'].includes(m.name)) { casters.push(m); m.receiveShadows = !['canopy', 'visor'].includes(m.name); } }; castFrom(shipModel.root); castFrom(astro.root);
+/** What the ship in use is like: how it flies, where the pilot sits (fleet.js). */
+let craftNow = shipOf(shipModel.id);
 const probe = new EnvProbe(scene), worn = new WeakSet(); // the sky seen in hulls, glass, the visor and paint
 // Entry into air: the bow shock, plasma, glowing hull and trail (reentry.js). Only looks: heat and damage stay with hullPhysics.
-const reentry = new ReentrySim(), reentryFx = new ReentryFx(scene, camera, { sim: reentry, shipRoot: shipModel.root, quality: { field: 48 } }), airs = new Map();
+const reentry = new ReentrySim(), reentryFx = new ReentryFx(scene, camera, { sim: reentry, shipRoot: shipModel.root, hullRoot: shipModel.model.root, quality: { field: 48 } }), airs = new Map();
 reentryFx.receive(astro.root.getChildMeshes()); if (reentryFx.haze) camera.detachPostProcess(reentryFx.haze);
 const airOf = (def) => { if (!airs.has(def.name)) airs.set(def.name, def.type === 'sun' || def.type === 'hole' ? null : planetAir(def)); return airs.get(def.name); };
 const newEntry = () => { reentry.reset(); reentryFx.reset(); };
@@ -229,8 +233,8 @@ const ship = {
 const player = { pos: Vector3.Zero(), v: Vector3.Zero(), vr: 0, heading: rot(FWD, ship.q), pitch: 0.06, grounded: true, fuel: 1, face: rot(FWD, ship.q), step: 0, planet: home, jet: false, swim: false };
 { const d = boardDir(home); player.pos = home.pos.add(d.scale(home.ground(d).r)); player.up = d; player.heading = facing(player.pos, d); player.face = player.heading.clone(); }
 let target = byName('Moon');
-// The ship flies by forces (src/flight). The old direct steering is left for warp, the autopilot, digging, diving and between the stars; ?arcade keeps it everywhere.
-const pilot = createPilot(ship), flightDebug = createFlightDebug(), ARCADE = new URLSearchParams(location.search).has('arcade'); ship.phys = false; ship.off = false;
+// The ship flies by forces (src/flight). The old direct steering is left for warp, the autopilot, digging, diving and between the stars; the option Flying: Arcade (or ?arcade) keeps it everywhere.
+const pilot = createPilot(ship), flightDebug = createFlightDebug(), onlyArcade = new URLSearchParams(location.search).has('arcade'), arcade = () => onlyArcade || opts.flight !== 'sim'; ship.phys = false; ship.off = false;
 const bore = new Bore(scene), ocean = new Ocean(scene, home, sea), DRYEYE = camera.layerMask;
 // Diving near the coast shows the reef (dive.js). ?noreef keeps the plain sea floor.
 ocean.near = nearSea; const diving = new Dive(engine, home, ocean, nearSea); diving.off = new URLSearchParams(location.search).has('noreef');
@@ -254,12 +258,12 @@ const shieldMesh = MeshBuilder.CreateSphere('shield', { diameter: 1, segments: 2
 
 // ---------- input ----------
 const keys = new Set(), pressed = new Set();
-const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', pace: 'manual', set: 1e6, fps: false, paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved, look: { ...LOOK, ...saved.look }, hud: { ...HUD, stats: saved.fps ? 1 : 0, ...saved.hud } }; Object.assign(units, opts.units);
+const opts = { vol: 0.5, sens: 1, invert: false, quality: 'auto', pace: 'manual', set: 1e6, fps: false, flight: 'arcade', ship: 'atlas', paint: 0, suit: 0, seen: [], taken: [], visited: [], ...saved, look: { ...LOOK, ...saved.look }, hud: { ...HUD, stats: saved.fps ? 1 : 0, ...saved.hud } }; Object.assign(units, opts.units);
 let lastShift = -1e9, mx = 0, my = 0, playing = false, mode = 'foot', cockpit = false;
 addEventListener('keydown', (e) => { if (!playing || e.metaKey || e.ctrlKey) return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); const by = paceKey(e); if (by) { if (!e.repeat) { paceHeld.code = e.code; pace(by); } return; } if (!e.repeat) { pressed.add(e.code); if (e.code.startsWith('Shift')) { ship.turbo = performance.now() - lastShift < 380; } } keys.add(e.code); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === paceHeld.code) pace(0); if (e.code.startsWith('Shift')) { ship.turbo = false; lastShift = performance.now(); } if (e.key === 'Meta') keys.clear(); }); addEventListener('blur', () => { keys.clear(); pace(0); });
 // The speed in space that you set yourself: + and -, the wheel, or the two buttons. A tap goes to the next round number, holding runs on faster and faster.
-const paceHeld = { by: 0, t: 0, code: '' }, SLOWEST = 100, twoDigits = (v) => +v.toPrecision(2), bySelf = () => opts.pace === 'manual' && mode === 'ship' && (!ship.phys || !!sysId) && !ship.landed && !ship.dead && !ship.deep && !(ship.rock > 0);
+const paceHeld = { by: 0, t: 0, code: '' }, SLOWEST = 100, twoDigits = (v) => +v.toPrecision(2), bySelf = () => opts.pace === 'manual' && mode === 'ship' && ship.own && !ship.coast && (!ship.phys || !!sysId) && !ship.landed && !ship.dead && !ship.deep && !(ship.rock > 0);
 const paceKey = (e) => (!bySelf() ? 0 : e.key === '+' || e.code === 'NumpadAdd' ? 1 : e.key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus' ? -1 : e.code === 'Equal' ? 1 : 0); // these two signs are on other keys in every country
 const setPace = (v) => { opts.set = clamp(v, SLOWEST, WARP_MAX); clearTimeout(paceHeld.save); paceHeld.save = setTimeout(keep, 800); };
 function pace(by) {
@@ -385,7 +389,7 @@ function hullPhysics(dt, body, h, v) {
   if (ship.temp > HULL_MAX && !(ship.phys && ship.safety && solar < 1500)) { harm = 0.06 + (ship.temp - HULL_MAX) / 2600; why = solar > 1500 ? 'star' : 'burn'; }
   if (rock && !ship.safety && rock.T > 420) { harm = 0.12; why = 'melt'; } else if (a.P > 1.0e7 && !inStar && !((wet || rock) && ship.safety)) { const k = 0.06 + (a.P / 1e7 - 1) * 0.5; if (k > harm) { harm = k; why = rock ? 'melt' : wet ? 'sea' : 'crush'; } }
   if (!why && !rock && a.T > 600 && a.P > 1e6) { harm = 0.008; why = 'venus'; }
-  ship.warn = why; ship.hull = clamp(ship.hull + (harm ? -harm : 0.05) * dt, 0, 1); if (harm) shakeAmt = Math.max(shakeAmt, harm > 0.02 ? 0.25 : 0);
+  ship.warn = why; ship.hull = clamp(ship.hull + (harm ? -harm * craftNow.armour * (arcade() ? 0.5 : 1) : 0.05) * dt, 0, 1); if (harm) shakeAmt = Math.max(shakeAmt, harm > 0.02 ? 0.25 : 0);
   if (ship.hull <= 0) destroy(why, body.def.type === 'sun' || why !== 'star' ? body : s, v);
 }
 
@@ -424,8 +428,9 @@ function toggleDrive() {
 /** The brake: a dead stop at once, whatever the ship was doing. */
 function brake() {
   if (ship.landed || ship.dead || warp) return; const moving = ship.vel.length() > 5 || ship.nav || ship.drive || ship.auto;
-  endDrive(); ship.vel.setAll(0); Object.assign(ship, { throttle: 0, boost: 0, turbo: false, turboK: 0, nav: null, face: null, auto: false, sx: 0, sy: 0, wx: 0, wy: 0, wz: 0 });
-  if (moving && pressed.has('KeyB')) { sound.thud(); shakeAmt = Math.max(shakeAmt, 0.35); say('Full stop', '', 1200); }
+  const rolls = arcade() && !(ship.drive?.t > CHARGE) ? arcadeBrake(ship.vel.length(), Math.min(engine.getDeltaTime() / 1000, 0.1), craftNow) : 0;
+  endDrive(); ship.carry = false; if (rolls) ship.vel.normalize().scaleInPlace(rolls); else ship.vel.setAll(0); Object.assign(ship, { throttle: 0, boost: 0, turbo: false, turboK: 0, nav: null, face: null, auto: false, sx: 0, sy: 0, wx: 0, wy: 0, wz: 0 });
+  if (moving && !rolls) { sound.thud(); shakeAmt = Math.max(shakeAmt, 0.35); say('Full stop', '', 1200); }
 }
 // ---------- real gravity ----------
 const radiusOf = (b, d) => (b.radius ? b.radius(d) : b.R); // some worlds are flat
@@ -447,11 +452,11 @@ function toForces(body, h) {
   if (ship.coast !== true && !sysId && ship.vel.length() > 0.01) recount(ship, false); ship.coast = true;
   if (ship.phys) return; ship.phys = true; ship.wx = ship.wy = ship.wz = 0; ship.own = false;
   if (ship.landed) { pilot.reset(); return; }
-  const v = ship.vel.length(); if (h > Math.max((body.def.atmo?.top ?? 0) * 1000, body.R * 0.02)) ship.vel.setAll(0); else if (v > 250) ship.vel.scaleInPlace(250 / v);
+  const v = ship.vel.length(), most = handover(h, heatLimit(body, h)); if (h > spaceLine(body)) ship.vel.setAll(0); else if (v > most) ship.vel.scaleInPlace(most / v);
   const down = -dot(ship.vel, ship.pos.subtract(body.pos).normalize()); if (ship.alt < 300 && down > 10) ship.vel.addInPlace(ship.pos.subtract(body.pos).normalize().scale(down - 10));
-  pilot.reset();
+  pilot.reset(); pilot.memo.keep = clamp(ship.throttle, 0, 1); // the power stays as it was
 }
-function fromForces() { if (!ship.phys) return; ship.phys = false; ship.restAlt = undefined; if (!sysId) recount(ship, true); ship.coast = false; ship.off = false; pilot.cancelLanding(); ship.throttle = clamp(ship.throttle, 0, 1); }
+function fromForces() { if (!ship.phys) return; ship.phys = false; ship.restAlt = undefined; if (!sysId) recount(ship, true); ship.coast = false; ship.off = false; pilot.cancelLanding(); ship.throttle = clamp(ship.throttle, 0, 1); ship.carry = !arcade() && ship.throttle === 0; }
 const forcesGround = (body) => (p) => { const l = Math.hypot(...p), g = standOn(body, new Vector3(p[0] / l, p[1] / l, p[2] / l), l + 1); return { r: g.r, n: [g.n.x, g.n.y, g.n.z], liquid: !!g.liquid }; };
 const forcesAir = { wind: (p, h) => (ship.body === home && weather.live ? weather.blow(h).asArray() : null) };
 /** Flight by forces: engines, wings, lift thrusters and landing gear. */
@@ -465,11 +470,11 @@ function fly6(dt, active, body, up, r, g) {
   if (ship.off && active && (key('Space') || key('KeyW'))) { ship.off = false; pilot.memo.assist = true; }
   const step = pilot.step(dt, {
     body, turns: !sysId && body.def.name === turning.def.name, rate: body.turns ??= body.def.type === 'sun' || body.def.type === 'hole' ? 0 : rateOf(body.def), free: ship.ref === null && body === star(),
-    pull: (u, d) => pullOf(body, new Vector3(u[0], u[1], u[2]), d), centre: body.pos, agl: ship.alt - GEAR, ground: body.landable ? forcesGround(body) : null, environment: forcesAir,
+    pull: (u, d) => pullOf(body, new Vector3(u[0], u[1], u[2]), d), centre: body.pos, agl: ship.alt - GEAR, ground: body.landable ? forcesGround(body) : null, environment: forcesAir, config: configOf(craftNow),
     active, key, pressed, stick: ship, safety: ship.safety && !ship.off,
   });
   const f = step.flight ?? pilot.flight;
-  ship.throttle = f && !step.parked ? f.controller.throttle : 0; ship.boost += ((active && key('ShiftLeft', 'ShiftRight') && ship.throttle > 0.05 ? 1 : 0) - ship.boost) * ease(2.5, dt); ship.turboK = 0; ship.face = null; ship.homing = false;
+  ship.throttle = f && !step.parked ? f.controller.throttle : 0; ship.boost += ((active && key('ShiftLeft', 'ShiftRight') && ship.throttle > 0.05 ? 1 : 0) - ship.boost) * ease(2.5, dt); ship.turboK += ((active && ship.turbo && ship.boost > 0.3 ? 1 : 0) - ship.turboK) * ease(3, dt); ship.face = null; ship.homing = false;
   if (step.parked) return;
   if (ship.landed) ship.restAlt = undefined;
   for (const e of step.events) {
@@ -516,12 +521,15 @@ function updateShip(dt, active) {
   hullPhysics(dt, body, ship.h, ship.vel.length()); if (ship.dead) return;
 
   // The invented drives keep their own motion. Everything else goes by forces.
-  const low = ship.alt < GEAR + 3, scripted = ARCADE || sysId || warp || ship.drive || ship.nav || ship.face || ship.auto || rock || wet || fastDrive({ body, h: ship.h, alt: ship.alt, boost: active && !!key('ShiftLeft', 'ShiftRight'), off: ship.off }) || ship.dig && body === home && ship.alt < 100 || low && g.liquid && active && key('KeyC') > 0;
+  // Coming into the air faster than the forces may take over, the invented drive slows down first.
+  const brisk = !arcade() && !ship.phys && !ship.landed && !ship.off && !sysId && !rock && !wet && ship.h <= spaceLine(body) ? handover(ship.h, heatLimit(body, ship.h)) : Infinity, slowing = ship.vel.length() > brisk;
+  const low = ship.alt < GEAR + 3, scripted = arcade() || slowing || sysId || warp || ship.drive || ship.nav || ship.face || ship.auto || rock || wet || fastDrive({ body, h: ship.h, alt: ship.alt, boost: false, off: ship.off }) || ship.dig && body === home && ship.alt < 100 || low && g.liquid && active && key('KeyC') > 0;
   if (!scripted) { fly6(dt, active, body, up, r, g); return; }
   if (ship.phys) { fromForces(); }
 
+  ship.held = false;
   if (ship.landed) {
-    ship.afloat = !!g.liquid; if (Math.abs(ship.alt - restOn(g)) > 0.05) ship.pos = body.pos.add(up.scale(g.r + restOn(g)));
+    ship.heldTold = false; ship.afloat = !!g.liquid; if (Math.abs(ship.alt - restOn(g)) > 0.05) ship.pos = body.pos.add(up.scale(g.r + restOn(g)));
     ship.coast = false; ship.vel.setAll(0); ship.throttle = 0; ship.boost = 0; ship.wx = ship.wy = ship.wz = 0;
     if (lift < 0 && ship.dig && body === home && !g.liquid) { ship.landed = false; ship.vel = up.scale(-6); ship.pos.addInPlace(up.scale(-GEAR - 0.5)); return; } // start digging straight down
     if (lift < 0 && g.liquid) { ship.landed = false; ship.vel = up.scale(-4); return; } // sink through the surface
@@ -541,11 +549,12 @@ function updateShip(dt, active) {
   const fwd = rot(FWD, ship.q); let room = Math.max(FLOOR[type], type === 'rock' ? ship.alt : type === 'hole' ? Math.max(ship.h, body.R * 0.2) : Math.abs(ship.h)); const off = !ship.safety && !wet && !rock;
   // Speed grows with distance from the nearest body. With safety off it no longer drops near the ground.
   if (sysId) room = deepRoom(room, fwd, up); const top0 = sysId ? WARP_MAX : Infinity;
-  const cruise = rock ? digSpeed(ship.rock) : wet ? SEA_CRUISE : sysId ? Math.min(top0 / 40, room * 0.25) : Math.max(55, room * 0.45, off ? 1500 : 0), fast = rock ? digSpeed(ship.rock, true) : wet ? SEA_FAST : sysId ? Math.min(top0, room * (1.1 * (1 + ship.turboK) + 2.2 * ramp)) : Math.max(130, room * 1.1, off ? 9000 : 0) * (1 + 3 * ship.turboK) + room * 9 * ramp, limit = rock ? 260000 : wet ? SEA_FAST : off ? Infinity : heatLimit(body, ship.h) * (1 + 0.1 * ship.turboK);
+  const quick = arcade() && !wet && !rock && !sysId, limit = rock ? 260000 : wet ? SEA_FAST : off ? Infinity : heatLimit(body, ship.h) * (1 + 0.1 * ship.turboK), A = quick ? arcadeSpeeds({ room, limit, turbo: ship.turboK, craft: craftNow, off }) : null;
+  const cruise = A ? A.cruise : rock ? digSpeed(ship.rock) : wet ? SEA_CRUISE : sysId ? Math.min(top0 / 40, room * 0.25) : Math.max(55, room * 0.45, off ? 1500 : 0), fast = A ? A.fast + room * 9 * ramp : rock ? digSpeed(ship.rock, true) : wet ? SEA_FAST : sysId ? Math.min(top0, room * (1.1 * (1 + ship.turboK) + 2.2 * ramp)) : Math.max(130, room * 1.1, off ? 9000 : 0) * (1 + 3 * ship.turboK) + room * 9 * ramp;
   // In open space it keeps the speed you set, wherever it is. In the air and near the ground it stays automatic, and so does the autopilot, which has to arrive.
-  const own = opts.pace === 'manual' && !ship.nav && !wet && !rock && (sysId || ship.h > Math.max((body.def.atmo?.top ?? 0) * 1000, body.R * 0.01)) ? Math.min(sysId ? WARP_MAX : OUT_LY * LY * 4, opts.set * (1 + 2 * ship.boost + 7 * ship.turboK) * (lit ? 100 : 1)) : 0; ship.own = own > 0;
-  let aim = fwd.scale(ship.throttle * Math.min(limit, own || cruise + (fast - cruise) * ship.boost)).add((ship.alt < body.R * 0.3 ? up : rot(UP, ship.q)).scale(lift * (own ? Math.min(own * 0.5, limit * 0.5) : clamp(18 + room * 0.15, 18, limit * 0.5))));
-  if (ship.auto && !ARCADE && body.landable && ship.alt - GEAR < 60 && !(ship.dig && body === home)) { ship.auto = false; ship.spot = null; ship.homing = false; toForces(body, ship.h); pilot.land(); return; }
+  const own = opts.pace === 'manual' && !ship.nav && !wet && !rock && (sysId || ship.h > spaceLine(body) * 0.8) ? Math.min(sysId ? WARP_MAX : OUT_LY * LY * 4, opts.set * (1 + (2 * ship.boost + 7 * ship.turboK) * craftNow.top) * (lit ? 100 : 1)) : 0; ship.own = own > 0;
+  let aim = fwd.scale(ship.throttle * Math.min(limit, sysId && own ? own : blendSet(cruise + (fast - cruise) * ship.boost, own, ship.h, body))).add((ship.alt < body.R * 0.3 ? up : rot(UP, ship.q)).scale(lift * (own ? Math.min(own * 0.5, limit * 0.5) : clamp(18 + room * 0.15, 18, limit * 0.5))));
+  if (ship.auto && !arcade() && body.landable && ship.alt - GEAR < 60 && !(ship.dig && body === home)) { ship.auto = false; ship.spot = null; ship.homing = false; toForces(body, ship.h); pilot.land(); return; }
   if (ship.auto) {
     // Straight down, wherever you are. Only after an autopilot trip does it drift to the crystal.
     ship.throttle = 0; let down = 2.5 + ship.alt * 0.8, side = null; const c = ship.homing && !ship.spot && crystals.find((q) => q.planet === body && !q.taken);
@@ -583,7 +592,10 @@ function updateShip(dt, active) {
   }
   if (!ship.nav && (thr || Math.abs(ship.sx) + Math.abs(ship.sy) > 0.35 || lit)) ship.homing = false;
   if (ship.coast && (thr || lift || ship.nav || ship.auto || ship.drive)) engines(true);
+  if (thr || lift || ship.throttle || ship.nav || ship.auto || ship.drive || ship.face) ship.carry = false; if (slowing && !ship.nav && !ship.auto && !ship.drive) { ship.carry = false; const l = aim.length(); if (l > brisk * 0.9) aim.scaleInPlace(brisk * 0.9 / l); }
   if (ship.coast) freeFall(dt, body, up, r, limit);
+  else if (ship.carry) { /* no power, no air: it keeps its way */ }
+  else if (quick && !lit && !ship.nav && !ship.auto) ship.vel.fromArray(arcadeStep(ship.vel.asArray(), aim.asArray(), dt, craftNow));
   else ship.vel = Vector3.Lerp(ship.vel, aim, ease(lit ? 14 : ship.auto || ship.nav ? 3 : 1.9, dt));
   // Never close in faster than the remaining distance allows, so high speeds cannot skip through a planet.
   if (!ship.coast && ship.h > 0 && type !== 'hole' && (ship.safety || lit) && !(sysId && !deep.facing)) { const close = -dot(ship.vel, up), most = Math.max(FLOOR[type] * 4, 200) + Math.max(0, type === 'rock' ? ship.alt : ship.h) * (lit ? 6 : 3); if (close > most) ship.vel.addInPlace(up.scale(close - most)); }
@@ -592,15 +604,18 @@ function updateShip(dt, active) {
     // Below 3 radii no orbit is stable; below 1 there is no way out.
     const k = r / body.R; if (k < 4) ship.vel.addInPlace(up.scale(-body.R * 0.5 * smooth(4, 1, k) * dt * 1.9)); if (k < 1.03) { warp = 0.001; ship.nav = null; endDrive(); sound.boom(); }
   }
+  // Tell the pilot when the air, and not the engines, sets the speed. Off again only well below the limit, so that it does not flicker.
+  const push = quick && Number.isFinite(limit) && ship.h < spaceLine(body) && ship.throttle > 0.5 && !ship.nav && !ship.auto && !ship.coast; ship.held = push && (ship.vel.length() > limit * (ship.held ? 0.5 : 0.55)) && room * 0.45 * craftNow.top > limit * 0.6;
+  if (ship.held && !ship.heldTold) { ship.heldTold = true; say('The air limits your speed', 'Faster than this the hull would burn. Climb: thinner air lets you go faster', 5000); }
   // Safety keeps the ship at a speed the hull survives, however fast it was going before.
-  if (wet || !ship.coast && ship.safety && Number.isFinite(limit)) { const v = ship.vel.length(), most = limit * 1.02; if (v > most) ship.vel.scaleInPlace(most / v); }
+  if (wet || !ship.coast && ship.safety && Number.isFinite(limit)) { const v = ship.vel.length(), most = limit * 1.02; if (v > most) ship.vel.scaleInPlace((!wet && ship.h > (body.def.atmo?.top ?? 0) * 1000 ? v + (most - v) * ease(4, dt) : most) / v); } // above the air it slows down smoothly
   if (rock && !ship.coast) { const out = dot(ship.vel, up), most = 40 + ship.rock * 0.9; if (out > most) ship.vel.scaleInPlace(most / out); } // slow down before breaking out
   const vd = dot(ship.vel, up);
   if (!ship.coast && type === 'rock' && ship.safety) { const maxDown = 10 + Math.max(0, ship.alt) * (lit ? 5 : ship.turboK > 0.3 ? 2 : 1.2); if (vd < -maxDown) ship.vel.addInPlace(up.scale(-maxDown - vd)); }
 
   if (!ship.nav && !ship.face) {
     const roll = active ? key('KeyA') - key('KeyD') : 0, k = ease(5, dt);
-    ship.wx += (ship.sy * 1.25 - ship.wx) * k; ship.wy += (ship.sx * 1.1 - ship.wy) * k; ship.wz += (roll * 1.9 - ship.sx * 0.25 - ship.wz) * k;
+    const T = craftNow.turn; ship.wx += (ship.sy * 1.25 * T - ship.wx) * k; ship.wy += (ship.sx * 1.1 * T - ship.wy) * k; ship.wz += (roll * 1.9 * T - ship.sx * 0.25 - ship.wz) * k;
     ship.q = ship.q.multiply(Quaternion.RotationYawPitchRoll(ship.wy * dt, ship.wx * dt, ship.wz * dt)).normalize();
     if (ship.auto) ship.q = Quaternion.Slerp(ship.q, ship.alt < 60 ? look(tangent(fwd, g.n), g.n) : look(tangent(fwd, up), up), ease(2.4, dt));
     else if (type === 'rock' && ship.alt < 30000 && !roll && Math.abs(dot(fwd, up)) < 0.85) ship.q = Quaternion.Slerp(ship.q, look(fwd, up), ease(1.3 * (1 - ship.alt / 30000), dt));
@@ -682,7 +697,7 @@ function updatePlayer(dt) {
     for (let i = 0; i < s.length; i += 4) { const dx = lx - s[i], dy = ly - s[i + 1], dz = lz - s[i + 2], min = s[i + 3] + 0.35; if (dx * dx + dy * dy + dz * dz < min * min + 6) { const d = new Vector3(dx, dy, dz), t = flat(d, up), l = t.length(); if (l < min && l > 1e-4 && dot(d, up) < 3.5) local.addInPlace(t.scale((min - l) / l)); } } }
   // Only the landing legs and the ramp stand in the way; there is room to walk under the rest.
   if (ship.body === P && ship.landed && !ship.afloat) { const q = shipLocal(P.pos.add(local)); if (q.y < -1 && q.y > -7 && underHull(q)) { let x = q.x, z = q.z;
-    for (const w of WHEELS) { const dx = x - w.at[0], dz = z - w.at[2], d = Math.hypot(dx, dz), min = w.r + 0.6; if (d < min && d > 1e-4) { x += dx / d * (min - d); z += dz / d * (min - d); } }
+    for (const w of craftNow.wheels) { const dx = x - w.at[0], dz = z - w.at[2], d = Math.hypot(dx, dz), min = w.r + 0.6; if (d < min && d > 1e-4) { x += dx / d * (min - d); z += dz / d * (min - d); } }
     if (x > -7.3 && x < -3 && Math.abs(z - DIM.board[2]) < 0.95) z = DIM.board[2] + (z < DIM.board[2] ? -0.95 : 0.95);
     local.addInPlace(rot(new Vector3(x - q.x, 0, z - q.z), ship.q)); } }
   if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
@@ -827,7 +842,7 @@ function updateCamera(dt) {
   const jitter = (a) => new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).scale(a);
   if (mode === 'ship') {
     camQ = Quaternion.Slerp(camQ, ship.q, ease(cockpit ? 30 : 5.5, dt)); q = camQ;
-    pos = rot(cockpit ? Vector3.FromArray(DIM.eye) : new Vector3(DIM.chase[0], DIM.chase[1], DIM.chase[2] - ship.boost * 6), camQ).add(ship.pos); const charge = ship.drive && ship.drive.t < CHARGE ? ship.drive.t / CHARGE : 0; fov = 1 + ship.boost * 0.2 + ship.turboK * 0.14 + warp * 0.7 + ship.driveK * 0.3 - charge * 0.35;
+    pos = rot(cockpit ? Vector3.FromArray(craftNow.eye) : new Vector3(craftNow.chase[0], craftNow.chase[1], craftNow.chase[2] - ship.boost * 6), camQ).add(ship.pos); const charge = ship.drive && ship.drive.t < CHARGE ? ship.drive.t / CHARGE : 0; fov = 1 + ship.boost * 0.2 + ship.turboK * 0.14 + warp * 0.7 + ship.driveK * 0.3 - charge * 0.35;
     pos.addInPlace(jitter(ship.boost * 0.04 + ship.turboK * 0.06 + shakeAmt * 0.6 + (ship.stag > 1100 ? 0.12 : 0) + warp * 0.3));
   } else if (car?.on) {
     const up = player.up, [h, back] = car.T.cam, air = car.T.kind !== 'ground', v = clamp(Math.abs(car.speed) / car.T.boost, 0, 1), want = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, air ? 0.1 - clamp(car.pitch, -0.8, 0.8) * (car.T.kind === 'plane' ? 0.6 : 0) : player.pitch)); carQ = blend < 0.1 || !carQ ? want : Quaternion.Slerp(carQ, want, ease(air ? 4 : mx ? 30 : 9, dt)); q = carQ;
@@ -1040,7 +1055,7 @@ function updateHud() {
     const sp = sysId ? ship.vel.length() : shown(ship), [num, ...unit] = fmtV(sp).split(' '), [lg, STEPS] = shipDial(sp); if (ship.drive && (ship.drive.t < CHARGE || sp < 0.1 * LY)) dial(ship.drive.t < CHARGE ? '…' : Math.cbrt(sp / C).toFixed(1), ship.drive.t < CHARGE ? 'charging' : 'warp', lg, STEPS); else dial(num, unit.join(' '), lg, STEPS); write('alt', warp ? 'Inside the event horizon' : ship.rock > 0 ? `${fmt(ship.rock)} under ground` : ship.deep > 0 ? `${fmt(ship.deep)} deep` : here.landable && ship.h < 1e9 ? `${fmt(Math.max(0, ship.alt - GEAR))} above ground` : ship.h < 0 ? `${fmt(-ship.h)} below the ${here.layer ? 'surface' : 'cloud tops'}` : sysId ? (ship.h > 0.05 * LY && deep.near?.inside < 9 && Math.hypot(...deepAt()) > 3e4 ? `${fmt(Vector3.Distance(deep.near.galaxy.pos, ship.pos))} from the middle of ${the(deep.near.galaxy)}` : `${fmt(ship.h)} from ${the(here)}`) : `${fmt(ship.h)} away`);
     $('thr').style.width = Math.abs(ship.throttle) * 100 + '%'; const mine = bySelf(); $('pace').hidden = !mine; if (mine) write('paceText', fmtV(opts.set));
     $('hull').style.width = ship.hull * 100 + '%'; $('hull').style.background = ship.hull < 0.5 ? '#ff5a3c' : '#8fd6a0';
-    let info = `${ship.rock > 0 ? `${earthInside(ship.rock).layer} · ${dot(ship.vel, off) > 1 ? '' : `${fmt(home.R * 2 - ship.rock)} to the other side · `}` : ship.dig ? 'Digger on · ' : ''}${ship.deep > 0 ? `${seaZone(ship.deep)}${ship.landed ? '' : ` · floor ${fmt(Math.max(0, ship.alt - GEAR))} below`} · ` : ''}${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.phys) info += `${ship.off ? ' · Engines off' : ''}${pilot.memo.hover ? ' · Hover' : ''}${pilot.memo.assist === false ? ' · Assist off' : ''}${pilot.memo.flaps ? ' · Flaps' : ''}${pilot.flight && pilot.flight.fuel < 27000 ? ` · Fuel ${Math.round(pilot.flight.fuel / 300)}%` : ''}`; else if (ship.coast && ship.rock > 0) info += ' · Engines off, falling'; else if (ship.coast && ship.deep > 0) info += ' · Engines off, floating up'; else if (ship.coast) { const R = Math.max(here.R * 0.9, out), G = pullOf(here, off.scale(1 / out), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
+    let info = `${ship.rock > 0 ? `${earthInside(ship.rock).layer} · ${dot(ship.vel, off) > 1 ? '' : `${fmt(home.R * 2 - ship.rock)} to the other side · `}` : ship.dig ? 'Digger on · ' : ''}${ship.deep > 0 ? `${seaZone(ship.deep)}${ship.landed ? '' : ` · floor ${fmt(Math.max(0, ship.alt - GEAR))} below`} · ` : ''}${degC(ship.temp)}${ship.shield > 0.5 ? ' · Shield on' : ''}${ship.turboK > 0.5 ? ' · Turbo' : ''}${ship.held && !ship.phys ? ' · Speed limited by air' : ''}${ship.safety ? '' : ' · Safety off'}`; if (ship.phys) info += `${ship.off ? ' · Engines off' : ''}${pilot.memo.hover ? ' · Hover' : ''}${pilot.memo.assist === false ? ' · Assist off' : ''}${pilot.memo.flaps ? ' · Flaps' : ''}${pilot.flight && pilot.flight.fuel < 27000 ? ` · Fuel ${Math.round(pilot.flight.fuel / 300)}%` : ''}`; else if (ship.coast && ship.rock > 0) info += ' · Engines off, falling'; else if (ship.coast && ship.deep > 0) info += ' · Engines off, floating up'; else if (ship.coast) { const R = Math.max(here.R * 0.9, out), G = pullOf(here, off.scale(1 / out), R); info += ` · Engines off, falling at ${G.toFixed(2)} m/s² · orbit here needs ${fmtV(Math.sqrt(G * R))}`; }
     if (!sysId && ship.ref === null && !ship.drive) info += ` · Around the Sun at ${fmtV(sunSpeed(ship))}`;
     if (here.def.type === 'hole' && ship.h < here.R * 40) info += ` · Time runs ${(1 / Math.sqrt(Math.max(1e-4, 1 - here.R / Math.max(here.R * 1.0001, here.R + ship.h)))).toFixed(2)}× slower`; write('hullText', info);
   }
@@ -1322,7 +1337,19 @@ const PAINTS = [['Classic', '#e4e2dc', '#e2622b', '#39414d'], ['Midnight', '#2a2
 const SUITS = [['White', '#d5d2ca', '#e2622b'], ['Black', '#26242c', '#d92f8a'], ['Orange', '#e8742a', '#f0e8d8'], ['Blue', '#2f6fae', '#ffc21a']];
 const colour = (root, map) => root.getChildMeshes().forEach((m) => { const c = map[m.material?.name]; if (c) m.material.diffuseColor = Color3.FromHexString(c); });
 function dress() { const p = PAINTS[opts.paint] ?? PAINTS[0], s = SUITS[opts.suit] ?? SUITS[0]; colour(shipModel.root, { hull: p[1], wingMat: p[1], trim: p[2], hullDark: p[3] }); colour(astro.root, { suit: s[1], suitTrim: s[2] }); }
+/** Changes the ship. It stands and flies where the old one did: all are equally high on their gear. */
+function useShip(id) {
+  const had = shipModel.id, m = shipModel.use(id); opts.ship = m.id; craftNow = shipOf(m.id); if (had === m.id) return;
+  for (const q of m.root.getChildMeshes()) q.layerMask = BOTH; const known = new Set(casters); if (m.root.getChildMeshes().every((q) => !known.has(q))) castFrom(m.root);
+  reentryFx.refit(m.root); pilot.reset(); dress();
+}
+const STATS = [['Speed', 'top', 0.8, 1.8], ['Power', 'accel', 0.7, 1.7], ['Turning', 'turn', 0.7, 1.5], ['Toughness', 'armour', 1.5, 0.45]];
+function drawFleet() {
+  $('fleet').replaceChildren(...FLEET.map((f) => { const b = document.createElement('button'), on = f.id === shipModel.id; b.className = 'shipcard' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); b.textContent = f.name; b.onclick = () => { useShip(f.id); keep(); sound.click(); drawFleet(); [...$('fleet').children][FLEET.indexOf(f)].focus(); }; return b; }));
+  $('shipabout').textContent = craftNow.about; $('shipstats').replaceChildren(...STATS.map(([name, k, lo, hi]) => { const row = document.createElement('div'), n = document.createElement('span'), bar = document.createElement('i'), fill = document.createElement('u'); n.textContent = name; fill.style.width = `${Math.round(20 + 80 * (craftNow[k] - lo) / (hi - lo))}%`; bar.append(fill); row.append(n, bar); return row; }));
+}
 function drawHangar() {
+  drawFleet();
   for (const [id, list, k] of [['paints', PAINTS, 'paint'], ['suits', SUITS, 'suit']]) $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'); dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (opts[k] === i ? ' on' : ''); b.setAttribute('aria-pressed', opts[k] === i); b.append(dot, p[0]); b.onclick = () => { opts[k] = i; keep(); dress(); for (const q of $(id).children) { const on = q === b; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } }; return b; }));
 }
 function drawExtras() {

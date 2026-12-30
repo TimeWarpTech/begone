@@ -26,7 +26,7 @@ export const SHIP = {
     fin(-1), fin(1),
   ],
   // The body itself: drag areas seen from the side, from above and from the front, and the area that gives lift.
-  fuselage: { areas: [14, 55, 3.2], pos: [0, -0.2, -3.6], lift: 24, airbrake: { area: 14, cd: 1.2, pos: [0, 2.4, -6] }, gearDrag: 3.5, damping: [1.6e3, 1.2e3, 6e2] },
+  fuselage: { areas: [14, 55, 3.2], pos: [0, -0.2, -3.6], lift: 24, airbrake: { area: 42, cd: 1.2, pos: [0, 2.4, -6] }, gearDrag: 3.5, damping: [1.6e3, 1.2e3, 6e2] },
   engines: [
     main('mainC', 0, 1.35), main('mainL', -1.6, -0.45), main('mainR', 1.6, -0.45),
     // VTOL thrusters: not modelled on the hull yet. Balanced about the centre of mass.
@@ -42,3 +42,18 @@ export const SHIP = {
   crash: { gear: 12, hull: 20 }, // m/s into the ground that break the ship
   keel: 2.1,
 };
+
+const made = new Map([['atlas', SHIP]]);
+/**
+ * The same airframe as another ship of the hangar (fleet.js) would have it: thrust, how easily it turns, drag and brakes.
+ * Only forces and masses change, so every ship still obeys the same physics. Mass and lift thrusters stay: all of them can hover.
+ */
+export function configOf(ship) {
+  if (!made.has(ship.id)) made.set(ship.id, {
+    ...SHIP, turn: ship.turn, inertia: SHIP.inertia.map((i) => i / ship.turn),
+    engines: SHIP.engines.map((e) => (e.group === 'main' ? { ...e, maxThrust: e.maxThrust * ship.accel } : e)),
+    surfaces: SHIP.surfaces.map((s) => ({ ...s, cd0: s.cd0 / ship.top ** 2 })), // speed at full power goes with the root of thrust over drag
+    fuselage: { ...SHIP.fuselage, areas: SHIP.fuselage.areas.map((a, i) => (i === 2 ? a / ship.top ** 2 : a)), airbrake: { ...SHIP.fuselage.airbrake, area: SHIP.fuselage.airbrake.area * ship.brake } },
+  });
+  return made.get(ship.id);
+}

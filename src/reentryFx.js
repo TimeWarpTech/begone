@@ -230,8 +230,8 @@ const logC = (camera) => 2 / Math.log2(camera.maxZ + 1);
 
 export class ReentryFx {
   /** shipRoot: the ship's TransformNode; its direct child meshes get the glowing shell. sim: a ReentrySim for the same ship. */
-  constructor(scene, camera, { sim, shipRoot, proxy = shipProxy(), quality = {}, art = {} }) {
-    Object.assign(this, { scene, camera, sim, shipRoot, quality: { ...QUALITY, ...quality }, art: { ...ART, ...art }, time: 0, phase: 0, exposure: 1, fieldAt: null, shipVel: [0, 0, 0] });
+  constructor(scene, camera, { sim, shipRoot, hullRoot = shipRoot, proxy = shipProxy(), quality = {}, art = {} }) {
+    Object.assign(this, { scene, camera, sim, shipRoot, hullRoot, quality: { ...QUALITY, ...quality }, art: { ...ART, ...art }, time: 0, phase: 0, exposure: 1, fieldAt: null, shipVel: [0, 0, 0] });
     this.proxy = proxy.slice(0, MAXC); this.spheres = proxySpheres(this.proxy);
     this.glow = { intensity: 0, color: new Color3(), position: new Vector3() };
     this.trail = new Trail(this.quality.trail);
@@ -253,10 +253,13 @@ export class ReentryFx {
     m.setArray4('uCapA', a); m.setArray4('uCapB', b); m.setFloats('uFlat', f); m.setFloat('uCount', this.proxy.length);
   }
 
+  /** Another ship under the same root: the shell takes the shape of its meshes. `hull` holds them, untransformed. */
+  refit(hull) { this.shell.material.dispose(); this.shell.dispose(); this.hullRoot = hull; this._shell(); this.receive(hull.getChildMeshes()); }
+
   /** A shell over the ship's own meshes; every vertex takes the temperature of its two nearest patches. */
   _shell() {
     const patches = this.sim.hull.patches, positions = [], normals = [], indices = [], mixes = [];
-    for (const src of this.shipRoot.getChildMeshes(true)) {
+    for (const src of this.hullRoot.getChildMeshes(true)) {
       if (!src.getTotalVertices() || ['glass', 'window', 'flame'].includes(src.material?.name) || src.name === 'flame') continue;
       const p = src.getVerticesData(VertexBuffer.PositionKind), n = src.getVerticesData(VertexBuffer.NormalKind), base = positions.length / 3;
       for (const i of src.getIndices()) indices.push(i + base);

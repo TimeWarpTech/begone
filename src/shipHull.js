@@ -8,7 +8,7 @@ import { DIM, skin, patch, barrel, bulkhead, grid, plates, hash, wingPoint, wing
 const PI = Math.PI, lerp = (a, b, k) => a + (b - a) * k, mix = (p, q, k) => p.map((v, i) => lerp(v, q[i], k));
 
 /** Lets an engine answer to what main.js does with the old flames: setEnabled(on), then scaling.y = thrust (about 0.35 to 4.2). `air`: pressure in atmospheres. */
-function plumeHandle(engine) {
+export function plumeHandle(engine) {
   const h = { air: 0, setEnabled(on) { if (!on) engine.setPlume(0); }, scaling: {} };
   Object.defineProperty(h.scaling, 'y', { set: (v) => engine.setPlume(Math.min(1, v / 2), h.air) });
   return h;

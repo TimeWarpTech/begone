@@ -18,7 +18,7 @@ export class FlightController {
   update(dt, input, s, engines) {
     const i = { pitch: 0, yaw: 0, roll: 0, lift: 0, brake: 0, boost: 0, airbrake: 0, flightAssist: true, rcs: true, gimbal: true, limiter: false, ...input };
     if (i.assist === false) i.flightAssist = false;
-    const C = this.config, com = C.com;
+    const C = this.config, com = C.com, turn = C.turn ?? 1;
     if (i.throttle !== undefined) this.throttle = clamp(i.throttle, 0, 1); else if (i.throttleRate) this.throttle = clamp(this.throttle + i.throttleRate * 0.6 * dt, 0, 1);
     if (i.flaps !== undefined) this.flaps = clamp(i.flaps, 0, 1);
     if (i.gear !== undefined) this.gearDown = !!i.gear;
@@ -30,14 +30,14 @@ export class FlightController {
     // ---- how much turning the ship is asked for ----
     let demand = null;
     if (i.flightAssist) {
-      let rate = [stick[0] * RATE[0], stick[1] * RATE[1], stick[2] * RATE[2]];
+      let rate = [stick[0] * RATE[0] * turn, stick[1] * RATE[1] * turn, stick[2] * RATE[2] * turn];
       // In a hover with the stick free it stands level, and leans against the drift to stop it.
       if (hover && (!this.guide || this.guide.type === 'land')) {
         let flat = sub(s.v, mul(s.up, dot(s.v, s.up)));
         if (this.guide?.move) flat = sub(flat, this.guide.move);
         // With the main engines on, the pilot wants to go forward: only the drift to the sides is stopped.
         if (throttle > 0.05) { const nose = rotate([0, 0, 1], s.q), ahead = unit(sub(nose, mul(s.up, dot(nose, s.up)))); flat = sub(flat, mul(ahead, Math.max(0, dot(flat, ahead)))); }
-        const most = i.brake ? 0.35 : this.guide ? 0.22 : 0.14, lean = mul(flat, -0.04), l = len(lean), tilt = l > most ? mul(lean, most / l) : lean;
+        const most = i.brake ? 0.6 : this.guide ? 0.22 : 0.14, lean = mul(flat, -0.04), l = len(lean), tilt = l > most ? mul(lean, most / l) : lean;
         const want = unit(add(s.up, s.onGround ? [0, 0, 0] : tilt)), err = unrotate(cross(rotate([0, 1, 0], s.q), want), s.q);
         rate = [stick[0] * RATE[0] + (stick[0] ? 0 : err[0] * 1.4), rate[1], stick[2] * RATE[2] * 0.5 + (stick[2] ? 0 : err[2] * 1.4)];
       } else if (s.q_dyn > 300) {

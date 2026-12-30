@@ -22,7 +22,7 @@ The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). 
 | In the ship | |
 |---|---|
 | W / S, mouse or arrows, A / D, Space / C | faster / slower, steer, roll, up / down |
-| **B** | **brake: stop right away** |
+| **B** | **brake: hold to stop. In the simulator: air brakes, wheels, or turn and burn in space** |
 | Shift, double-tap and hold | boost, turbo |
 | + and -, mouse wheel | set your speed in space, hold for much more |
 | R | warp drive |
@@ -60,6 +60,8 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Cars, vans, lorries and buses drive on the real streets: one-way streets, the side of the road of each country, bridges, tunnels, level crossings and rush hours. They stop for you. Each single car, its speed and who goes first at a junction are made up. There are no live traffic jams yet (`src/traffic.js`).
 - Traffic lights stand where they are mapped, and cars stop at red. When they change is made up, because cities do not publish it (`src/lights.js`).
 - Options lets you choose the units: speed (km/h, mph, knots, m/s), distance (kilometres, miles, nautical miles), long distances in space (AU, millions, light time) and temperature (`src/units.js`).
+- Flying has two ways, chosen in Options, Game. Arcade, the normal choice: the ship goes where the nose points, levels itself, brakes hard and takes half the damage (`src/flight/arcade.js`). Simulator: real forces, lift, drag, stalls and fuel (`src/flight`).
+- The hangar has five ships: Atlas, Comet (the first ship of the game), Meridian (explorer), Wasp (racer) and Mule (hauler). Each has its own speed, power, turning, brakes and toughness in both ways of flying. The numbers are in `src/fleet.js`, the models in `src/shipModels.js`.
 - In space the ship keeps the speed you set, from 100 m/s to 20 million light years a second. Options has the automatic speed too, which grows with the distance to everything. In the air, near the ground and on autopilot it is always automatic.
 - The game speaks English, Japanese and Brazilian Portuguese, by the language of the browser or as chosen in the options. The code is written in English; `src/i18n.js` translates what appears on the page with the lists in `src/lang`. A new sentence needs a line in each list. In a development build `__missing` collects the ones without.
 - A round map in the corner turns with you (`src/minimap.js`). On the Earth it shows streets, on other worlds the ground and its named places, and above 100 km the space around you. The title menu uses the same big map as the M key.
@@ -103,7 +105,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - Options has four pages (Q and E switch between them, left and right change a line, `src/settings.js`):
   - Graphics: Automatic, Low, Medium, High, Ultra or your own mix of resolution, anti-aliasing, textures, ground, objects, city distance, shadows, sky and water, glow, frame limit, field of view, brightness, contrast, sharpening and film effects. Automatic, the normal choice, starts from a guess about your computer and then adapts while you play.
   - World: switches for cars, parked cars, trains, trams, planes, ships, satellites, trees, animals, rain and storms, polar lights, volcanoes, meteors and signs.
-  - Game: performance display (off, simple, full), small map, places, names, key hints and units.
+  - Game: arcade or simulator, performance display (off, simple, full), small map, places, names, key hints and units.
   - Sound and controls.
 - Planet pictures and the exact ground of Mars and the Moon load only when you go there. Far trees are simple shapes, and hidden things cost almost nothing.
 - For new features: import from `src/babylon.js`, not the whole library; read limits from `Q` in `src/quality.js`; do heavy work in a worker; add planet pictures with `lazyMap`.

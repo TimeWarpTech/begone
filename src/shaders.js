@@ -268,6 +268,16 @@ float shadow(vec3 n){
 void main(){
   vec3 rel = vW - uCam; float tm = length(rel), t = tm * .001; vec3 rd = rel / tm;
   vec3 up = normalize(vW - uCenter), n = normalize(vN); float h = max(0., vC.a) * .001, slope = 1. - dot(n, up);
+#if defined(EARTH) && !defined(MID) && !defined(HIGH)
+  // The bed under the near sea (the data says -1 m along many coasts): the water in front hides it, so it gets no more than plain wet sand (a deep trough at the shore may show a little of it).
+  if (uLiquid > .5 && uNear.w > 0. && vC.a < -.9 && distance(vW, uNear.xyz) < uNear.w) {
+    float high = dot(up, uSun); gl_FragColor = vec4(vec3(.20, .17, .12) * (sunT(0., high) * max(0., high) * 1.2 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, high) + .003), 1.);
+#ifndef FARTILE
+    ${DEPTH}
+#endif
+    return;
+  }
+#endif
   vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z;
   
 #ifdef HIGH

@@ -407,10 +407,13 @@ float surfPattern(vec2 p, float fresh, float old, float foot){
   float clump = surfNoise(p * .45 + 3.1) * .65 + surfNoise(p * 1.7) * .35;
   // Torn into patches and into streaks drawn out towards the shore, each its own size.
   float torn = surfNoise(p * vec2(.16, .33) + 8.3) * .6 + surfNoise(p * .8 + 2.9) * .4;
+  // Far away the pattern would sparkle: there only its mean is shown, and the fine sums below are left out.
+  float even = smoothstep(.12, .5, foot);
   float streak = surfNoise(p * vec2(.22, 1.5) + 4.4) * .65 + surfNoise(p * vec2(.6, 3.9)) * .35;
   float dense0 = fresh; fresh *= .25 + 1.1 * torn + .45 * streak; old *= smoothstep(.12, .7, torn) * 1.25;
   // The lace: walls get thinner and break as the foam thins out. Holes of many sizes, never a net of one mesh.
   float dens = clamp(old * 1.15 + fresh * .45, 0., 1.) * clamp(.35 + 1.3 * clump, 0., 1.4);
+  float mean = clamp(fresh * .6 + dens * .35, 0., .9) * (.65 + .7 * torn); if (even >= 1.) return mean;
   float big = surfCells(p * (.9 + .5 * step(.5, surfNoise(p * .23))), t), small = surfCells(p * 4.1 + 11.3, t * 1.6);
   float broken = smoothstep(.25, .6, surfNoise(p * 2.3 + 1.7) * .7 + surfNoise(p * 6.1) * .3);
   float wide = dens * dens * .55, lace = smoothstep(wide + .2, wide - .12, big + (small - .35) * .75) * smoothstep(.02, .25, dens) * mix(.25, 1., broken);
@@ -424,8 +427,7 @@ float surfPattern(vec2 p, float fresh, float old, float foot){
   float gap = smoothstep(.42, .7, surfNoise(p * 1.25 + 13.) * .5 + surfNoise(p * 3.3 + 2.) * .3 + surfNoise(p * 8.7) * .2);
   white *= (1. - .6 * gap * (1. - smoothstep(1., 1.5, dense0))) * mix(1., .6 + .4 * smoothstep(.02, .4, big + small * .5), 1. - smoothstep(.75, 1.15, fresh) * .5);
   float c = max(white, lace * (.4 + .35 * clump));
-  // Far away the pattern would sparkle: keep its mean.
-  return mix(c, clamp(fresh * .6 + dens * .35, 0., .9) * (.65 + .7 * torn), smoothstep(.12, .5, foot));
+  return mix(c, mean, even);
 }
 // Coverage 0..1. xz: place on the water, vel: from surfState().zw. The pattern flows with the water in two overlapping turns.
 float surfFoamCover(vec2 xz, vec2 vel, vec2 dens, float foot){

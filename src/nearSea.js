@@ -17,6 +17,8 @@ import { Q } from './quality.js';
 const SIZE = 257, CELL = 3, HALF = (SIZE - 1) * CELL / 2;
 /** Metres round the camera: the waves fade from CALM to FLAT, the terrain gives up its water inside R0, the mesh ends at R1. */
 const CALM = 150, FLATAT = 250, R0 = 265, R1 = 300;
+/** Every so many cells one height of the bed is kept, to notice when the ground gets sharper or changes. */
+const PROBE = 32;
 /** A new bed is made when the camera has gone this far from the middle of the old one. */
 const AGAIN = 70;
 const LOGV = `log2(max(1e-6, vFD)) * ${2 / Math.log2(FAR + 1)}`;
@@ -30,12 +32,17 @@ ${OCEAN_GLSL}
 ${BREAKER_CARVE_GLSL}
 ${SURF_GLSL}
 ${WATER_SOURCES_GLSL}
+// Can this place, or anything within 30 m of it, be in the picture? The mesh lies all round the camera, and most of it is not.
+bool inView(vec2 p){
+  vec4 c = viewProjection * (world * vec4(p.x, 0., p.y, 1.)); float sx = length(vec3(viewProjection[0].x, viewProjection[1].x, viewProjection[2].x)), sy = length(vec3(viewProjection[0].y, viewProjection[1].y, viewProjection[2].y));
+  return c.w > -30. && abs(c.x) - c.w < 30. * (1. + sx) && abs(c.y) - c.w < 30. * (1. + sy);
+}
 void main(){
   owFoot = gap * 1.8; // waves shorter than a few cells would draw rings
   vec2 rest = position.xz + uMid.xz;
   float away = distance(rest, uAt.xz), live = 1. - smoothstep(${CALM}., ${FLATAT}., away);
   vec3 p = vec3(rest.x, 0., rest.y), n = vec3(0., 1., 0.); float brk = 0., H = 0., h = 100., w = 0.;
-  if (live > 0.) {
+  bool seen = inView(rest); if (seen && live > 0.) {
     Ocean o = oceanSample(rest, 0.); vec3 on = oceanNormal(rest, o.pos);
     p = mix(p, o.pos, live); n = normalize(mix(n, on, live)); brk = o.breaking * live; H = o.H * live; h = o.h;
     // Where the shallow flow rules, the surface is its water, and the orbit of the waves dies out.
@@ -52,7 +59,7 @@ void main(){
   vP = p; vN = n; vS = vec4(brk * (1. - .4 * surfInside(rest)), H, h, w);
   p.y -= dot(p.xz, p.xz) * uCurve; // the sea is round
   vec4 q = world * vec4(p, 1.);
-  if (uRipCount > 0. && away < 200.) { vec3 up = normalize((world * vec4(0., 1., 0., 0.)).xyz); q.xyz += up * waterSources(q.xyz, 0.).x * smoothstep(.2, 1., h); }
+  if (seen && uRipCount > 0. && away < 200.) { vec3 up = normalize((world * vec4(0., 1., 0., 0.)).xyz); q.xyz += up * waterSources(q.xyz, 0.).x * smoothstep(.2, 1., h); }
   vW = q.xyz; gl_Position = viewProjection * q; vFD = 1. + gl_Position.w; gl_Position.z = ${LOGV};
 }`;
 
@@ -118,7 +125,7 @@ void main(){
   float lost; vec3 slope = waterDetail(vW, max(foot, length(fwidth(vW)) * .7), lost) * (.35 + 1.15 * surfNoise((p + uPat) * .09 + vec2(uSurfTime * .13, 4.))) * smoothstep(.01, .3, depth) * smoothstep(260., 50., tm) + waterSources(vW, foot).yzw;
   // Towards the edge of the mesh the ripples are those of the far sea, and the same drifting patches lie over both: no line where one ends.
   float rim = smoothstep(110., 270., away), lost2; lost += (1. - smoothstep(260., 50., tm)) * uDSteep * uDSteep * 3. * (1. - rim);
-  slope = mix(slope, waterDetail(vW, foot, lost2), rim);
+  if (rim > 0.) slope = mix(slope, waterDetail(vW, foot, lost2), rim);
   vec2 patches = (texture2D(uNoise, (p + uPat) / 64. + uTime * .012).gb - .5) * .1 + (texture2D(uNoise, (p + uPat) / 16. - uTime * .03).gb - .5) * .1 * smoothstep(1500., 30., tm);
   slope -= (uAx * patches.x + uAz * patches.y) * smoothstep(.05, .5, depth);
   vec3 wave = normalize(uAx * vN.x + uAy * vN.y + uAz * vN.z), n = normalize(wave - slope + up * 1e-4);
@@ -144,9 +151,10 @@ void main(){
   if (uMoon.w > 0.) col += vec3(.7, .8, 1.) * uMoon.w * 3. * pow(max(0., dot(n, normalize(uMoon.xyz - rd))), 160.) * (1. - uWx.y * .9);
   // Foam: what the surf carries, and past its window the waves' own word for where they break, ragged and thin.
   vec2 q = p + uPat;
-  float cover = surfFoamCover(q, s.zw, fm.rg, footp) * surfInside(p);
+  float inside = surfInside(p), cover = inside > 0. ? surfFoamCover(q, s.zw, fm.rg, footp) * inside : 0.;
   if (vS.x > .3) cover = max(cover, smoothstep(.45, .95, vS.x) * smoothstep(.4, .8, surfNoise(q * vec2(.7, .2) + uSurfTime * .2) * .7 + surfNoise(q * 1.7) * .3) * .7 * smoothstep(1.2, .15, footp));
-  cover = max(cover, uFoam2 * smoothstep(.55, .85, vP.y / max(.35, vS.y)) * smoothstep(.62, .82, surfNoise(q * .6 + uSurfTime * .3) * .6 + surfNoise(q * 2.3) * .4) * smoothstep(1.5, .2, footp));
+  float high = uFoam2 * smoothstep(.55, .85, vP.y / max(.35, vS.y));
+  if (high > 0.) cover = max(cover, high * smoothstep(.62, .82, surfNoise(q * .6 + uSurfTime * .3) * .6 + surfNoise(q * 2.3) * .4) * smoothstep(1.5, .2, footp));
   if (cover > .002) col = mix(col, surfFoamColor(q, toLocal(n), toLocal(uSun), direct * .5, amb * .75 + skyColor(up, up, 0., 0., .3) * .25, cover), cover * .94);
   col = hazed(col, rd, t);
   gl_FragColor = vec4(clamp(col, 0., 40.) + dith() * .3, 1.);
@@ -166,7 +174,7 @@ ${LIGHT}
 varying vec3 vP;
 void main(){
   vec2 p = vP.xz; float footp = length(fwidth(p)), inside = surfInside(p);
-  if (vP.y > 4. || inside <= 0.) discard;
+  if (vP.y > 4. || inside <= 0. || (vP.y < -.5 && surfState(p).y > .1)) discard; // the last: water stands over it and hides it
   vec2 q = p + uPat, nudge = (vec2(surfNoise(q * 1.3), surfNoise(q * 1.3 + 31.)) - .5) * 1.1;
   vec4 fm = surfFoam(p); float wet = surfFoam(p + nudge).b * inside * smoothstep(-.3, -.02, vP.y);
   wet = clamp(wet * (1. + (surfNoise(q * 1.9) - .5) * .7 * (1. - wet)), 0., 1.);
@@ -202,6 +210,7 @@ export class NearSea {
     this.root = new TransformNode('nearSea', scene); this.root.rotationQuaternion = new Quaternion();
     this.water = grid('nearSea', scene, spread(-R1, R1, -24, 24, 0.55, 0.045)); this.sand = grid('nearSand', scene, spread(-48, 48, -48, 48, 0.8, 0));
     this.water.material = M.water; this.sand.material = M.sand; M.water.backFaceCulling = false; this.water.parent = this.sand.parent = this.root;
+    this.water.near = -1; // drawn before the ground, which is then skipped where the water hides it
   }
 
   /** The sea state from the live numbers. */
@@ -218,14 +227,20 @@ export class NearSea {
     const e = new Vector3(-d.z, 0, d.x).normalize(), n = Vector3.Cross(e, d).normalize(); if (n.y < 0) n.scaleInPlace(-1);
     this.job = { d: d.clone(), e, n, j: 0, data: new Float32Array(SIZE * SIZE), wet: 0, level: this.home.terrain.tide.now };
   }
+  /** Height of the real ground (metres above the middle sea level) at a place in the frame F. */
+  _land(F, x, z) {
+    const T = this.home.terrain, R = this.home.R, tide = T.tide, a = F.d.x * R + F.e.x * x + F.n.x * z, b = F.d.y * R + F.e.y * x + F.n.y * z, c = F.d.z * R + F.e.z * x + F.n.z * z, l = 1 / Math.hypot(a, b, c);
+    const h = T.height(a * l, b * l, c * l), flat = tidal(h); return flat >= 0 ? tide.low + (tide.high - tide.low) * flat : h > 0 ? h : h < -5e4 && h > -1.5e5 ? Math.max(1, unpack(h) + 2) : unpack(h);
+  }
+  /** Did better heights arrive since this bed was made? Who comes fast gets the coarse ones first, and they often have land where the sea is. */
+  _outdated() { const F = this.frame, P = this.probe; if (!F || !P) return false; let k = 0; for (let j = 0; j < SIZE; j += PROBE) for (let i = 0; i < SIZE; i += PROBE) if (Math.abs(this._land(F, i * CELL - HALF, j * CELL - HALF) - P[k++]) > 0.6) return true; return false; }
   _build() {
-    const J = this.job, T = this.home.terrain, R = this.home.R, tide = T.tide, end = performance.now() + 3, q = new Vector3();
+    const J = this.job, end = performance.now() + 3;
     while (J.j < SIZE) {
       const z = J.j * CELL - HALF;
       for (let i = 0; i < SIZE; i++) {
         const x = i * CELL - HALF;
-        q.set(J.d.x * R + J.e.x * x + J.n.x * z, J.d.y * R + J.e.y * x + J.n.y * z, J.d.z * R + J.e.z * x + J.n.z * z).normalize();
-        const h = T.height(q.x, q.y, q.z), flat = tidal(h), y = flat >= 0 ? tide.low + (tide.high - tide.low) * flat : h > 0 ? h : h < -5e4 && h > -1.5e5 ? Math.max(1, unpack(h) + 2) : unpack(h);
+        const y = this._land(J, x, z);
         J.data[J.j * SIZE + i] = J.level - y; if (y < J.level) J.wet++;
       }
       J.j++; if (performance.now() > end) return false;
@@ -239,9 +254,10 @@ export class NearSea {
     let shift = [0, 0]; if (this.frame) { const v = J.d.scale(R).subtractInPlace(this.frame.d.scale(R)); shift = [Vector3.Dot(v, this.frame.e), Vector3.Dot(v, this.frame.n)]; }
     const far = Math.hypot(...shift) > 1500; if (far) shift = [0, 0];
     const origin = this.frame && !far ? [this.origin[0] + shift[0], this.origin[1] + shift[1]] : [0, 0];
+    const probe = []; for (let j = 0; j < SIZE; j += PROBE) for (let i = 0; i < SIZE; i += PROBE) probe.push(J.level - J.data[j * SIZE + i]);
     shapeCoast(J.data, SIZE, CELL, (i, j) => [origin[0] + i * CELL - HALF, origin[1] + j * CELL - HALF]);
     const bathy = { size: SIZE, cell: CELL, x0: -HALF, z0: -HALF, data: J.data };
-    this.next = { d: J.d, e: J.e, n: J.n, bathy, origin, shift, level: J.level, wet: J.wet, far };
+    this.next = { d: J.d, e: J.e, n: J.n, bathy, origin, shift, level: J.level, wet: J.wet, far, probe };
     const state = this._state();
     if (!this.worker) this._start(bathy, state, origin, J.level);
     else { this.next.state = far || this._differs(state, this.state) ? state : null; if (this.next.state) this.next.newState = state; this.worker.postMessage({ type: 'move', bathy, origin, shift, level: 0, state: this.next.state }); }
@@ -269,7 +285,7 @@ export class NearSea {
     if (N.newState) { this.state = N.newState; this.waves = makeSea(this.state, 3); }
     this.waves.origin = [...N.origin]; this.waves.fields = new WeakMap(); this.waves.packed = null; this.waves.scratch = null;
     this.waves.fields.set(N.bathy, { size: SIZE, cell: CELL, x0: -HALF, z0: -HALF, a: data.a, b: data.b });
-    this.frame = { d: N.d, e: N.e, n: N.n }; this.origin = N.origin; this.bathy = N.bathy; this.level = N.level; this.wet = N.wet;
+    this.frame = { d: N.d, e: N.e, n: N.n }; this.origin = N.origin; this.bathy = N.bathy; this.level = N.level; this.wet = N.wet; this.probe = N.probe;
     if (this.surf.version) { this.surf.x0 -= N.shift[0]; this.surf.z0 -= N.shift[1]; }
     this._textures(data.a, data.b);
     Quaternion.RotationQuaternionFromAxisToRef(N.e, N.d, N.n, this.root.rotationQuaternion);
@@ -308,9 +324,9 @@ export class NearSea {
       const at = this.frame ? Vector3.Distance(this.frame.d, d) * R : 1e9;
       if (this.job) { if (Vector3.Distance(this.job.d, d) * R > 2 * AGAIN) this._begin(d); else if (this._build()) this._finish(); }
       else if (!this.next) {
-        this.tick = (this.tick ?? 0) + dt;
+        this.tick = (this.tick ?? 0) + dt; this.look = (this.look ?? 0) + dt; const better = this.look > 1 && (this.look = 0, this._outdated());
         const stale = this.tick > 4 && (this.ready && (this._differs(this._state(), this.state) || Math.abs(tide - this.level) > 0.2) || this.home.terrain.maps !== this.maps);
-        if (at > AGAIN || stale) { this.tick = 0; this.maps = this.home.terrain.maps; this._begin(d); }
+        if (at > AGAIN || stale || better) { this.tick = 0; this.maps = this.home.terrain.maps; this._begin(d); }
       }
       // open ground without any water near: nothing to draw
       near = this.ready && at < 2.5 * AGAIN && this.wet > 20;

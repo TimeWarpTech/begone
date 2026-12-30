@@ -1,6 +1,6 @@
 // GLSL of the underwater passes (ES 1.0 style, Babylon turns it into WebGL2). Positions are in the local frame of the sea.
-import { OCEAN_GLSL } from '../oceanWaves.js';
-import { WATER_DETAIL_GLSL } from '../water.js';
+import { OCEAN_GLSL } from '../water/oceanWaves.js';
+import { WATER_DETAIL_GLSL } from '../water/water.js';
 import { FIELD_GLSL } from './field.js';
 
 export const FAR = 60000;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { frame, local, place, project, range, rings, squeeze } from '../src/minimap3d.js';
+import { frame, local, place, project, range, rings, squeeze } from '../src/ui/minimap3d.js';
 
 const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} != ${b}`));
 const N = [0, 1, 0];

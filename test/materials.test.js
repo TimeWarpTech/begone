@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLASSES, MATERIALS, PART_CLASS, classOf, applyClass, dress, power, shineOf } from '../src/materials.js';
-import { SHINE } from '../src/envProbe.js';
+import { CLASSES, MATERIALS, PART_CLASS, classOf, applyClass, dress, power, shineOf } from '../src/world/materials.js';
+import { SHINE } from '../src/atmosphere/envProbe.js';
 
 const fake = (name, o = {}) => ({ name, specularColor: { set(...v) { this.v = v; } }, ...o });
 const probe = () => ({ got: new Map(), apply(m, s) { if (!this.got.has(m)) this.got.set(m, s); } });

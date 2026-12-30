@@ -1,6 +1,6 @@
 // The large spaceplane as physics sees it. SI units, ship frame: +X right, +Y up, +Z nose (shipLayout.js). Pure module.
 // Fictional where no real hardware would do: the engines' specific impulse, so that one ship can reach orbit and come back.
-import { DIM, WHEELS } from '../shipLayout.js';
+import { DIM, WHEELS } from '../ship/shipLayout.js';
 
 const DEG = Math.PI / 180, COM = [0, -0.3, -4.6], CANT = 0.42;
 /** One surface: `normal` is the side lift points to at positive angle of attack, `chord` points forward. */

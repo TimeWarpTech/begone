@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TALL, BUILDS, LOOKS, lookOf, bodyOf, reach, tipOf, gait, stepLength, paces } from '../src/personShape.js';
+import { TALL, BUILDS, LOOKS, lookOf, bodyOf, reach, tipOf, gait, stepLength, paces } from '../src/life/personShape.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ${b}`);
 test('the normal person is 175 cm tall, and bad choices are put right', () => {

@@ -6,7 +6,7 @@
 <script type="module">
   // /tools/underwater.html?view=reef|up|split|above|cave|night|deep&quality=low|medium|high|ultra&medium=clear|coast|methane|brine&seed=&sun=elevation,azimuth&clouds=&lamp&clean&eye=x,y,z&at=x,y,z
   // Drag to look, WASD and QE to swim, L lamp. In the console: view(name), await run(seconds), stats().
-  import { Engine, Vector3 } from '/src/babylon.js';
+  import { Engine, Vector3 } from '/src/core/babylon.js';
   import { Underwater } from '/src/underwater/underwater.js';
   const P = new URLSearchParams(location.search), num = (k, d) => (P.has(k) ? +P.get(k) : d), list = (k, d) => (P.has(k) ? P.get(k).split(',').map(Number) : d);
   const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true });

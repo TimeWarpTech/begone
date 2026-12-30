@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { Scene } from '../src/babylon.js';
-import { cellSpacing, cellCount, cellIntensity, shockStrength, plumeSize, newEnvelope, stepEnvelope, cylinderData, createPlume } from '../src/plume.js';
+import { Scene } from '../src/core/babylon.js';
+import { cellSpacing, cellCount, cellIntensity, shockStrength, plumeSize, newEnvelope, stepEnvelope, cylinderData, createPlume } from '../src/ship/plume.js';
 
 test('cells are longer with more power and in thinner air; there are 4 to 7', () => {
   assert.ok(cellSpacing(1, 1) > cellSpacing(0.5, 1) && cellSpacing(0.5, 0.3) > cellSpacing(0.5, 1));

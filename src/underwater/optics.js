@@ -1,6 +1,6 @@
 // The liquid as a volume: what it is and what it does to light. Pure module. Lengths in metres, coefficients per metre,
 // colours linear [red, green, blue] at 680, 550, 440 nm (as water.js and air.js).
-import { waterOptics, pureWater, snell } from '../water.js';
+import { waterOptics, pureWater, snell } from '../water/water.js';
 
 const G = 9.81;
 // Scattering of the whole sphere, from water.js: its backscatter is half of the water's own scattering and 1.8 % of the particles'.

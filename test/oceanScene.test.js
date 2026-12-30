@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { Scene, FreeCamera, Vector3 } from '../src/babylon.js';
-import { makeSim } from '../src/oceanWorker.js';
-import { OceanScene, spread } from '../src/oceanScene.js';
+import { Scene, FreeCamera, Vector3 } from '../src/core/babylon.js';
+import { makeSim } from '../src/water/oceanWorker.js';
+import { OceanScene, spread } from '../src/water/oceanScene.js';
 
 const size = 129, cell = 2, x0 = -200, z0 = -128, data = new Float32Array(size * size);
 for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) data[j * size + i] = Math.min(10, -(x0 + i * cell) / 22);

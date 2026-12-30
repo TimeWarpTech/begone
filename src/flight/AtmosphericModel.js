@@ -1,5 +1,5 @@
 // The air at a place: the game's own profiles (bodies.js) read through reentry.js, live wind, the air turning with the world, turbulence.
-import { planetAir, airAt, atmosphereVelocity } from '../reentry.js';
+import { planetAir, airAt, atmosphereVelocity } from '../ship/reentry.js';
 import { add, sub, mul, len, unit, smooth } from './math.js';
 
 const VACUUM = { rho: 0, P: 0, T: 3, sound: 300, velocity: [0, 0, 0], turbulence: 0 };

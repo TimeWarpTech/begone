@@ -12,9 +12,9 @@
 <div class="box" id="panel"></div><div class="box" id="keys"></div><div class="box" id="note"></div><div class="box" id="legend"></div>
 <script type="module">
   // Open /tools/flight-preview.html on the dev server. In the console: scenario(1..6), sim(seconds, input), flight.
-  import { Engine, Scene, FreeCamera, Vector3, Color3, Color4, DirectionalLight, HemisphericLight, MeshBuilder, StandardMaterial, TransformNode, Quaternion } from '/src/babylon.js';
-  import { SOL } from '/src/bodies.js';
-  import { rateOf } from '/src/spin.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color3, Color4, DirectionalLight, HemisphericLight, MeshBuilder, StandardMaterial, TransformNode, Quaternion } from '/src/core/babylon.js';
+  import { SOL } from '/src/world/bodies.js';
+  import { rateOf } from '/src/world/spin.js';
   import { add, sub, mul, dot, cross, len, unit, rotate, qlook } from '/src/flight/math.js';
   import { SHIP } from '/src/flight/config.js';
   import { FlightDynamics, STEP } from '/src/flight/FlightDynamics.js';
@@ -30,7 +30,7 @@
 
   // ---- the ship: the game's own model if it builds, boxes otherwise ----
   let model = null, note = '';
-  try { model = (await import('/src/shipReal.js')).buildShipReal(scene); } catch (e) { note = 'shipReal did not build, boxes shown: ' + e.message; }
+  try { model = (await import('/src/ship/shipReal.js')).buildShipReal(scene); } catch (e) { note = 'shipReal did not build, boxes shown: ' + e.message; }
   if (!model) {
     const root = new TransformNode('ship', scene), gear = new TransformNode('gear', scene); gear.parent = root;
     const box = (w, h, d, p, m, parent = root) => { const b = MeshBuilder.CreateBox('b', { width: w, height: h, depth: d }, scene); b.position = V(p); b.material = m; b.parent = parent; };

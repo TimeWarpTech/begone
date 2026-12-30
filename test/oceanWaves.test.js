@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wavenumber, makeSea, prepare, sample, heightAt, samplePosition, breakerGamma, breakerType, packSea, N_WAVES, OCEAN_GLSL } from '../src/oceanWaves.js';
+import { wavenumber, makeSea, prepare, sample, heightAt, samplePosition, breakerGamma, breakerType, packSea, N_WAVES, OCEAN_GLSL } from '../src/water/oceanWaves.js';
 
 const G = 9.81, TAU = 2 * Math.PI, deg = Math.PI / 180;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);

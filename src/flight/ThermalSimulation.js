@@ -1,5 +1,5 @@
 // Hull temperatures from reentry.js, and hooks for the effects that hang on the flow: shock, condensation, plasma, structural damage.
-import { ThermalHull, flowState, shipPatches, shipProxy, MATERIALS } from '../reentry.js';
+import { ThermalHull, flowState, shipPatches, shipProxy, MATERIALS } from '../ship/reentry.js';
 import { len, unit, unrotate, sub } from './math.js';
 
 export class ThermalSimulation {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zAt, galaxyShift, dustColumn, starShift, FIT, GALAXY_GLSL, gpuShift } from '../src/redshift.js';
+import { zAt, galaxyShift, dustColumn, starShift, FIT, GALAXY_GLSL, gpuShift } from '../src/space/redshift.js';
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} is not within ${tol} of ${b}`);
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

@@ -1,9 +1,9 @@
 // The underwater world in one piece. It owns its own Babylon scene and draws it with render(): the game calls that instead of
 // its own picture while the camera is at or under the sea. Everything is in the local frame of the sea (metres, y up, 0 = mean level).
-import { Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, ShaderMaterial, Effect, RawTexture, RenderTargetTexture, Texture, Constants, Matrix, Quaternion } from '../babylon.js';
+import { Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, ShaderMaterial, Effect, RawTexture, RenderTargetTexture, Texture, Constants, Matrix, Quaternion } from '../core/babylon.js';
 import { EffectRenderer, EffectWrapper } from '@babylonjs/core/Materials/effectRenderer.js';
-import { makeSea, prepare, packSea, samplePosition } from '../oceanWaves.js';
-import { detailWaves, packDetail, MAX_DETAIL } from '../water.js';
+import { makeSea, prepare, packSea, samplePosition } from '../water/oceanWaves.js';
+import { detailWaves, packDetail, MAX_DETAIL } from '../water/water.js';
 import { medium as makeMedium, extinction, downwelling, adapt, submersion } from './optics.js';
 import { makeField, packField, FIELD_UNIFORMS } from './field.js';
 import { makeReef, meshChunk, sites, skyVisibility, CHUNK } from './reef.js';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SKY_REFLECT_GLSL, skyColor, sunT, chap, shellT, cloudShare, SHADOW, SHEET } from '../src/skyReflect.js';
+import { SKY_REFLECT_GLSL, skyColor, sunT, chap, shellT, cloudShare, SHADOW, SHEET } from '../src/atmosphere/skyReflect.js';
 
 const RAD = Math.PI / 180, dir = (el, az = 0) => [Math.cos(el * RAD) * Math.cos(az * RAD), Math.sin(el * RAD), Math.cos(el * RAD) * Math.sin(az * RAD)], up = [0, 1, 0];
 const earth = (sun, o = {}) => ({ R: 6371, HR: 8.4, HM: 1.2, G: 0.76, ray: [0.0058, 0.0135, 0.0331], mie: [0.004, 0.004, 0.004], ext: [0.0044, 0.0044, 0.0044], E: 9, lit: [1, 1, 1], amb: [0.05, 0.07, 0.1], has: true, oz: true, sun: dir(sun), ...o });

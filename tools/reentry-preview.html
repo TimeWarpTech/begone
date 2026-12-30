@@ -9,11 +9,11 @@
 <script type="module">
   // /tools/reentry-preview.html?world=Earth&att=nose|side|tail|belly|aoa40|tumble&phase=peak|fading|entry|profile&view=quarter|side|chase|top|front|wide|cockpit|far
   // In the console: set({world, att, phase, view, turn}), run(seconds) to advance the simulation at once, pause(true), state().
-  import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, Quaternion, DirectionalLight, HemisphericLight, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/babylon.js';
-  import { SOL } from '/src/bodies.js';
-  import { buildShipHull } from '/src/shipHull.js';
-  import { planetAir, airAt, ReentrySim, atmosphereVelocity, dragAccel } from '/src/reentry.js';
-  import { ReentryFx } from '/src/reentryFx.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, Quaternion, DirectionalLight, HemisphericLight, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/core/babylon.js';
+  import { SOL } from '/src/world/bodies.js';
+  import { buildShipHull } from '/src/ship/shipHull.js';
+  import { planetAir, airAt, ReentrySim, atmosphereVelocity, dragAccel } from '/src/ship/reentry.js';
+  import { ReentryFx } from '/src/ship/reentryFx.js';
 
   const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
   const sun = new DirectionalLight('sun', new Vector3(0.5, -0.8, -0.35), scene), amb = new HemisphericLight('amb', Vector3.Up(), scene);

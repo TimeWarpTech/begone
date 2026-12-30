@@ -15,7 +15,7 @@ import { PerfCounter,
 import { SOL, AU, C } from './world/bodies.js';
 import { Cosmos, EDGE as EDGE_LY, lightYears, LY, WARP_MAX } from './space/cosmos.js';
 import { Finder } from './ui/finder.js';
-import { persist, proved, report, stepBack, tryOut } from './core/rescue.js';
+import { persist, proved, report, stepBack, tryOut } from './core/rescue.ts';
 import { KINDS, plain } from './ui/search.js';
 import { HOLE_LIST } from './space/universes.js';
 import { leaveMatrix } from './core/matrix.ts';

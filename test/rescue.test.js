@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { persist, proved, report, stepBack, tryOut } from '../src/core/rescue.js';
+import { persist, proved, report, stepBack, tryOut } from '../src/core/rescue.ts';
 
 test('a new setting that stops the card is taken back to the last one that worked', () => {
   const o = { quality: 'low', vol: 1 }; const good = proved(o); o.quality = 'medium'; tryOut(o, good); o.quality = 'ultra'; tryOut(o, { quality: 'medium' }); assert.equal(stepBack(o, 1), true); assert.deepEqual(o, { quality: 'low', vol: 1 });

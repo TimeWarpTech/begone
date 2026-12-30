@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Scene } from '../src/core/babylon.ts';
-import { SPECS, PLUMES, throatRadius, bellContour, chamberContour, radiusAt, lathe, buildEngine } from '../src/ship/engines.js';
+import { SPECS, PLUMES, throatRadius, bellContour, chamberContour, radiusAt, lathe, buildEngine } from '../src/ship/engines.ts';
 
 const bells = Object.entries(SPECS).filter(([, s]) => s.eps);
 

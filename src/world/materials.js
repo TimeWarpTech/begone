@@ -1,5 +1,5 @@
 // What things are made of: how they glint and how much sky they mirror. No Babylon import here, it only sets values on the materials it is given.
-import { SHINE } from '../atmosphere/envProbe.js';
+import { SHINE } from '../atmosphere/envProbe.ts';
 
 // spec: strength of the Sun highlight. rough: 0 mirror .. 1 chalk. f0: light mirrored when facing it (a colour for coloured metals).
 // env: sky mirrored at a grazing angle, 0 = none. Facing it shows env * f0.

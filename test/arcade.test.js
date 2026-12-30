@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arcadeSpeeds, arcadeStep, arcadeBrake, blendSet, handover } from '../src/flight/arcade.ts';
 import { spaceLine } from '../src/flight/drive.ts';
-import { FLEET, shipOf } from '../src/ship/fleet.js';
+import { FLEET, shipOf } from '../src/ship/fleet.ts';
 
 const atlas = shipOf('atlas'), MOON = { R: 1737400, def: {} };
 const until = (from, to, fps, craft = atlas) => { let v = [0, 0, from], t = 0; while (Math.abs(v[2] - to) > 0.05 * Math.max(to, from) && t < 60) { v = arcadeStep(v, [0, 0, to], 1 / fps, craft); t += 1 / fps; } return t; };

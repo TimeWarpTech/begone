@@ -7,11 +7,11 @@
   // Open /tools/ship-preview.html?view=quarter|side|top|front|rear|under|cockpit|chase|near on the dev server. In the console: view(name). &ship=atlas|comet|meridian|wasp|mule picks the ship.
   // Engines: &t=0..1 lights them, &air=0..1 (1), &night=1, &q=ray steps, &haze=0. In the console: fire(throttle, air). Views plume, astern, ahead, three look at the jets.
   import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, DirectionalLight, HemisphericLight, MeshBuilder, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/core/babylon.ts';
-  import { plumeHaze, PlumeQuality } from '/src/ship/plume.js';
-  import { buildShipHull } from '/src/ship/shipHull.js';
-  import { buildFleet } from '/src/ship/shipModels.js';
-  import { shipOf } from '/src/ship/fleet.js';
-  import { DIM } from '/src/ship/shipLayout.js';
+  import { plumeHaze, PlumeQuality } from '/src/ship/plume.ts';
+  import { buildShipHull } from '/src/ship/shipHull.ts';
+  import { buildFleet } from '/src/ship/shipModels.ts';
+  import { shipOf } from '/src/ship/fleet.ts';
+  import { DIM } from '/src/ship/shipLayout.ts';
   import { mat } from '/src/world/models.js';
   const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
   scene.clearColor = new Color4(0.34, 0.4, 0.48, 1);
@@ -26,7 +26,7 @@
   if (params.has('q')) PlumeQuality.steps = +params.get('q');
   if (params.has('night')) { scene.clearColor = new Color4(0.012, 0.018, 0.035, 1); sun.intensity = 0.25; amb.intensity = 0.15; }
   let build = null, note = '';
-  try { build = (await import(/* @vite-ignore */ '/src/ship/engines.js')).buildEngine; } catch (e) { note = String(e); }
+  try { build = (await import(/* @vite-ignore */ '/src/ship/engines.ts')).buildEngine; } catch (e) { note = String(e); }
   const pick = shipOf(params.get('ship')), ship = pick.id === 'atlas' ? buildShipHull(scene, build) : Object.assign(buildFleet(scene, pick.id).model, { dim: { ...DIM, eye: pick.eye, chase: pick.chase } });
   const floor = MeshBuilder.CreateGround('floor', { width: 160, height: 160 }, scene); floor.material = mat(scene, 'floor', '#6c6f72'); floor.position.y = -ship.dim.gear;
   const VIEWS = { quarter: [[-32, 17, 36], [0, -1, 0], 0.8], side: [[-60, 4, 2], [0, 0, 1], 0.6], top: [[0, 62, 0.1], [0, 0, 1], 0.7], front: [[0, 3, 52], [0, 0, 0], 0.6], rear: [[13, 8, -34], [0, 0, -9], 0.7], under: [[-26, -20, 26], [0, 0, 0], 0.8], near: [[-13, 7, 17], [-2, 0, 6], 0.8], cockpit: [ship.dim.eye, [0, ship.dim.eye[1], 60], 1], chase: [ship.dim.chase, [0, ship.dim.chase[1] - 8, 0], 1], plume: [[-55, 3, -27], [0, 0, -27], 0.75], three: [[-28, 12, -46], [0, 0, -22], 0.8], astern: [[0.5, 2, -75], [0, 0, -15], 0.55], ahead: [[-7, 9, 48], [0, 0, -10], 0.7] };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Scene } from '../src/core/babylon.ts';
-import { fallTime, lipPoint, sheetThickness, breakStrength, crossSection, schedulePeel, peelSpeed, ballistic, impactEnergy, carve, faceHeight, crestOffset, Breaker, PROFILE_N, FADE, FRAY } from '../src/water/breaker.js';
+import { fallTime, lipPoint, sheetThickness, breakStrength, crossSection, schedulePeel, peelSpeed, ballistic, impactEnergy, carve, faceHeight, crestOffset, Breaker, PROFILE_N, FADE, FRAY } from '../src/water/breaker.ts';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 

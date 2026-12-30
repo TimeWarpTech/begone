@@ -1,5 +1,7 @@
 // Hull temperatures from reentry.js, and hooks for the effects that hang on the flow: shock, condensation, plasma, structural damage.
-import { flowState, MATERIALS, shipPatches, shipProxy, ThermalHull } from '../ship/reentry.js';
+
+import { flowState, MATERIALS, shipPatches, shipProxy, ThermalHull } from '../ship/reentry.ts';
+import type { HullPatch } from '../ship/types.ts';
 import type { PlanetAir } from './AtmosphericModel.ts';
 import { len, sub, unit, unrotate } from './math.ts';
 import type { AirSample, Quat, Vec3 } from './types.ts';
@@ -49,7 +51,7 @@ const FLOW_EVENTS = ['shock', 'condensation', 'plasma'] as const;
 export class ThermalSimulation {
   hull: ThermalHull;
   /** The patches the hull was built from, in the same order. */
-  patches: { mat: keyof typeof MATERIALS }[];
+  patches: HullPatch[];
   every: number;
   wait = 0;
   max = 260;

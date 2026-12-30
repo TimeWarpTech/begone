@@ -7,7 +7,7 @@
   // /tools/ocean.html?view=beach|break|low|swash|top|far&t=45 (seconds run before the first picture)&pause&h=&T=&dir=&wind=&inline (surf in this thread)&clean (no numbers)
   // In the console: view(name), await advance(seconds), timing(), window.paused.
   import { Engine, Scene, FreeCamera, Vector3, Color4 } from '/src/core/babylon.ts';
-  import { OceanScene } from '/src/water/oceanScene.js';
+  import { OceanScene } from '/src/water/oceanScene.ts';
   const P = new URLSearchParams(location.search), num = (k, d) => (P.has(k) ? +P.get(k) : d);
 
   // ---------- an uneven beach: a wavy shore, a sand bar cut by a rip channel, a spur, gullies and a basin behind a berm ----------

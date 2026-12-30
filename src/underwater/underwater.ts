@@ -22,8 +22,8 @@ import {
   Vector4,
   VertexData,
 } from '../core/babylon.ts';
-import { makeSea, packSea, prepare, samplePosition } from '../water/oceanWaves.js';
-import { detailWaves, MAX_DETAIL, packDetail } from '../water/water.js';
+import { makeSea, packSea, prepare, samplePosition } from '../water/oceanWaves.ts';
+import { detailWaves, MAX_DETAIL, packDetail } from '../water/water.ts';
 import { FIELD_UNIFORMS, makeField, packField } from './field.ts';
 import { School, SPECIES } from './fish.ts';
 import { coral, fishShape, random } from './flora.ts';

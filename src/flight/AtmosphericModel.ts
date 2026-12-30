@@ -1,20 +1,12 @@
 // The air at a place: the game's own profiles (bodies.js) read through reentry.js, live wind, the air turning with the world, turbulence.
-import { airAt, atmosphereVelocity, planetAir } from '../ship/reentry.js';
+
+import { airAt, atmosphereVelocity, planetAir } from '../ship/reentry.ts';
+import type { AirConfig } from '../ship/types.ts';
 import { add, len, mul, smooth, sub, unit, vec } from './math.ts';
 import type { AirSample, Vec3, WorldDef } from './types.ts';
 
-/** What planetAir (reentry.js) tells about a world, as far as this module reads it. The rest is handed back to reentry.js. */
-export interface PlanetAir {
-  R: number;
-}
-/**
- * reentry.js is plain JavaScript and its `localWind = null` default reads as "only null". This says what it really takes;
- * written as a method so that the wider parameter is accepted.
- */
-interface ReentryAir {
-  velocity(cfg: PlanetAir, up: Vec3, h: number, options?: { localWind?: Vec3 | null; frame?: string }): number[];
-}
-const reentry: ReentryAir = { velocity: atmosphereVelocity };
+/** What the air of one world is like (reentry.ts). */
+export type PlanetAir = AirConfig;
 interface SampleOptions {
   wind?: Vec3 | null;
   turbulence?: number;
@@ -55,7 +47,7 @@ export class AtmosphericModel {
     if (!(a.rho > 0)) return { ...VACUUM, h, T: a.T, sound: a.sound };
     const up = unit(p);
     // rotating: the frame turns with the ground, so still air is still. Otherwise the world's turn is added.
-    const moving = reentry.velocity(cfg, up, h, { localWind: wind, frame: rotating ? 'ground' : 'inertial' });
+    const moving = atmosphereVelocity(cfg, up, h, { localWind: wind, frame: rotating ? 'ground' : 'inertial' });
     let velocity: Vec3 = vec((i) => moving[i]);
     if (turbulence > 0) {
       const strength =

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIM, STATIONS, at, skin, barrel, grid, plates, faceNormal, wingPoint, wingSurface, finPoint, panelTexels, ENGINES, WHEELS } from '../src/ship/shipLayout.js';
+import { DIM, STATIONS, at, skin, barrel, grid, plates, faceNormal, wingPoint, wingSurface, finPoint, panelTexels, ENGINES, WHEELS } from '../src/ship/shipLayout.ts';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
 const tris = (d) => Array.from({ length: d.indices.length / 3 }, (_, i) => d.indices.slice(i * 3, i * 3 + 3).map((k) => d.positions.slice(k * 3, k * 3 + 3)));

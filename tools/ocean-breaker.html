@@ -7,7 +7,7 @@
   // /tools/ocean-breaker.html?view=side|tube|front|back|top|under&t=3.5&play=1&sea=real
   // In the console: seek(t), view(name), play(true). The sea here is a plain stub; &sea=real takes src/oceanWaves.js if it loads.
   import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, VertexBuffer } from '/src/core/babylon.ts';
-  import { Breaker } from '/src/water/breaker.js';
+  import { Breaker } from '/src/water/breaker.ts';
   const params = new URLSearchParams(location.search), canvas = document.getElementById('c');
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
   scene.clearColor = new Color4(0.73, 0.81, 0.89, 1);
@@ -20,7 +20,7 @@
   };
   let sea = null, bathy = null, note = 'stub';
   if (params.get('sea') === 'real') try {
-    const o = await import(/* @vite-ignore */ '/src/water/oceanWaves.js');
+    const o = await import(/* @vite-ignore */ '/src/water/oceanWaves.ts');
     sea = o.makeSea({ height: 1.8, period: 10, dir: 0, windSpeed: 4, windDir: Math.PI }, 3);
     // A beach: 7 m of water at x = -60, dry from x = 80.
     const size = 161, cell = 2, x0 = -160, z0 = -160, data = new Float32Array(size * size);

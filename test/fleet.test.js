@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLEET, shipOf } from '../src/ship/fleet.js';
+import { FLEET, shipOf } from '../src/ship/fleet.ts';
 import { SHIP, configOf } from '../src/flight/config.ts';
-import { DIM } from '../src/ship/shipLayout.js';
+import { DIM } from '../src/ship/shipLayout.ts';
 import { SOL } from '../src/world/bodies.js';
 import { FlightDynamics, STEP } from '../src/flight/FlightDynamics.ts';
 import { qlook, len, unit } from '../src/flight/math.ts';

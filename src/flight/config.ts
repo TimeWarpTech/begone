@@ -1,6 +1,6 @@
 // The large spaceplane as physics sees it. SI units, ship frame: +X right, +Y up, +Z nose (shipLayout.js). Pure module.
 // Fictional where no real hardware would do: the engines' specific impulse, so that one ship can reach orbit and come back.
-import { DIM, WHEELS } from '../ship/shipLayout.js';
+import { DIM, WHEELS } from '../ship/shipLayout.ts';
 import { vec } from './math.ts';
 import type { EngineConfig, ShipConfig, ShipTraits, Surface, Vec3 } from './types.ts';
 

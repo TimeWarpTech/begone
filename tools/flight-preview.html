@@ -30,7 +30,7 @@
 
   // ---- the ship: the game's own model if it builds, boxes otherwise ----
   let model = null, note = '';
-  try { model = (await import('/src/ship/shipReal.js')).buildShipReal(scene); } catch (e) { note = 'shipReal did not build, boxes shown: ' + e.message; }
+  try { model = (await import('/src/ship/shipReal.ts')).buildShipReal(scene); } catch (e) { note = 'shipReal did not build, boxes shown: ' + e.message; }
   if (!model) {
     const root = new TransformNode('ship', scene), gear = new TransformNode('gear', scene); gear.parent = root;
     const box = (w, h, d, p, m, parent = root) => { const b = MeshBuilder.CreateBox('b', { width: w, height: h, depth: d }, scene); b.position = V(p); b.material = m; b.parent = parent; };

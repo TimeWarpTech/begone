@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Surf, SURF_GLSL, surfTextures } from '../src/water/surf.js';
+import { Surf, SURF_GLSL, surfTextures } from '../src/water/surf.ts';
 
 // A bathymetry of the contract's shape: depth positive under water, negative on land. data[j * size + i] at (x0 + i*cell, z0 + j*cell).
 function bathy(depth, size = 65, cell = 1, x0 = 0, z0 = 0) {

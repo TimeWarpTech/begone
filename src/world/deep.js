@@ -1,7 +1,7 @@
 // The inside of the Earth, and the tunnel the ship melts through it.
 import { Effect, MeshBuilder, Vector3 } from '../core/babylon.ts';
 import { DEPTH, HEAD, VERT, shader } from './shaders.js';
-import { WET } from '../water/ocean.js';
+import { WET } from '../water/ocean.ts';
 
 // Depth in km, pressure in GPa, gravity in m/s², density in t/m³ (Preliminary Reference Earth Model, from earthquake waves), and the best estimate of the temperature in kelvin.
 const T = [[0, 0, 9.82, 2.6, 288], [15, 0.4, 9.83, 2.75, 640], [35, 1.0, 9.84, 3.35, 880], [100, 3.1, 9.86, 3.37, 1600], [220, 7.1, 9.90, 3.40, 1720], [410, 13.8, 9.97, 3.65, 1830], [660, 23.6, 10.01, 4.2, 1920], [1271, 49, 9.93, 4.72, 2130], [2000, 87, 9.99, 5.12, 2450], [2700, 126, 10.5, 5.48, 2800], [2885, 135.6, 10.68, 5.56, 4000], [2895, 136, 10.67, 9.9, 4050], [3500, 194, 9.1, 10.8, 4400], [4200, 260, 7.1, 11.5, 4850], [5145, 328, 4.42, 12.16, 5600], [5155, 329, 4.38, 12.76, 5650], [5700, 353, 2.45, 13.0, 5800], [6371, 364, 0, 13.09, 5900]];

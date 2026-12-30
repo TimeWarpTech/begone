@@ -5,6 +5,7 @@ import readJpeg from 'jpeg-js/lib/decoder.js';
 import * as PBF from 'pbf';
 import { paper, SAFARI } from '#core/paper.ts';
 import { readPng } from '#core/png.ts';
+import { DEPTH_ZOOM, measuredDepths, sampleGrid } from './depthService.ts';
 import { apron, banks, bare, ROCKS, type Track } from './ground.ts';
 import { seaBed } from './seabed.ts';
 import { lowland } from './terrain.ts';
@@ -92,11 +93,28 @@ async function atSea(a: Float32Array, z: number, x: number, y: number) {
             : 0;
     }
 }
+/** Where the tile holds nothing (exactly 0), takes the measured depth of the sea there, if there is one. */
+async function measure(a: Float32Array, z: number, x: number, y: number) {
+  const f = 2 ** (z - DEPTH_ZOOM),
+    X = Math.floor(x / f),
+    Y = Math.floor(y / f),
+    grid = await measuredDepths(X, Y);
+  if (!grid) return;
+  for (let j = 0; j < 256; j++)
+    for (let i = 0; i < 256; i++) {
+      if (a[j * 256 + i] !== 0) continue;
+      const u = ((x - X * f) * 256 + i + 0.5) / f - 0.5,
+        v = ((y - Y * f) * 256 + j + 0.5) / f - 0.5,
+        h = sampleGrid(grid, u, v);
+      if (h < -1) a[j * 256 + i] = h;
+    }
+}
 /** In parts of the deep ocean the finest maps are broken: exactly 0 m, or deeper than any sea. There the depth comes from a coarser map, which is right. */
 async function mend(a: Float32Array, tpl: string, z: number, x: number, y: number) {
   let odd = 0;
   for (let i = 0; i < 65536; i += 7) if (a[i] === 0 || a[i] < -11000) odd++;
   if (odd < 1900) return a;
+  await measure(a, z, x, y);
   const f = 2 ** (z - 10),
     X = Math.floor(x / f),
     Y = Math.floor(y / f),

@@ -135,6 +135,7 @@ The code of Be Gone has the MIT license, see `LICENSE`. That covers only the cod
 
 - Satellite orbits: CelesTrak, https://celestrak.org
 - Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, https://s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0
+- Depths near the coasts: NOAA National Centers for Environmental Information, global DEM mosaic.
 - Elevation: Terrain Tiles on AWS (Mapzen and its data sources), NASA MOLA and LOLA, Mercury from MESSENGER and Venus from Magellan (USGS Astrogeology)
 - Planet maps: Solar System Scope, CC BY 4.0
 - Countries, seas and cities: Natural Earth

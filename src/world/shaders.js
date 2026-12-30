@@ -1,4 +1,4 @@
-import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from '../core/babylon.js';
+import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from '../core/babylon.ts';
 import { AIR_TABLE_GLSL } from '../atmosphere/airTables.js';
 import { HORIZON_GLSL } from './horizon.js';
 import { SKY_REFLECT_GLSL } from '../atmosphere/skyReflect.js';

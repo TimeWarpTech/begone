@@ -1,10 +1,10 @@
 // The real planes and ships that are moving right now. Planes: adsb.lol, almost everywhere. Ships: Digitraffic, only around Finland and in the Baltic.
 // No data means nothing is shown. Between two answers everything goes on with its real speed and direction.
-import { put } from '../core/i18n.js';
-import { World } from '../core/quality.js';
-import { Mesh, MeshBuilder, Color3, Matrix, Quaternion, Vector3, VertexData } from '../core/babylon.js';
+import { put } from '../core/i18n.ts';
+import { World } from '../core/quality.ts';
+import { Mesh, MeshBuilder, Color3, Matrix, Quaternion, Vector3, VertexData } from '../core/babylon.ts';
 import { mat, tint } from '../world/models.js';
-import { fmt } from '../core/units.js';
+import { fmt } from '../core/units.ts';
 import { lonLatOf } from '../world/terrain.js';
 
 const PLANES = '/live/planes', SHIPS = 'https://meri.digitraffic.fi/api/ais/v1', RAD = Math.PI / 180, FT = 0.3048, KT = 0.514444;

@@ -6,7 +6,7 @@
 <script type="module">
   // /tools/ocean-surf.html?view=beach|top|swash|low&t=seconds to run first&pause=1. In the console: view(name), advance(seconds).
   // The sea outside the surf zone is a stand-in for oceanWaves.sample, and the impacts stand in for breaker.js.
-  import { Engine, Scene, FreeCamera, Vector3, Color4, Effect, ShaderMaterial, Mesh, VertexData, RawTexture, Texture, Constants } from '/src/core/babylon.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Effect, ShaderMaterial, Mesh, VertexData, RawTexture, Texture, Constants } from '/src/core/babylon.ts';
   import { Surf, surfTextures, SURF_GLSL, depthOf } from '/src/water/surf.js';
   import { WATER_OPTICS_GLSL, waterOptics } from '/src/water/water.js';
 

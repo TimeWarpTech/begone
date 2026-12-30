@@ -2,7 +2,7 @@
 // Everything is in a tangent frame on the sphere (x east, y up, z north, 0 = the sea at rest with its tide) that follows the camera.
 // The bed comes from the real terrain, with an invented beach where the data is too coarse (coast.js). Lit, clouded and hazed as the ground is.
 // Far away the flat sea of the terrain shader goes on: near the edge the waves die out and both use the same sums for their colour.
-import { Constants, Effect, Mesh, Quaternion, RawTexture, Texture, TransformNode, Vector3, VertexData } from '../core/babylon.js';
+import { Constants, Effect, Mesh, Quaternion, RawTexture, Texture, TransformNode, Vector3, VertexData } from '../core/babylon.ts';
 import { ATMO, HEAD, SHADE, DEPTH, FAR, seaMaterials } from '../world/shaders.js';
 import { SKY_REFLECT_GLSL } from '../atmosphere/skyReflect.js';
 import { makeSea, samplePosition, sample, packSea, OCEAN_GLSL } from './oceanWaves.js';
@@ -12,7 +12,7 @@ import { WATER_DETAIL_GLSL, WATER_OPTICS_GLSL, WATER_SOURCES_GLSL, windFromWaves
 import { shapeCoast } from '../world/coast.js';
 import { spread } from './oceanScene.js';
 import { tidal, unpack } from '../world/terrain.js';
-import { Q } from '../core/quality.js';
+import { Q } from '../core/quality.ts';
 
 const SIZE = 257, CELL = 3, HALF = (SIZE - 1) * CELL / 2;
 /** Metres round the camera: the waves fade from CALM to FLAT, the terrain gives up its water inside R0, the mesh ends at R1. */

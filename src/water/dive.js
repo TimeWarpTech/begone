@@ -1,8 +1,8 @@
 // Under the sea near the coast: the underwater world of src/underwater, over the real bed.
 // It draws the whole picture while a diving ship is under water, seen from its nose. Deeper than REEF, and elsewhere, ocean.js draws as before.
-import { Vector3 } from '../core/babylon.js';
-import { Underwater } from '../underwater/underwater.js';
-import { Q } from '../core/quality.js';
+import { Vector3 } from '../core/babylon.ts';
+import { Underwater } from '../underwater/underwater.ts';
+import { Q } from '../core/quality.ts';
 
 /** Deepest bed with a reef on it, m. */
 export const REEF = 40;

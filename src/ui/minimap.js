@@ -1,5 +1,5 @@
 // The round map in the corner. Forward is always up. It uses the pictures of the big map, so nothing is loaded twice.
-import { tr } from '../core/i18n.js';
+import { tr } from '../core/i18n.ts';
 import { laid } from './map.js';
 import { mercator } from '../world/terrain.js';
 

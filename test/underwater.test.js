@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medium, extinction, transmit, seen, snellWindow, inscatter, submersion, adapt } from '../src/underwater/optics.js';
-import { makeField, current } from '../src/underwater/field.js';
-import { makeReef, meshChunk, skyVisibility, sites, CHUNK } from '../src/underwater/reef.js';
-import { School } from '../src/underwater/fish.js';
-import { coral } from '../src/underwater/flora.js';
+import { medium, extinction, transmit, seen, snellWindow, inscatter, submersion, adapt } from '../src/underwater/optics.ts';
+import { makeField, current } from '../src/underwater/field.ts';
+import { makeReef, meshChunk, skyVisibility, sites, CHUNK } from '../src/underwater/reef.ts';
+import { School } from '../src/underwater/fish.ts';
+import { coral } from '../src/underwater/flora.ts';
 
 const close = (a, b, e, m) => assert.ok(Math.abs(a - b) < e, `${m ?? ''} ${a} != ${b}`);
 
@@ -79,6 +79,6 @@ test('a stopped clock leaves the fish as they are, not broken', () => {
   for (const f of s.fish) assert.ok([...f.p, ...f.v, f.roll, f.turn, f.phase].every(Number.isFinite));
 });
 test('no semicolon in a shader comment: Babylon would cut the line there', async () => {
-  const src = (await import('node:fs')).readFileSync(new URL('../src/underwater/shaders.js', import.meta.url), 'utf8');
+  const src = (await import('node:fs')).readFileSync(new URL('../src/underwater/shaders.ts', import.meta.url), 'utf8');
   assert.deepEqual(src.split('\n').filter((l) => /\/\/.*;/.test(l)), []);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arcadeSpeeds, arcadeStep, arcadeBrake, blendSet, handover } from '../src/flight/arcade.js';
-import { spaceLine } from '../src/flight/drive.js';
+import { arcadeSpeeds, arcadeStep, arcadeBrake, blendSet, handover } from '../src/flight/arcade.ts';
+import { spaceLine } from '../src/flight/drive.ts';
 import { FLEET, shipOf } from '../src/ship/fleet.js';
 
 const atlas = shipOf('atlas'), MOON = { R: 1737400, def: {} };

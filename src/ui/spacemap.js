@@ -1,5 +1,5 @@
 // The map of space: the solar system seen from above. Zoom out and it goes on to the stars and galaxies (cosmosmap.js). Directions and paths are real; distances are squeezed so that everything fits.
-import { tr } from '../core/i18n.js';
+import { tr } from '../core/i18n.ts';
 import { CosmosMap } from './cosmosmap.js';
 import { AU, ellipse, moonAt, path, sunward } from '../world/orbits.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), LOOK = { Sun: ['#ffd34d', 26], Mercury: ['#b3a79a', 5], Venus: ['#e9cf97', 8], Earth: ['#4f9be0', 9], Moon: ['#cfcfcf', 4], Mars: ['#d0653a', 7], Jupiter: ['#d9b48c', 17], Saturn: ['#e6cf9a', 15], Uranus: ['#9fe0e6', 12], Neptune: ['#4a6fe0', 12] };

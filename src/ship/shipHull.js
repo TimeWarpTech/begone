@@ -1,6 +1,6 @@
 // The large spaceplane, built in code from shipLayout.js. Meshes are merged by material; gear, solar wings, glazing and engines stay separate.
 // The engine builder is passed in, so the airframe can be looked at without the engines (tools/ship-preview.html).
-import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3, Quaternion, RawTexture, Texture, Color3 } from '../core/babylon.js';
+import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3, Quaternion, RawTexture, Texture, Color3 } from '../core/babylon.ts';
 import { mat } from '../world/models.js';
 import { plumeLight } from './plume.js';
 import { DIM, skin, patch, barrel, bulkhead, grid, plates, hash, wingPoint, wingSurface, finPoint, finSurface, panelTexels, ENGINES, WHEELS } from './shipLayout.js';

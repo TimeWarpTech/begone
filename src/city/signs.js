@@ -1,7 +1,7 @@
 // Street signs with the real street names, on the streets nearest to you.
-import { DynamicTexture, MeshBuilder, Quaternion, TransformNode, Vector3, Color3 } from '../core/babylon.js';
+import { DynamicTexture, MeshBuilder, Quaternion, TransformNode, Vector3, Color3 } from '../core/babylon.ts';
 import { mat } from '../world/models.js';
-import { Q } from '../core/quality.js';
+import { Q } from '../core/quality.ts';
 
 const N = 12, look = (f, u) => { const z = f.normalizeToNew(), x = Vector3.Cross(u, z).normalize(); return Quaternion.RotationQuaternionFromAxis(x, Vector3.Cross(z, x), z); };
 export class Signs {

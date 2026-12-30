@@ -4,7 +4,7 @@
 //
 // A cross section lives in the frame of its crest: f = metres ahead of the crest along the way it travels, y = height.
 // The lip is made of water thrown off the crest faster than the wave runs, so seen from the crest each bit flies a parabola.
-import { Mesh, VertexData, VertexBuffer, ShaderMaterial, Effect, Constants, TransformNode, Vector3, Color3 } from '../core/babylon.js';
+import { Mesh, VertexData, VertexBuffer, ShaderMaterial, Effect, Constants, TransformNode, Vector3, Color3 } from '../core/babylon.ts';
 import { WATER_OPTICS_GLSL, waterOptics } from './water.js';
 
 const G = 9.81, TAU = 2 * Math.PI, RHO = 1025;

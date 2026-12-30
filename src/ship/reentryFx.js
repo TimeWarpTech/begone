@@ -1,7 +1,7 @@
 // Hypersonic entry: the looks. Reads a ReentrySim (reentry.js) and draws the bow shock and plasma (ray marched in the frame of the
 // stream), the glowing hull, the trail left in the air, the flakes of the heat shield, the light it all throws, and the haze behind.
 // Everything is placed in the render (floating origin) frame: render = planet-relative + (shipRender - shipRel).
-import { Mesh, MeshBuilder, VertexData, VertexBuffer, ShaderMaterial, Effect, Constants, Color3, Vector2, Vector3, Vector4, Quaternion, RawTexture, Texture } from '../core/babylon.js';
+import { Mesh, MeshBuilder, VertexData, VertexBuffer, ShaderMaterial, Effect, Constants, Color3, Vector2, Vector3, Vector4, Quaternion, RawTexture, Texture } from '../core/babylon.ts';
 import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { shockField, shockShape, flowBasis, proxySpheres, shipProxy, rotate, unrotate, Trail, adaptExposure } from './reentry.js';

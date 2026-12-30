@@ -1,5 +1,5 @@
 // The real volcanoes of the Earth (Smithsonian list). Those that erupted lately smoke, spit and pour lava down their real slopes.
-import { MeshBuilder, Mesh, Vector3, VertexData } from '../core/babylon.js';
+import { MeshBuilder, Mesh, Vector3, VertexData } from '../core/babylon.ts';
 import { mat } from './models.js';
 import { shader } from './shaders.js';
 

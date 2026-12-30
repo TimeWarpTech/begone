@@ -1,10 +1,10 @@
 // Volumetric clouds around the Earth: a march at reduced size laid over the picture, and a shadow map as the Sun sees them.
 // The low layer of the flat sky gives way to it near the ground; from 30 to 100 km up the flat shell comes back.
-import { Constants, Matrix, MaterialPluginBase, Mesh, MultiRenderTarget, RawTexture3D, RenderTargetTexture, StandardMaterial, Texture, Vector2, Vector3, Vector4, VertexData } from '../core/babylon.js';
-import { asker } from '../core/ask.js';
+import { Constants, Matrix, MaterialPluginBase, Mesh, MultiRenderTarget, RawTexture3D, RenderTargetTexture, StandardMaterial, Texture, Vector2, Vector3, Vector4, VertexData } from '../core/babylon.ts';
+import { asker } from '../core/ask.ts';
 import { liveCover, orbitBlend, shadowFrame, wrap01 } from './cloudMath.js';
 import { CLOUD_SHADE_GLSL } from './cloudShaders.js';
-import { Q } from '../core/quality.js';
+import { Q } from '../core/quality.ts';
 import { cloudMaterials, earthAir, earthSky, tex } from '../world/shaders.js';
 
 const SHADOW_KM = 60, OFFSTAGE = 0x40000000, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));

@@ -1,9 +1,9 @@
 // The sky and the sea as they are right now: the aurora forecast of NOAA and the wave forecast of Open-Meteo.
-import { degC, fmtV, tall } from '../core/units.js';
-import { Constants, RawTexture, Texture, Vector3 } from '../core/babylon.js';
-import { asker } from '../core/ask.js';
+import { degC, fmtV, tall } from '../core/units.ts';
+import { Constants, RawTexture, Texture, Vector3 } from '../core/babylon.ts';
+import { asker } from '../core/ask.ts';
 import { lonLatOf, unpack } from '../world/terrain.js';
-import { World } from '../core/quality.js';
+import { World } from '../core/quality.ts';
 import { Tide, together } from '../world/tide.js';
 import { Ripples, waterOptics, detailWaves, packDetail, windFromWaves, MAX_DETAIL } from '../water/water.js';
 const LIGHTS = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json', WAVES = 'https://marine-api.open-meteo.com/v1/marine', RAD = Math.PI / 180, dot = Vector3.Dot;

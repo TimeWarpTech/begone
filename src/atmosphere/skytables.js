@@ -1,5 +1,5 @@
 // The spectral air tables of each world (see airTables.js) and the bending of light in its air. A worker computes the tables, one world at a time.
-import { Constants, RawTexture, Texture } from '../core/babylon.js';
+import { Constants, RawTexture, Texture } from '../core/babylon.ts';
 import { ATLAS_SIZE, atlas, sampleT } from './airTables.js';
 
 /** Temperature of the Sun in kelvin: it weighs the colours of the tables. ?star= changes it. */

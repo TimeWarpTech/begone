@@ -5,7 +5,7 @@
 <canvas id="c"></canvas><canvas id="sec" width="900" height="220"></canvas><div id="log"></div>
 <script type="module">
   // /tools/ocean-waves.html?view=beach|surf|side|top|deep  &t=seconds (frozen)  &h= &T= &dir= &wind=  &show=breaking|age|H  &mono  &check=0
-  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Constants } from '/src/core/babylon.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Constants } from '/src/core/babylon.ts';
   import { makeSea, prepare, packSea, sample, breakerType, OCEAN_GLSL } from '/src/water/oceanWaves.js';
   import { WATER_OPTICS_GLSL, WATER_DETAIL_GLSL, waterOptics, detailWaves, packDetail, MAX_DETAIL } from '/src/water/water.js';
   const P = new URLSearchParams(location.search), num = (k, d) => (P.has(k) ? +P.get(k) : d);

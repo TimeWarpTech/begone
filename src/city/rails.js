@@ -1,6 +1,6 @@
 // The real railways above ground: where the tracks run, how high they lie, and where the stations are. The trains themselves are in trains.js.
-import { Vector3 } from '../core/babylon.js';
-import { asker } from '../core/ask.js';
+import { Vector3 } from '../core/babylon.ts';
+import { asker } from '../core/ask.ts';
 import { EXT, Z, tileDir } from '../world/tile.js';
 
 const N = 2 ** Z, WORLD = N * EXT, CELL = 64, STEP = 14, dirAt = (x, y) => tileDir(0, 0, x, y), cell = (x, y) => Math.floor(x / CELL) * 2e6 + Math.floor(y / CELL);

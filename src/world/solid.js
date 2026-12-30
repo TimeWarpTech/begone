@@ -1,5 +1,5 @@
 // Turns points that a worker has made into something to draw. The worker has measured them already (`box`: smallest and largest x, y, z), so the page does not have to go through all of them again.
-import { BoundingInfo, Geometry, Mesh, Vector3, VertexBuffer } from '../core/babylon.js';
+import { BoundingInfo, Geometry, Mesh, Vector3, VertexBuffer } from '../core/babylon.ts';
 
 export function solid(name, scene, { pos, nor, col, uv, idx, box }) {
   const m = new Mesh(name, scene); m.count = idx.length; const g = new Geometry(Geometry.RandomId(), scene);

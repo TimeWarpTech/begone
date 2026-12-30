@@ -1,5 +1,5 @@
 // The sea from the inside: the real sea floor, how light dies in water, pressure and warmth.
-import { Effect, Mesh, MeshBuilder, Vector3, VertexData } from '../core/babylon.js';
+import { Effect, Mesh, MeshBuilder, Vector3, VertexData } from '../core/babylon.ts';
 import { DEPTH, HEAD, VERT, shader } from '../world/shaders.js';
 import { unpack } from '../world/terrain.js';
 

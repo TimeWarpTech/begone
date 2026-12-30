@@ -1,5 +1,5 @@
 // The inside of the Earth, and the tunnel the ship melts through it.
-import { Effect, MeshBuilder, Vector3 } from '../core/babylon.js';
+import { Effect, MeshBuilder, Vector3 } from '../core/babylon.ts';
 import { DEPTH, HEAD, VERT, shader } from './shaders.js';
 import { WET } from '../water/ocean.js';
 

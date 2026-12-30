@@ -1,5 +1,5 @@
 // The person you play, built in code from personShape.js: a slim space suit, hands and face with skin, hair, a clear helmet and a jet pack.
-import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3 } from '../core/babylon.js';
+import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3 } from '../core/babylon.ts';
 import { mat } from '../world/models.js';
 import { grid } from '../ship/shipLayout.js';
 import { BUILDS, SKINS, HAIRS, HAIR_COLOURS, bodyOf, lookOf, gait, reach } from './personShape.js';

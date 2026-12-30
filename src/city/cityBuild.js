@@ -7,7 +7,7 @@ import { famous, landmarks, replaced } from '../world/landmarks.js';
 import { crossed, wayFinder } from './gates.js';
 import { bends, colour, furnish, readExtra, roadFinder, roofFaces, roofPlan, shopSigns } from './extras.js';
 import { HIGH, deckHeight, lift, onPlatform, pillars, platforms, raise, shelter, stationFinder } from './station.js';
-import { paper } from '../core/paper.js';
+import { paper } from '../core/paper.ts';
 const Reader = PBF.PbfReader ?? PBF.default;
 
 const CHUNKS = 4, BIG = 22, N = 2 ** Z, RAD = Math.PI / 180;

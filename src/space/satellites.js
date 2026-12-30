@@ -1,7 +1,7 @@
 // Real satellites, each at its real place now. The orbits come from CelesTrak (measured by the US Space Force), the way along them from the SGP4 formulas.
 // CelesTrak is free and shared by everyone: each list is asked for at most twice a day and kept.
 import { json2satrec, sgp4, gstime, jday } from 'satellite.js';
-import { Mesh, VertexData } from '../core/babylon.js';
+import { Mesh, VertexData } from '../core/babylon.ts';
 import { shader } from '../world/shaders.js';
 const URL_ = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=json&', HALF_DAY = 12 * 36e5, GM = 3.986004418e5, FIELDS = ['OBJECT_NAME', 'NORAD_CAT_ID', 'EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'BSTAR', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT'];
 // Per list: brightness 1,000 km away in full sunlight (null: too faint for the eye), and how it looks close by.

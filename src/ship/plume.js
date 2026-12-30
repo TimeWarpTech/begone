@@ -2,7 +2,7 @@
 // nozzle exit radii, so one shader serves an RCS thruster and a main engine. The plume local frame is the nozzle's: the gas leaves toward -Z.
 // Shock cells come from the jet leaving at a pressure other than the air around it. With no air there is nothing to push back: the jet opens wide
 // and the cells vanish.
-import { Mesh, VertexData, ShaderMaterial, Effect, Constants, Color3, Vector3, Vector2, Vector4, Matrix } from '../core/babylon.js';
+import { Mesh, VertexData, ShaderMaterial, Effect, Constants, Color3, Vector3, Vector2, Vector4, Matrix } from '../core/babylon.ts';
 import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 

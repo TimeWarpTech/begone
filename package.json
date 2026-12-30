@@ -7,7 +7,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "format": "biome format --write"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
@@ -20,6 +24,9 @@
     "satellite.js": "^6.0.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }
 }

@@ -6,7 +6,7 @@
 <script type="module">
   // /tools/ocean-breaker.html?view=side|tube|front|back|top|under&t=3.5&play=1&sea=real
   // In the console: seek(t), view(name), play(true). The sea here is a plain stub; &sea=real takes src/oceanWaves.js if it loads.
-  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, VertexBuffer } from '/src/core/babylon.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Mesh, VertexData, VertexBuffer } from '/src/core/babylon.ts';
   import { Breaker } from '/src/water/breaker.js';
   const params = new URLSearchParams(location.search), canvas = document.getElementById('c');
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);

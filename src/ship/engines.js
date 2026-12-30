@@ -1,6 +1,6 @@
 // Rocket engines built from public figures of real ones, all in code. Metres. The mount is at the origin and the engine hangs toward -Z
 // (the exhaust leaves toward -Z, so the push on the ship is toward +Z). Parts are merged by material, fixed ones apart from gimbaled ones.
-import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3 } from '../core/babylon.js';
+import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3 } from '../core/babylon.ts';
 import { applyClass } from '../world/materials.js';
 import { createPlume } from './plume.js';
 

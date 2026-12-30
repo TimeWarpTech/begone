@@ -1,5 +1,5 @@
 // Small environment cube for shiny things (ship, glass, visor, vehicles). It is painted from a few colours, the scene is never drawn again.
-import * as B from '../core/babylon.js'; // a namespace, so the pure functions also load in Node
+import * as B from '../core/babylon.ts'; // a namespace, so the pure functions also load in Node
 
 const clamp = (x) => Math.min(1, Math.max(0, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

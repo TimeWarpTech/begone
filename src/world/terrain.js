@@ -1,5 +1,5 @@
 // Terrain shared by the page (physics) and the workers (meshes). Everything is in metres.
-import { makeNoise, smooth } from '../core/noise.js';
+import { makeNoise, smooth } from '../core/noise.ts';
 
 const FACES = [
   [[1,0,0],[0,0,1],[0,1,0]], [[-1,0,0],[0,0,-1],[0,1,0]], [[0,1,0],[1,0,0],[0,0,1]],

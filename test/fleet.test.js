@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLEET, shipOf } from '../src/ship/fleet.js';
-import { SHIP, configOf } from '../src/flight/config.js';
+import { SHIP, configOf } from '../src/flight/config.ts';
 import { DIM } from '../src/ship/shipLayout.js';
 import { SOL } from '../src/world/bodies.js';
-import { FlightDynamics, STEP } from '../src/flight/FlightDynamics.js';
-import { qlook, len, unit } from '../src/flight/math.js';
+import { FlightDynamics, STEP } from '../src/flight/FlightDynamics.ts';
+import { qlook, len, unit } from '../src/flight/math.ts';
 
 const EARTH = SOL.find((d) => d.name === 'Earth');
 const fly = (id, h, v = [0, 0, 0]) => new FlightDynamics({ config: configOf(shipOf(id)), thermal: false, body: { name: 'Earth', mu: EARTH.gravity * EARTH.R ** 2, R: EARTH.R, def: EARTH }, ground: (p) => ({ r: EARTH.R, n: unit(p), liquid: false }), p: [EARTH.R + h, 0, 0], v, q: qlook([0, 0, 1], [1, 0, 0]) });

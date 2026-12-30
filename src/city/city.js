@@ -1,7 +1,7 @@
 // Real buildings from OpenStreetMap, loaded around you while you are low over the Earth.
-import { Vector3 } from '../core/babylon.js';
+import { Vector3 } from '../core/babylon.ts';
 import { breath, solid } from '../world/solid.js';
-import { Q, World } from '../core/quality.js';
+import { Q, World } from '../core/quality.ts';
 import { cityMaterial } from '../world/shaders.js';
 import { put } from '../world/planet.js';
 import { Detail } from './detail.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { Scene, FreeCamera, Vector3 } from '../src/core/babylon.js';
+import { Scene, FreeCamera, Vector3 } from '../src/core/babylon.ts';
 import { makeSim } from '../src/water/oceanWorker.js';
 import { OceanScene, spread } from '../src/water/oceanScene.js';
 

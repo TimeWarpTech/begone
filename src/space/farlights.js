@@ -1,5 +1,5 @@
 // Planets, moons and asteroids that are too far away to show a disc. They shine as points of light, as bright as they really are for an eye at this place.
-import { Mesh, VertexData } from '../core/babylon.js';
+import { Mesh, VertexData } from '../core/babylon.ts';
 import { AU } from '../world/orbits.js';
 import { shader } from '../world/shaders.js';
 import { sunFree } from '../world/shade.js';

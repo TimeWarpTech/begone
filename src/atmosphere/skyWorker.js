@@ -1,7 +1,7 @@
 // Turns the live satellite picture into a map of clouds. The picture shows warmth: cold ground looks like cloud in it, and near the poles it is only a mirror image.
 // So live cloud numbers from a coarse grid say how much of each region is covered, and the picture says where.
 import readJpeg from 'jpeg-js/lib/decoder.js';
-import { SAFARI } from '../core/paper.js';
+import { SAFARI } from '../core/paper.ts';
 export const COLS = 18, ROWS = 12; // every 20° of longitude and 15° of latitude, from the south
 async function draw(f) { const pic = await createImageBitmap(new Blob([f])), g = new OffscreenCanvas(pic.width, pic.height).getContext('2d', { willReadFrequently: true }); g.drawImage(pic, 0, 0); pic.close(); return g.getImageData(0, 0, g.canvas.width, g.canvas.height); }
 onmessage = async ({ data: { id, url, cover } }) => {

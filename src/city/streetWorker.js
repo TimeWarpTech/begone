@@ -3,7 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
 import { lowland } from '../world/terrain.js';
 import { viaducts } from '../world/tile.js';
-import { paper } from '../core/paper.js';
+import { paper } from '../core/paper.ts';
 const Reader = PBF.PbfReader ?? PBF.default, SOURCE = 'https://tiles.openfreemap.org/planet', Z = 14, EXT = 4096, MASK = 256; let PX = 1024;
 let source = null; const tiles = new Map(); let g = paper(PX, PX);
 const url = () => (source ??= fetch(SOURCE, { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => d.tiles[0]).catch((e) => { source = null; throw e; }));

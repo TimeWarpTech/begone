@@ -1,6 +1,6 @@
 // Galaxies nobody has mapped: those of our own universe past the edge of the surveys, and whole universes that are made up. Pure module.
 // Nobody has ever seen another universe, and nobody knows whether there are any. The game says so.
-import { rng } from '../core/noise.js';
+import { rng } from '../core/noise.ts';
 
 /** Our own: which share is elliptical, lens-shaped, spiral, irregular; radius in light years: least, more, how rare the large ones are; brightness (magnitudes, less is brighter). */
 const OURS = { seed: 4711, mix: [0.18, 0.28, 0.9], size: [9000, 62000, 2.4], M: -18, tone: [1, 1, 1] };

@@ -1,6 +1,6 @@
 // The other ships of the hangar, built in code, and the switch between them. All are designs of this game. Metres, +Z is the nose, +Y up.
 // Comet is the ship the game had before the Atlas, 2.1 times as large so that its feet reach the ground at the same height.
-import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3, Quaternion, Matrix, RawTexture, Texture } from '../core/babylon.js';
+import { MeshBuilder, Mesh, VertexData, TransformNode, Vector3, Quaternion, Matrix, RawTexture, Texture } from '../core/babylon.ts';
 import { mat } from '../world/models.js';
 import { buildEngine } from './engines.js';
 import { plumeLight } from './plume.js';

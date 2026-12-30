@@ -1,5 +1,5 @@
 // Turns NASA's daily picture of the sea ice into plain numbers: 0 = open water, 255 = the sea is fully covered.
-import { readPng } from '../core/png.js';
+import { readPng } from '../core/png.ts';
 async function read(f) { const p = await readPng(f).catch(() => null); if (p) return p; const img = await createImageBitmap(new Blob([f]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), g = new OffscreenCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); return g.getImageData(0, 0, img.width, img.height); }
 onmessage = async ({ data: { id, pic, key } }) => {
   try {

@@ -1,9 +1,9 @@
 // Metro trains: they follow the real tracks through the tunnels, stop at the real stations, and you can ride them.
 // The map has no timetables, so when they come is made up. Only the few trains around you exist. In Finland the trains above ground are the real ones (liveTrains.js).
-import { Mesh, MeshBuilder, Quaternion, TransformNode, Vector3 } from '../core/babylon.js';
+import { Mesh, MeshBuilder, Quaternion, TransformNode, Vector3 } from '../core/babylon.ts';
 import { since } from './liveTrains.js';
 import { mat, tint } from '../world/models.js';
-import { Q, World } from '../core/quality.js';
+import { Q, World } from '../core/quality.ts';
 
 const CAR = 16.6, CARS = 4, LEN = CAR * CARS, TOP = 19, ACC = 1.1, BRAKE = 1.15, WAIT = 14, FLOOR = 0.62, HALF = 1.3, LOCO = 18.9, LOCO_HALF = 1.49, DOORS = [-4, 4], COLOURS = ['#1f5fae', '#c0392b', '#1e8449', '#d9822b', '#7d3c98'];
 // A freight locomotive is longer and wider than the wagons behind it (Bombardier Traxx: 18.9 m over the buffers, 2.98 m wide, 4.27 m high). Every car has its own len and half (width).

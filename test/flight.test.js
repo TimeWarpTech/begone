@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SOL } from '../src/world/bodies.js';
-import { rotate, qlook, len, dot, sub, unit, cross, add, mul } from '../src/flight/math.js';
-import { SHIP } from '../src/flight/config.js';
-import { FlightDynamics, STEP } from '../src/flight/FlightDynamics.js';
-import { gravityOf } from '../src/flight/GravitySystem.js';
-import { AtmosphericModel } from '../src/flight/AtmosphericModel.js';
-import { surfaceForce, coefficientsAt } from '../src/flight/Aerodynamics.js';
-import { fromKeys } from '../src/flight/FlightController.js';
-import { attach, fromGame } from '../src/flight/adapter.js';
+import { rotate, qlook, len, dot, sub, unit, cross, add, mul } from '../src/flight/math.ts';
+import { SHIP } from '../src/flight/config.ts';
+import { FlightDynamics, STEP } from '../src/flight/FlightDynamics.ts';
+import { gravityOf } from '../src/flight/GravitySystem.ts';
+import { AtmosphericModel } from '../src/flight/AtmosphericModel.ts';
+import { surfaceForce, coefficientsAt } from '../src/flight/Aerodynamics.ts';
+import { fromKeys } from '../src/flight/FlightController.ts';
+import { attach, fromGame } from '../src/flight/adapter.ts';
 
 const def = (n) => SOL.find((d) => d.name === n), EARTH = def('Earth'), MOON = def('Moon');
 const body = (d, over = {}) => ({ name: d.name, mu: d.gravity * d.R ** 2, R: d.R, pos: [0, 0, 0], def: d, omega: [0, 0, 0], ...over });
@@ -265,7 +265,7 @@ for (const [name, start] of [['dropped', { h: 6 }], ['splashing down at 80 m/s',
 }
 
 test('the autoland looks for flat ground for a while, then comes down anyway', async () => {
-  const { slideWay } = await import('../src/flight/pilot.js');
+  const { slideWay } = await import('../src/flight/pilot.ts');
   const up = [1, 0, 0], steep = unit([1, 0.8, 0]);
   assert.ok(slideWay(steep, up, 0), 'slides at first');
   assert.equal(slideWay(steep, up, 7), null, 'gives up');

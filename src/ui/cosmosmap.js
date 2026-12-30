@@ -1,7 +1,7 @@
 // The map outside the solar system: real distances, seen from above the disc of the Milky Way, from the next star to the edge of what can be seen.
-import { lang, tr } from '../core/i18n.js';
+import { lang, tr } from '../core/i18n.ts';
 import { EDGE, lightYears } from '../space/cosmos.js';
-import { rng } from '../core/noise.js';
+import { rng } from '../core/noise.ts';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), unit = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const COL = ['#ffd9a8', '#ffe0b8', '#ffe6cc', '#e6e4ff', '#c4d4ff', '#c4d4ff', '#a9c4ff'];
 export class CosmosMap {

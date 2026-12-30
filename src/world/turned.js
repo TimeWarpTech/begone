@@ -1,6 +1,6 @@
 // The game's axes belong to the world you are at. Every other world has its own angle, so it is drawn from its own axes and turned on the graphics card.
-import { Matrix, Vector3 } from '../core/babylon.js';
-import { clock, turning } from '../core/clock.js';
+import { Matrix, Vector3 } from '../core/babylon.ts';
+import { clock, turning } from '../core/clock.ts';
 import { axesOf, into } from './spin.js';
 import { shadeFor } from './shade.js';
 const UNTURNED = Matrix.Identity(), PLAIN = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)], dot = Vector3.Dot;

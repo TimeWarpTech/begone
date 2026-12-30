@@ -1,12 +1,12 @@
 // The weather as it is right now: clouds over the whole Earth, and wind, rain, snow, fog, thunder and warmth where you are. Without live data there is none.
-import { fmtV } from '../core/units.js';
-import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Texture, Vector2, Vector3, Vector4, VertexData } from '../core/babylon.js';
-import { asker } from '../core/ask.js';
+import { fmtV } from '../core/units.ts';
+import { Constants, Matrix, Mesh, MeshBuilder, Quaternion, RawTexture, Scene, Texture, Vector2, Vector3, Vector4, VertexData } from '../core/babylon.ts';
+import { asker } from '../core/ask.ts';
 import { Clouds } from './clouds.js';
 import { FOG_MOST, fogAt } from './cloudMath.js';
 import { lonLatOf } from '../world/terrain.js';
 import { mat } from '../world/models.js';
-import { Q, World } from '../core/quality.js';
+import { Q, World } from '../core/quality.ts';
 import { cloudLimit, earthAir, earthSky, giveMap, puffAt } from '../world/shaders.js';
 
 // ?cover=0.6 shows that much cloud whatever the real weather, to look at the clouds.

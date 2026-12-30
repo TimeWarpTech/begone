@@ -1,5 +1,5 @@
 // The Moon and the Sun pull the sea. How much it answers differs at every coast, so that is learned from two weeks of the live forecast there. With it the tide and its currents are known for any date.
-import { jdAt, spinAt } from '../core/clock.js';
+import { jdAt, spinAt } from '../core/clock.ts';
 import { AU, moonAt, sunward, toEquator } from './orbits.js';
 
 const RAD = Math.PI / 180, DAY = 864e5, HOUR = 36e5, LAGS = [0, 1.5 * DAY], N = 1 + LAGS.length * 8; // the sea also remembers the pull of a day and a half ago

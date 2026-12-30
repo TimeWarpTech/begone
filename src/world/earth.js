@@ -1,5 +1,5 @@
-import { RawTexture, Texture, Constants } from '../core/babylon.js';
-import { asker } from '../core/ask.js';
+import { RawTexture, Texture, Constants } from '../core/babylon.ts';
+import { asker } from '../core/ask.ts';
 import { faceDir, tileKey, TZ_MAX, zoomFor, lonLatOf, mercator } from './terrain.js';
 
 const ELEV = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';

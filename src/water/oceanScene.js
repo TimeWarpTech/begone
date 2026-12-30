@@ -2,7 +2,7 @@
 // Everything is in the local frame of the sea (metres, x and z level, y up, 0 = mean sea level) and hangs from `root`:
 // to put it on the planet, place that node on the tangent plane, give setEnv() the sun in the world, and give update() a local focus.
 // The sea, breaker and sand shaders write the same logarithmic depth as breaker.js.
-import { Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Constants, TransformNode, Vector3, Matrix } from '../core/babylon.js';
+import { Mesh, VertexData, ShaderMaterial, Effect, RawTexture, Texture, Constants, TransformNode, Vector3, Matrix } from '../core/babylon.ts';
 import { makeSea, prepare, packSea, sample, OCEAN_GLSL } from './oceanWaves.js';
 import { Breaker, BREAKER_CARVE_GLSL, defaultEnv } from './breaker.js';
 import { surfTextures, SURF_GLSL, depthOf } from './surf.js';

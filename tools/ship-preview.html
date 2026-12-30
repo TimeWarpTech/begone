@@ -6,7 +6,7 @@
 <script type="module">
   // Open /tools/ship-preview.html?view=quarter|side|top|front|rear|under|cockpit|chase|near on the dev server. In the console: view(name). &ship=atlas|comet|meridian|wasp|mule picks the ship.
   // Engines: &t=0..1 lights them, &air=0..1 (1), &night=1, &q=ray steps, &haze=0. In the console: fire(throttle, air). Views plume, astern, ahead, three look at the jets.
-  import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, DirectionalLight, HemisphericLight, MeshBuilder, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/core/babylon.js';
+  import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, DirectionalLight, HemisphericLight, MeshBuilder, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/core/babylon.ts';
   import { plumeHaze, PlumeQuality } from '/src/ship/plume.js';
   import { buildShipHull } from '/src/ship/shipHull.js';
   import { buildFleet } from '/src/ship/shipModels.js';

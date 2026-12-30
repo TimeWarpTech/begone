@@ -48,6 +48,25 @@ export const TYPES: Record<RideName, Ride> = {
     wheel: 0.34,
     engine: 1,
   },
+  // A family sedan with 106 hp. Its body is a model that arrives a moment later (realCars.ts); until then it looks like the simple car.
+  sedan: {
+    name: 'Sedan',
+    kind: 'ground',
+    max: 36,
+    boost: 47,
+    acc: 4.2,
+    brake: 9.5,
+    R: 5.4,
+    w: 1,
+    mu: 0.9,
+    off: 0.55,
+    roll: 0.012,
+    drag: 0.0012,
+    cam: [2.4, 7.2],
+    len: 4.48,
+    wheel: 0.317,
+    engine: 1,
+  },
   moto: {
     name: 'Motorcycle',
     kind: 'ground',
@@ -268,8 +287,8 @@ function build(scene: Scene, type: RideName) {
     if (front) out.front.push(s);
     return s;
   };
-  if (type === 'car') {
-    const c = m('paint', '#d92f8a', { spec: 0.5, power: 80 });
+  if (type === 'car' || type === 'sedan') {
+    const c = m('paint', type === 'car' ? '#d92f8a' : '#8a1719', { spec: 0.5, power: 80 });
     box(1.8, 0.5, 4.3, c, 0, 0.62, 0);
     box(1.74, 0.16, 3.9, c, 0, 0.93, 0);
     const cab = put(
@@ -292,7 +311,8 @@ function build(scene: Scene, type: RideName) {
     for (const s of [-1, 1]) {
       box(0.38, 0.14, 0.06, lamp, s * 0.62, 0.72, 2.15);
       box(0.4, 0.12, 0.06, tail, s * 0.62, 0.76, -2.15);
-      for (const z of [1.35, -1.35]) wheel(0.34, 0.24, s * 0.86, z, z > 0);
+      if (type === 'car') for (const z of [1.35, -1.35]) wheel(0.34, 0.24, s * 0.86, z, z > 0);
+      else for (const z of [1.31, -1.31]) wheel(0.317, 0.19, s * 0.7535, z, z > 0);
     }
   } else if (type === 'moto') {
     const c = m('paint', '#ff8a1e', { spec: 0.5 });

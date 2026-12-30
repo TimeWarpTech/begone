@@ -65,6 +65,7 @@ const N = 2 ** Z,
   CELL = 128,
   CELLS = EXT / CELL,
   NEAR = 1,
+  TOWN = 40, // houses on one square
   WIDE = 2;
 export class City {
   scene: Scene;
@@ -75,6 +76,8 @@ export class City {
   /** Goes up when buildings come or go. */
   version = 0;
   failed = false;
+  /** Are you in a town, that is on a square with many houses? */
+  town = false;
   busy = 0;
   detail = new Detail();
   near: ShaderMaterial;
@@ -541,6 +544,8 @@ export class City {
       }
     }
     if (p && frame % 30 === 7 && alt < 700 && speed < 150) this._details(p);
+    const mine = p && this.tiles.get(p.x * N + p.y);
+    this.town = (mine?.foot?.items.length || 0) / 5 >= TOWN;
     this.casters = [];
     this.groves = [];
     for (const t of this.tiles.values()) {
@@ -591,6 +596,7 @@ export class City {
       }
   }
   hide() {
+    this.town = false;
     this.groves = [];
     for (const t of this.tiles.values()) {
       for (const m of t.meshes) m.setEnabled(false);

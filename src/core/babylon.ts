@@ -20,6 +20,7 @@ export { Material } from '@babylonjs/core/Materials/material.js';
 export { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js';
 export { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 export { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+export type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 export { MultiRenderTarget } from '@babylonjs/core/Materials/Textures/multiRenderTarget.js';
 export { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';
@@ -29,6 +30,7 @@ export { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 export { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 export { Matrix, Quaternion, Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
+export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 export { Geometry } from '@babylonjs/core/Meshes/geometry.js';
 export { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';

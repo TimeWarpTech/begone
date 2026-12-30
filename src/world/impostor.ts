@@ -7,7 +7,9 @@ import type { Triple } from '#core/types.ts';
 /** A ball around a thing: its middle and radius. */
 type Ball = { c: Triple; r: number };
 /** The mesh that is pictured: { positions, normals, colors, indices }, y up. */
-type ModelData = Pick<B.VertexData, 'positions' | 'normals' | 'colors' | 'indices'>;
+type ModelData = Pick<B.VertexData, 'positions' | 'normals' | 'colors' | 'indices'> & { uvs?: B.VertexData['uvs'] };
+/** For shapes with a texture: `cut` is the alpha below which there is a hole. Corners with an alpha of 0 in their colour have no texture. */
+type Cloth = { texture: B.Texture; cut: number };
 type Capture = { mesh: B.Mesh; passes: B.ShaderMaterial[] };
 export type ImpostorTemplate = {
   key: string;
@@ -16,6 +18,7 @@ export type ImpostorTemplate = {
   data: ModelData;
   cell: number;
   ball: Ball;
+  cloth?: Cloth;
   job?: Capture | null;
   pictures?: B.RenderTargetTexture[];
 };
@@ -95,14 +98,27 @@ vec3 cellDir(vec2 c){ vec2 e = c / (uN - 1.) * 2. - 1.; vec2 p = vec2(e.x + e.y,
 const NOISE = `float impNoise(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); }`;
 const S = B.Effect.ShadersStore;
 S.impcaptureVertexShader = `precision highp float; attribute vec3 position, normal; attribute vec4 color; attribute vec2 uv; uniform vec4 uBall; uniform float uN; varying vec4 vC; varying vec3 vNl; varying float vZ;
+#ifdef CLOTH
+attribute vec2 uv2; varying vec2 vUv;
+#endif
 ${BASIS}void main(){ vec3 d = cellDir(uv), r = rightOf(d), u = cross(d, r), p = (position - uBall.xyz) / uBall.w, q = vec3(dot(p, r), dot(p, u), dot(p, d));
-  gl_Position = vec4((uv + .5 + q.xy * .5) / uN * 2. - 1., -q.z, 1.); vC = color; vNl = normal; vZ = q.z; }`;
+  gl_Position = vec4((uv + .5 + q.xy * .5) / uN * 2. - 1., -q.z, 1.); vC = color; vNl = normal; vZ = q.z;
+#ifdef CLOTH
+  vUv = uv2;
+#endif
+}`;
 S.impcaptureFragmentShader = `precision highp float; varying vec4 vC; varying vec3 vNl; varying float vZ;
-void main(){
+#ifdef CLOTH
+uniform sampler2D uCloth; uniform float uCut; varying vec2 vUv;
+#endif
+void main(){ vec3 c = vC.rgb;
+#ifdef CLOTH
+  vec4 t = texture2D(uCloth, vUv); if (vC.a > .5) { if (t.a < uCut) discard; c *= t.rgb; }
+#endif
 #ifdef NORMALS
   gl_FragColor = vec4(normalize(vNl) * .5 + .5, vZ * .5 + .5);
 #else
-  gl_FragColor = vec4(vC.rgb, 1.);
+  gl_FragColor = vec4(c, 1.);
 #endif
 }`;
 S.impostorVertexShader = `precision highp float; attribute vec3 position; attribute vec4 tint;
@@ -219,7 +235,11 @@ export class Impostors {
 
   /** Takes pictures of `data` ({ positions, normals, colors, indices }, y up) under the name `key`. It does so again only when another `data` comes under that name.
    * `cell`: pixels of one picture. `emissive`: the same as the mesh material has. The pictures are taken in update(), when the shaders are ready. */
-  template(key: string, data: ModelData, { cell = 64, emissive = [0, 0, 0] as Triple } = {}) {
+  template(
+    key: string,
+    data: ModelData,
+    { cell = 64, emissive = [0, 0, 0], cloth }: { cell?: number; emissive?: Triple; cloth?: Cloth } = {},
+  ) {
     const old = this.templates.get(key);
     if (old?.data === data) return old;
     const ball = boundingBall(data.positions ?? []);
@@ -228,10 +248,22 @@ export class Impostors {
     if (!old) this.templates.set(key, T);
     T.data = data;
     T.cell = cell;
+    T.cloth = cloth;
     T.ball = ball;
     T.material.setVector4('uBall', new B.Vector4(...T.ball.c, T.ball.r));
     if (!this.waiting.includes(T)) this.waiting.push(T);
     return T;
+  }
+  /** Drops something whose pictures could not be taken yet, before its texture goes. True if it did. */
+  forget(key: string) {
+    const T = this.templates.get(key);
+    if (!T || T.ready) return false;
+    this.templates.delete(key);
+    this.waiting = this.waiting.filter((q) => q !== T);
+    T.job?.mesh.dispose();
+    for (const m of T.job?.passes ?? []) m.dispose();
+    T.material.dispose();
+    return true;
   }
   ready(key: string) {
     return !!this.templates.get(key)?.ready;
@@ -339,7 +371,7 @@ export class Impostors {
 
   _capture(T: ImpostorTemplate) {
     if (!T.job) {
-      const { positions: P, normals: N, colors: C, indices: I } = T.data;
+      const { positions: P, normals: N, colors: C, indices: I, uvs: U } = T.data;
       if (!P || !N || !I) throw new Error(`Nothing to picture: ${T.key}`);
       const n = this.grid,
         views = n * n,
@@ -348,10 +380,12 @@ export class Impostors {
         nor = new Float32Array(N.length * views),
         col = new Float32Array(verts * 4 * views),
         uv = new Float32Array(verts * 2 * views),
+        uv2 = T.cloth && U ? new Float32Array(U.length * views) : null,
         idx = new Uint32Array(I.length * views);
       for (let k = 0; k < views; k++) {
         pos.set(P, k * P.length);
         nor.set(N, k * N.length);
+        if (U) uv2?.set(U, k * U.length);
         if (C) col.set(C, k * verts * 4);
         else col.fill(1, k * verts * 4, (k + 1) * verts * 4);
         for (let q = 0; q < verts; q++) uv.set([k % n, (k / n) | 0], (k * verts + q) * 2);
@@ -359,7 +393,7 @@ export class Impostors {
       }
       const mesh = new B.Mesh('impcapture', this.scene),
         v = new B.VertexData();
-      Object.assign(v, { positions: pos, normals: nor, colors: col, uvs: uv, indices: idx });
+      Object.assign(v, { positions: pos, normals: nor, colors: col, uvs: uv, uvs2: uv2, indices: idx });
       v.applyToMesh(mesh);
       mesh.alwaysSelectAsActiveMesh = mesh.doNotSyncBoundingInfo = true;
       mesh.isPickable = false;
@@ -370,20 +404,23 @@ export class Impostors {
           this.scene,
           { vertex: 'impcapture', fragment: 'impcapture' },
           {
-            attributes: ['position', 'normal', 'color', 'uv'],
-            uniforms: ['uBall', 'uN'],
-            defines: normals ? ['#define NORMALS'] : [],
+            attributes: ['position', 'normal', 'color', 'uv', ...(uv2 ? ['uv2'] : [])],
+            uniforms: ['uBall', 'uN', 'uCut'],
+            samplers: uv2 ? ['uCloth'] : [],
+            defines: [...(normals ? ['#define NORMALS'] : []), ...(uv2 ? ['#define CLOTH'] : [])],
           },
         );
         material.backFaceCulling = false;
         material.fogEnabled = false;
         material.setVector4('uBall', new B.Vector4(...T.ball.c, T.ball.r));
         material.setFloat('uN', n);
+        if (uv2 && T.cloth) material.setTexture('uCloth', T.cloth.texture).setFloat('uCut', T.cloth.cut);
         return material;
       });
       T.job = { mesh, passes };
     }
     const { mesh, passes } = T.job;
+    if (T.cloth && !T.cloth.texture.isReady()) return;
     if (!passes.map((m) => m.isReady(mesh)).every(Boolean)) return; // the shaders are still being built
     const size = this.grid * T.cell,
       pictures = passes.map((material, k) => {

@@ -14,6 +14,7 @@ import type { City } from './city.ts';
 import { addTo, metresPerUnit, must } from './geometry.ts';
 import { type Crossing, Lights } from './lights.ts';
 import type { Rails } from './rails.ts';
+import { SHARE } from './realCars.ts';
 import type { Trains } from './trains.ts';
 import type { Tunnels } from './tunnels.ts';
 import type { CarEdge, CarsReply, Earth, SquareRequest } from './types.ts';
@@ -82,6 +83,8 @@ type PathPoint = {
   x: Level[] | null;
 };
 export type Car = {
+  /** Drawn as the real sedan (realCars.ts) where that is there. */
+  real: boolean;
   kind: number;
   len: number;
   half: number;
@@ -349,6 +352,8 @@ export class Traffic {
   private _tmp?: Vector3[];
   // set by the game
   pictures?: Impostors;
+  /** Draws some of the cars itself while it is `on`. */
+  real?: { on: boolean };
   constructor(scene: Scene, earth: Earth, city: City, tunnels: Tunnels, rails: Rails, trains: Trains, on: Events) {
     this.scene = scene;
     this.earth = earth;
@@ -716,6 +721,7 @@ export class Traffic {
     const kind = q < heavy ? 4 : q < heavy + bus ? 5 : [0, 0, 0, 1, 1, 1, 2, 2, 3][(Math.random() * 9) | 0],
       K = KINDS[kind],
       c: Car = {
+        real: kind === 0 && Math.random() < SHARE,
         kind,
         len: K.len,
         half: K.half,
@@ -1078,6 +1084,7 @@ export class Traffic {
     if (focus) {
       const o = this.earth.pos.subtract(focus);
       for (const c of this.list) {
+        if (c.real && this.real?.on) continue;
         const M = this.models[c.kind],
           i = n[c.kind]++;
         if (i > 63) continue;

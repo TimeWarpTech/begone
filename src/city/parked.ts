@@ -10,6 +10,7 @@ import { EXT, tileDir, Z } from '#world/tile.ts';
 import type { City } from './city.ts';
 import { addTo, along, must } from './geometry.ts';
 import type { Rails } from './rails.ts';
+import { SHARE } from './realCars.ts';
 import type { Streets } from './streets.ts';
 import { carPicture, cell, FLAT, KINDS, model, PAINT, type Traffic } from './traffic.ts';
 import type { Earth, ParkPlace, ParkReply, ParkRequest } from './types.ts';
@@ -17,6 +18,8 @@ import type { Earth, ParkPlace, ParkReply, ParkRequest } from './types.ts';
 /** A place for a car with what has been found out about it. */
 type Spot = ParkPlace & {
   col: number[];
+  /** Drawn as the real sedan (realCars.ts) where that is there. */
+  real: boolean;
   /** Is there room? Undefined while that is not known. */
   ok?: boolean;
   due: number;
@@ -61,6 +64,9 @@ export class Parked {
   fresh?: boolean;
   // set by the game
   pictures?: Impostors;
+  /** Draws some of the cars itself while it is `on`. */
+  real?: { on: boolean };
+  private wasReal = false;
   constructor(scene: Scene, earth: Earth, city: City, traffic: Traffic, rails: Rails, streets: Pick<Streets, 'kind'>) {
     this.scene = scene;
     this.earth = earth;
@@ -87,7 +93,14 @@ export class Parked {
         left: this.traffic.on.left({ d: () => tileDir(x, y, EXT / 2, EXT / 2) }),
       });
       if (this.tiles.get(k) !== T) return;
-      T.spots = spots.map((s) => ({ ...s, col: PAINT[(s.tone * PAINT.length) | 0], ok: undefined, due: 0, e: 0 }));
+      T.spots = spots.map((s) => ({
+        ...s,
+        col: PAINT[(s.tone * PAINT.length) | 0],
+        real: s.k === 0 && (s.tone * 97) % 1 < SHARE,
+        ok: undefined,
+        due: 0,
+        e: 0,
+      }));
     } catch (e) {
       if (import.meta.env.DEV) console.warn('Parked cars:', (e as Error).message);
     }
@@ -298,6 +311,10 @@ export class Parked {
       s.ok = this._check(s, unit);
       s.due = this.t + (s.ok === undefined ? 1 : had ? 9 : 3);
     }
+    if (this.real && this.real.on !== this.wasReal) {
+      this.wasReal = this.real.on;
+      this.fresh = true;
+    }
     if (!this.fresh) return;
     this.fresh = false;
     this.C.copyFrom(me);
@@ -316,6 +333,7 @@ export class Parked {
       )
         continue;
       this.list.push(Object.assign(s, { c, f, r, u }));
+      if (s.real && this.real?.on) continue;
       const M = this.models[s.k],
         i = n[s.k]++;
       M.at.set([r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, f.x, f.y, f.z, 0, c.x - me.x, c.y - me.y, c.z - me.z, 1], i * 16);

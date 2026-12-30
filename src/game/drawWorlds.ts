@@ -18,7 +18,7 @@ import { shade } from '#game/lighting.ts';
 import { camera, camTurn, scene, shadows, torch } from '#game/render.ts';
 import { casters, probe, worn } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
-import { parked, traffic } from '#game/transit.ts';
+import { parked, realCars, realTrees, traffic } from '#game/transit.ts';
 import { FWD, must, rot } from '#game/util.ts';
 import { car } from '#game/vehicles.ts';
 import { city, elevation, home, photoMats, photos, sky, streets, tunnels } from '#game/worlds.ts';
@@ -101,7 +101,9 @@ export function drawWorlds(dt: number, here: Here, lit: Lighting) {
   else tunnels.hide();
   const onEarth = body === home && !state.sysId,
     veil = onEarth && thick > 0.001 ? 1 - smooth(22, 110, hk) : 0; // 1 on the ground, 0 in space
+  realTrees.town = city.town;
   for (const b of state.bodies) b.update(ctx);
+  realTrees.update(dt, home.pos.subtract(focus));
   if (frame % 30 === 1) nearMaps();
   if (frame % 30 === 2) {
     const fresh = scene.materials.filter((m) => !worn.has(m));
@@ -152,7 +154,7 @@ export function drawWorlds(dt: number, here: Here, lit: Lighting) {
       ...casters,
       ...(car?.meshes ?? []),
       ...(city.casters ?? []),
-      ...(Q.casters ? [...traffic.meshes, ...parked.meshes] : []),
+      ...(Q.casters ? [...traffic.meshes, ...parked.meshes, ...realCars.meshes, ...realTrees.casters] : []),
       ...(Q.casters ? (body.propTiles ?? []).flatMap((n) => n.props ?? []) : []),
     ];
 

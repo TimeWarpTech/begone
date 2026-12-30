@@ -2,6 +2,7 @@
 import { LiveTrains } from '#city/liveTrains.ts';
 import { Parked } from '#city/parked.ts';
 import { Rails } from '#city/rails.ts';
+import { RealCars } from '#city/realCars.ts';
 import { Traffic } from '#city/traffic.ts';
 import type { Train } from '#city/trains.ts';
 import { RIDE, Trains } from '#city/trains.ts';
@@ -22,12 +23,15 @@ import { startBlend } from '#game/view.ts';
 import { city, home, hourAt, places, standOn, streets, tunnels } from '#game/worlds.ts';
 import { Impostors } from '#world/impostor.ts';
 import { lonLatOf } from '#world/terrain.ts';
+import { RealTrees } from '#world/trees.ts';
 
 export let rails: Rails;
 export let trains: Trains;
 export let traffic: Traffic;
 export let parked: Parked;
 export let impostors: Impostors;
+export let realCars: RealCars;
+export let realTrees: RealTrees;
 
 // Trains keep left in these countries, and in some of them only the metro keeps right.
 const LEFT = new Set([
@@ -364,4 +368,10 @@ export function initTransit() {
   // Far cars and trees are drawn as flat pictures of themselves, lit like the real ones.
   impostors = new Impostors(scene, { sun: sunLight, sky: ambient });
   traffic.pictures = parked.pictures = home.pictures = impostors;
+  // The real models are downloaded only when you are near something that is drawn with them.
+  realCars = new RealCars(scene, home);
+  realTrees = new RealTrees(scene);
+  realCars.pictures = realTrees.pictures = impostors;
+  traffic.real = parked.real = realCars;
+  home.leafy = realTrees;
 }

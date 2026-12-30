@@ -120,6 +120,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
   - Sound and controls.
 - Planet pictures and the exact ground of Mars and the Moon load only when you go there. Far trees are simple shapes, and hidden things cost almost nothing.
 - For new features: import from `src/core/babylon.js`, not the whole library; read limits from `Q` in `src/core/quality.js`; do heavy work in a worker; add planet pictures with `lazyMap`.
+- `public/models/` holds the sedan and the broadleaf tree. They are downloaded only near a place that shows them (`src/city/realCars.ts`, `src/world/trees.ts`). Both are made by Blender scripts, the car by `tools/models/cobalt/make_cobalt.py` and the tree by `tools/models/tree/make_tree.py`; the command stands at the top of each.
 - `node tools/pack-dem.mjs <folder>` packs the raw elevation maps. The game starts with small versions (`_s`, 1/16 of the points) and swaps in the exact ones when the menu is open.
 
 ## Not real

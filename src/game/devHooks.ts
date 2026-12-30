@@ -23,7 +23,7 @@ import { astro } from '#game/shipFx.ts';
 import { lightsNow } from '#game/sights.ts';
 import { state } from '#game/state.ts';
 import { aurora, life, lights, shops, signs, stopSigns, stopSpot, volcanoes } from '#game/surroundings.ts';
-import { parked, rails, traffic, trains } from '#game/transit.ts';
+import { parked, rails, realCars, realTrees, traffic, trains } from '#game/transit.ts';
 import { openSpot, travel } from '#game/travel.ts';
 import type { Target } from '#game/types.ts';
 import { lonLat, look, must, tangent } from '#game/util.ts';
@@ -121,6 +121,8 @@ export function initDevHooks() {
       trains,
       traffic,
       parked,
+      realCars,
+      realTrees,
       weather,
       get ride() {
         return state.ride;

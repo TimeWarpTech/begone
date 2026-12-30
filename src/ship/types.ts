@@ -261,7 +261,7 @@ export interface HoverRide extends RideBase {
   resp: number;
 }
 export type Ride = GroundRide | PlaneRide | HoverRide;
-export type RideName = 'car' | 'moto' | 'bike' | 'skate' | 'boat' | 'plane' | 'heli' | 'balloon';
+export type RideName = 'car' | 'sedan' | 'moto' | 'bike' | 'skate' | 'boat' | 'plane' | 'heli' | 'balloon';
 
 export interface RideInput {
   gas: number;

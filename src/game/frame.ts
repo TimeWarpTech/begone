@@ -16,7 +16,7 @@ import { astro, shipModel } from '#game/shipFx.ts';
 import { shipLooks } from '#game/shipLooks.ts';
 import { skyOfDate } from '#game/sights.ts';
 import { state } from '#game/state.ts';
-import { impostors, parked, traffic, trains } from '#game/transit.ts';
+import { impostors, parked, realCars, traffic, trains } from '#game/transit.ts';
 import { underWater } from '#game/underWater.ts';
 import { look, rot, UP } from '#game/util.ts';
 import { car } from '#game/vehicles.ts';
@@ -59,6 +59,8 @@ export function step(dt: number) {
     }
   }
   trains.draw(focus);
+  realCars.ride = car?.type === 'sedan' ? car.m : null;
+  realCars.update(focus, traffic.list, parked.list);
   traffic.draw(focus);
   parked.draw(focus);
   impostors.update();

@@ -232,6 +232,8 @@ export class Planet implements CelestialBody {
   elevation?: Elevation;
   city?: { failed?: boolean };
   pictures?: Impostors;
+  /** Draws real trees in place of the simple round ones, where it can. */
+  leafy?: { take(p: Mesh, at: Vector3): boolean };
   /** Keeps the tiles while the camera dives down. */
   hold?: boolean;
   holes?: boolean;
@@ -382,6 +384,12 @@ export class Planet implements CelestialBody {
   }
   /** Shows a field of trees: detailed close by, simple shapes further away. Returns the mesh in use. */
   show(p: Mesh, on: boolean, far?: boolean, at?: Vector3 | null) {
+    if (on && at && p.name === 'round' && this.leafy?.take(p, at)) {
+      p.setEnabled(false);
+      p.low?.setEnabled(false);
+      p.flat?.setEnabled(false);
+      return p;
+    }
     const T = props(this.scene),
       shape = T[p.name as PropKind],
       simple = shape && 'low' in shape ? shape : undefined;

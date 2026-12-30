@@ -924,6 +924,7 @@ export default {
   'Go to your ship, get in and press F': '宇宙船に乗ってFを押してください',
   'Go to your ship, get in and tap Fly there': '宇宙船に乗って「飛ぶ」をタップしてください',
   Car: '車',
+  Sedan: 'セダン',
   Motorcycle: 'バイク',
   Bicycle: '自転車',
   Skateboard: 'スケートボード',

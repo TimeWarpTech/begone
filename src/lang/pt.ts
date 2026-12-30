@@ -936,6 +936,7 @@ export default {
   'Go to your ship, get in and press F': 'Vá até a nave, entre e pressione F',
   'Go to your ship, get in and tap Fly there': 'Vá até a nave, entre e toque em Voar',
   Car: 'Carro',
+  Sedan: 'Sedã',
   Motorcycle: 'Moto',
   Bicycle: 'Bicicleta',
   Skateboard: 'Skate',

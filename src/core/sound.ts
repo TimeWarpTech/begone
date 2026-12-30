@@ -68,8 +68,9 @@ export function beats(rate: number) {
 }
 // Strokes per second standing still and at full speed, gears, how dull and how loud. A car: 4 cylinders, 800 to 4,500 turns a minute.
 type Engine = [idle: number, full: number, gears: number, dull: number, loud: number];
-const MOTOR: Record<'car' | 'moto' | 'boat' | 'plane' | 'heli', Engine> = {
+const MOTOR: Record<'car' | 'sedan' | 'moto' | 'boat' | 'plane' | 'heli', Engine> = {
   car: [27, 150, 5, 420, 0.3],
+  sedan: [27, 145, 5, 380, 0.27],
   moto: [22, 135, 5, 700, 0.32],
   boat: [30, 110, 1, 380, 0.34],
   plane: [28, 84, 1, 520, 0.42],

@@ -10,7 +10,7 @@
   // /tools/reentry-preview.html?world=Earth&att=nose|side|tail|belly|aoa40|tumble&phase=peak|fading|entry|profile&view=quarter|side|chase|top|front|wide|cockpit|far
   // In the console: set({world, att, phase, view, turn}), run(seconds) to advance the simulation at once, pause(true), state().
   import { Engine, Scene, FreeCamera, Vector3, Color4, Color3, Quaternion, DirectionalLight, HemisphericLight, DefaultRenderingPipeline, ImageProcessingConfiguration } from '/src/core/babylon.ts';
-  import { SOL } from '/src/world/bodies.js';
+  import { SOL } from '/src/world/bodies.ts';
   import { buildShipHull } from '/src/ship/shipHull.ts';
   import { planetAir, airAt, ReentrySim, atmosphereVelocity, dragAccel } from '/src/ship/reentry.ts';
   import { ReentryFx } from '/src/ship/reentryFx.ts';

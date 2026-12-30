@@ -1,7 +1,7 @@
 // Where the Sun, Moon and planets really are, seen from the turning Earth.
 // The game's axes turn with the world you are at, so that its ground stands still: x points to its longitude 0, z to 90° east, y to its north pole.
-import { moonAt, sunward, toEcliptic, toEquator } from '#world/orbits.js';
-import { axesOf, into, outOf } from '#world/spin.js';
+import { moonAt, sunward, toEcliptic, toEquator } from '#world/orbits.ts';
+import { axesOf, into, outOf } from '#world/spin.ts';
 import { toAxes, toTriple } from './triple.ts';
 import type { Axes, Triple, TurningDef } from './types.ts';
 

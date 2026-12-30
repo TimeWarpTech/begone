@@ -1,8 +1,8 @@
 // The sea from the inside: the real sea floor, how light dies in water, pressure and warmth.
 import { Effect, Mesh, MeshBuilder, type Scene, Vector3, VertexData } from '#core/babylon.ts';
 import type { ShadedMesh } from '#underwater/types.ts';
-import { DEPTH, HEAD, shader, VERT } from '#world/shaders.js';
-import { unpack } from '#world/terrain.js';
+import { DEPTH, HEAD, shader, VERT } from '#world/shaders.ts';
+import { unpack } from '#world/terrain.ts';
 import type { NearSea } from './nearSea.ts';
 import type { FloorJob, Lamp, LiveSea, SeaGround, SeaWorld, SunLight } from './types.ts';
 

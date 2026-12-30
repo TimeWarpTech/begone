@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, kindIn, plain, search, typos } from '#ui/search.js';
-import { HOLE_LIST, invent, UNIVERSES } from '#space/universes.js';
+import { KINDS, kindIn, plain, search, typos } from '#ui/search.ts';
+import { HOLE_LIST, invent, UNIVERSES } from '#space/universes.ts';
 import { rng } from '#core/noise.ts';
 
 const make = (kind, l, o = {}) => l.map((n, i) => { const names = Array.isArray(n) ? n : [n]; return { name: names[0], kind, names: names.map(plain), order: i, ...o }; });

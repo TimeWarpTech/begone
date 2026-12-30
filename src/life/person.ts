@@ -4,7 +4,7 @@ import { smooth } from '#core/math.ts';
 import type { Triple } from '#core/types.ts';
 import { lerp } from '#flight/math.ts';
 import { grid } from '#ship/shipLayout.ts';
-import { mat } from '#world/models.js';
+import { mat } from '#world/models.ts';
 import { merge } from './merge.ts';
 import { BUILDS, bodyOf, gait, HAIR_COLOURS, HAIRS, lookOf, reach, SKINS } from './personShape.ts';
 import type { Person, Pose, SavedLook } from './types.ts';

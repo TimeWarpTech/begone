@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind, WHITE, whiteStorm, titanBelt, titanStorm, titanCloud, titanRain, TITAN_FALL } from '#space/storms.js';
+import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind, WHITE, whiteStorm, titanBelt, titanStorm, titanCloud, titanRain, TITAN_FALL } from '#space/storms.ts';
 import { planetAir, atmosphereVelocity } from '#ship/reentry.ts';
-import { SOL } from '#world/bodies.js';
+import { SOL } from '#world/bodies.ts';
 
 const near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`), jd = (y, m, d) => Date.UTC(y, m - 1, d) / 86400000 + 2440587.5;
 test('latitudes: from the slope of the surface to the centre', () => { near(centric(22.4, FLAT.Jupiter), 19.8, 0.1); near(centric(78.1, FLAT.Saturn), 75.5, 0.1); });

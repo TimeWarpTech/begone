@@ -9,7 +9,7 @@
 <script type="module">
 import '/src/ui/minimap3d.css';
 import '@fontsource/nunito/latin-800.css';
-import { SpaceRadar } from '/src/ui/minimap3d.js';
+import { SpaceRadar } from '/src/ui/minimap3d.ts';
 import { fmt } from '/src/core/units.ts';
 const AU = 1.496e11, b = (name, x, y, z, R = 6e6, def = {}, more) => ({ name, pos: { x, y, z }, R, def, ...more });
 const earth = b('Earth', 0, 0, 0, 6.4e6, { map: 'earth' }), moon = b('Moon', 3e8, 8e7, 2.2e8, 1.7e6), sun = b('Sun', -1.1 * AU, .35 * AU, .9 * AU, 7e8, { type: 'sun' });

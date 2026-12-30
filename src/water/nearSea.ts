@@ -17,9 +17,9 @@ import {
 } from '#core/babylon.ts';
 import { Q } from '#core/quality.ts';
 import type { Bathymetry, SeaState, ShadedMesh } from '#underwater/types.ts';
-import { shapeCoast } from '#world/coast.js';
-import { ATMO, FAR, HEAD, SHADE, seaMaterials } from '#world/shaders.js';
-import { tidal, unpack } from '#world/terrain.js';
+import { shapeCoast } from '#world/coast.ts';
+import { ATMO, FAR, HEAD, SHADE, seaMaterials } from '#world/shaders.ts';
+import { tidal, unpack } from '#world/terrain.ts';
 import { BREAKER_CARVE_GLSL, Breaker } from './breaker.ts';
 import { floatTexture, gridMesh, setWaveUniforms, surfMirror, tangentFrame } from './meshes.ts';
 import { spread } from './oceanScene.ts';

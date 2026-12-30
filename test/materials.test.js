@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLASSES, MATERIALS, PART_CLASS, classOf, applyClass, dress, power, shineOf } from '#world/materials.js';
+import { CLASSES, MATERIALS, PART_CLASS, classOf, applyClass, dress, power, shineOf } from '#world/materials.ts';
 import { SHINE } from '#atmosphere/envProbe.ts';
 
 const fake = (name, o = {}) => ({ name, specularColor: { set(...v) { this.v = v; } }, ...o });

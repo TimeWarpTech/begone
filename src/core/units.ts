@@ -1,5 +1,5 @@
 // How speeds, distances and warmth are written. The game always counts in metres, seconds and degrees Celsius; only the text changes.
-import { AU, C } from '#world/bodies.js';
+import { AU, C } from '#world/bodies.ts';
 
 /** A unit of speed: how many of it are one metre per second, and its name. */
 type Unit = [factor: number, name: string];

@@ -7,8 +7,8 @@ import { AIRS, GASES } from '#atmosphere/air.ts';
 import { clamp, smooth } from '#core/math.ts';
 import { add, cross, dot, len, lerp, mul, sub, vec } from '#flight/math.ts';
 import type { WorldDef } from '#flight/types.ts';
-import { JETS as BANDS, jetAt } from '#space/storms.js';
-import { rateOf } from '#world/spin.js';
+import { JETS as BANDS, jetAt } from '#space/storms.ts';
+import { rateOf } from '#world/spin.ts';
 import { at, finPoint, STATIONS, skin, wingPoint } from './shipLayout.ts';
 import type {
   AirConfig,

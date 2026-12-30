@@ -13,7 +13,7 @@ import {
   VertexData,
 } from '#core/babylon.ts';
 import { lerp } from '#flight/math.ts';
-import { mat } from '#world/models.js';
+import { mat } from '#world/models.ts';
 import { buildEngine } from './engines.ts';
 import { gridMesh, liftJets, mergeParts, panelTexture } from './mesh.ts';
 import { plumeLight } from './plume.ts';

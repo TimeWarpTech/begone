@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { archesAt, beltAt, cycleAt, flareAt, placeOf, spotsAt, sunTurn } from '#space/sun.js';
+import { archesAt, beltAt, cycleAt, flareAt, placeOf, spotsAt, sunTurn } from '#space/sun.ts';
 const day = (y, m, d = 15) => (Date.UTC(y, m - 1, d) - Date.UTC(2000, 0, 1, 12)) / 86400000, near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 test('the Sun turns in 24.5 days at the equator and in 30 days at 60 degrees', () => { near(360 / sunTurn(0), 24.5, 0.1); near(360 / sunTurn(60), 30.2, 0.2); });
 test('the cycle is quiet and busy in the measured months, and goes on before and after them', () => {

@@ -2,6 +2,7 @@
 import type { Mesh, RawTexture, ShaderMaterial, Vector3 } from '#core/babylon.ts';
 import type { CelestialBody, Ground } from '#types/body.ts';
 import type { Bathymetry, BathymetryField, Point, Sea, SeaState, Vec3 } from '#underwater/types.ts';
+import type { BodyDef } from '#world/types.ts';
 
 // ---------- the waves ----------
 export type SeaOptions = {
@@ -251,6 +252,7 @@ export type Detail = { waves: { D: Point; k: number; o: number }[]; steep: numbe
 
 // ---------- the sea in the game ----------
 export type SeaWorld = CelestialBody & {
+  def: BodyDef;
   terrain: {
     height(x: number, y: number, z: number): number;
     tide: { now: number; low: number; high: number };

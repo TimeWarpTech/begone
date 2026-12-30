@@ -27,7 +27,7 @@ import { clamp } from '#core/math.ts';
 import { Q } from '#core/quality.ts';
 import { toTriple } from '#core/triple.ts';
 import type { Triple } from '#core/types.ts';
-import { cloudMaterials, earthAir, earthSky, tex } from '#world/shaders.js';
+import { cloudMaterials, earthAir, earthSky, tex } from '#world/shaders.ts';
 import { liveCover, orbitBlend, shadowFrame, wrap01 } from './cloudMath.ts';
 import { CLOUD_SHADE_GLSL } from './cloudShaders.ts';
 import { dot, errorText } from './shared.ts';

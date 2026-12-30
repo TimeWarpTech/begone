@@ -1,6 +1,6 @@
 // Mesh building that the airframe, the hangar ships and the engines share.
 import { Mesh, MeshBuilder, RawTexture, type Scene, Texture, TransformNode, VertexData } from '#core/babylon.ts';
-import { mat } from '#world/models.js';
+import { mat } from '#world/models.ts';
 import { panelTexels } from './shipLayout.ts';
 import type { GridData, Vec3 } from './types.ts';
 

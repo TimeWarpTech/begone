@@ -6,8 +6,8 @@ import { World } from '#core/quality.ts';
 import type { Triple } from '#core/types.ts';
 import { degC, fmtV, tall } from '#core/units.ts';
 import { detailWaves, MAX_DETAIL, packDetail, Ripples, waterOptics, windFromWaves } from '#water/water.ts';
-import { lonLatOf, unpack } from '#world/terrain.js';
-import { Tide, together } from '#world/tide.js';
+import { lonLatOf, unpack } from '#world/terrain.ts';
+import { Tide, together } from '#world/tide.ts';
 import { compassWord } from './shared.ts';
 import type { ByteMap, IceRequest, SeaGround, SeaHome } from './types.ts';
 

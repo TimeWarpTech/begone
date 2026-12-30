@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FLEET, shipOf } from '#ship/fleet.ts';
 import { SHIP, configOf } from '#flight/config.ts';
 import { DIM } from '#ship/shipLayout.ts';
-import { SOL } from '#world/bodies.js';
+import { SOL } from '#world/bodies.ts';
 import { FlightDynamics, STEP } from '#flight/FlightDynamics.ts';
 import { qlook, len, unit } from '#flight/math.ts';
 

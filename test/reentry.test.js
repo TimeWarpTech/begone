@@ -1,7 +1,7 @@
 // node --test test/reentry.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SOL } from '#world/bodies.js';
+import { SOL } from '#world/bodies.ts';
 import { planetAir, airAt, atmosphereVelocity, flowState, heatFlux, dynamicPressure, exposure, shockShape, shipProxy, shipPatches, occlusion, localFlux, ThermalHull, Trail, adaptExposure, dragAccel, shockField, flowBasis, proxySpheres } from '#ship/reentry.ts';
 
 const world = (n) => planetAir(SOL.find((d) => d.name === n));

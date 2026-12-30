@@ -3,6 +3,7 @@
 import type { Material, Vector3 } from '#core/babylon.ts';
 import type { Triple } from '#core/types.ts';
 import type { CelestialBody, Ground } from '#types/body.ts';
+import type { BodyDef, WorldAtmo } from '#world/types.ts';
 
 // ---------- the gas of a world ----------
 export interface Gas {
@@ -66,7 +67,7 @@ export type ByteMap = { W: number; H: number; v: Uint8Array<ArrayBuffer> };
 export type SkyHome = Pick<CelestialBody, 'pos' | 'sun'> & {
   /** Where the light really comes from, when that is not the Sun's own direction. */
   light?: Vector3;
-  def: { name: string; R: number; atmo: { mie: Triple; ext: Triple } };
+  def: BodyDef & { atmo: WorldAtmo & { mie: Triple; ext: Triple } };
   materials: Material[];
 };
 export type TideLevels = { now: number; low: number; high: number };

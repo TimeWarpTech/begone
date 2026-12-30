@@ -3,7 +3,7 @@
 <script type="module">
   // Four people side by side with a line every 25 cm and a yellow one at 1.75 m. In the console: view(name), show(list of looks), move(phase, speed).
   import { Engine, Scene, FreeCamera, Vector3, Color4, DirectionalLight, HemisphericLight, MeshBuilder } from '/src/core/babylon.ts';
-  import { buildPerson } from '/src/life/person.ts'; import { mat } from '/src/world/models.js';
+  import { buildPerson } from '/src/life/person.ts'; import { mat } from '/src/world/models.ts';
   const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine); scene.clearColor = new Color4(0.5, 0.56, 0.64, 1);
   new DirectionalLight('sun', new Vector3(-0.4, -0.7, -0.7), scene).intensity = 0.9; new HemisphericLight('sky', Vector3.Up(), scene).intensity = 0.6; const cam = new FreeCamera('cam', Vector3.Zero(), scene); cam.minZ = 0.05; cam.fov = 0.5;
   const g = MeshBuilder.CreateGround('g', { width: 20, height: 20 }, scene); g.material = mat(scene, 'g', '#777b80');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Relief, reliefWanted } from '#world/relief.js';
+import { Relief, reliefWanted } from '#world/relief.ts';
 
 /** A loader whose files arrive only when the test says so. */
 function world(base = {}) {

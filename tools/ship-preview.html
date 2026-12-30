@@ -12,7 +12,7 @@
   import { buildFleet } from '/src/ship/shipModels.ts';
   import { shipOf } from '/src/ship/fleet.ts';
   import { DIM } from '/src/ship/shipLayout.ts';
-  import { mat } from '/src/world/models.js';
+  import { mat } from '/src/world/models.ts';
   const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine);
   scene.clearColor = new Color4(0.34, 0.4, 0.48, 1);
   const sun = new DirectionalLight('sun', new Vector3(0.5, -0.8, -0.35), scene), amb = new HemisphericLight('amb', Vector3.Up(), scene);

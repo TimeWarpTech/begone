@@ -13,7 +13,7 @@ import {
 } from '#core/babylon.ts';
 import { toTriple } from '#core/triple.ts';
 import { lerp, vec } from '#flight/math.ts';
-import { mat } from '#world/models.js';
+import { mat } from '#world/models.ts';
 import { gridMesh, liftJets, mergeParts, panelTexture } from './mesh.ts';
 import { plumeLight } from './plume.ts';
 import {

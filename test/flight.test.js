@@ -1,7 +1,7 @@
 // node --test test/flight.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SOL } from '#world/bodies.js';
+import { SOL } from '#world/bodies.ts';
 import { rotate, qlook, len, dot, sub, unit, cross, add, mul } from '#flight/math.ts';
 import { SHIP } from '#flight/config.ts';
 import { FlightDynamics, STEP } from '#flight/FlightDynamics.ts';

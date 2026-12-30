@@ -21,7 +21,7 @@ export class LandingGear {
       if (g.liquid) { // water carries: a soft push that grows with depth, and a lot of drag
         out.wet = true; out.contact = true;
         const lift = mass * 9.81 * clamp(depth / 1.5, 0, 3) / cfg.hull.length * 1.8;
-        body.applyWorld(add(mul(g.n, lift), mul(v, -mass / cfg.hull.length * (0.6 + 0.02 * len(v)))), at);
+        body.applyWorld(add(mul(g.n, lift - vn * mass / cfg.hull.length * 3), mul(v, -mass / cfg.hull.length * (0.6 + 0.02 * len(v)))), at);
         if (!this.was.has(id) && -vn > out.impact) { out.impact = -vn; out.part = 'water'; }
         this.was.add(id); return 0;
       }

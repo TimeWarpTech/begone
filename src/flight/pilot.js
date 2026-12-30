@@ -22,6 +22,12 @@ function settle(f) {
   f.v = [0, 0, 0]; f.w = [0, 0, 0]; f.events.length = 0; f.prev = { p: [...f.p], q: [...f.q] }; f.debt = 0;
 }
 
+/** Too steep to stand on: the way downhill to slide, for a few seconds. Then null, and it comes down where it is. */
+export function slideWay(n, up, slid) {
+  const flat = sub(n, mul(up, dot(n, up)));
+  return slid < 6 && len(flat) > 0.34 ? mul(unit(flat), 8) : null;
+}
+
 export function createPilot(ship) {
   const link = attach(ship), memo = {};
   let still = 0;
@@ -33,7 +39,7 @@ export function createPilot(ship) {
     /** The ship was put somewhere else: nothing of the old flight carries over. */
     reset() { memo.fresh = true; memo.land = false; },
     /** Comes down where it is, on the lift thrusters and the gear. */
-    land() { memo.land = true; memo.hover = true; },
+    land() { memo.land = true; memo.hover = true; memo.slid = 0; },
     cancelLanding() { memo.land = false; if (link.flight?.controller.guide?.type === 'land') link.flight.controller.guide = null; },
     /**
      * o: { body (the game's), turns, rate, free (no pull: the game counts it itself), pull(u, r), centre, agl (wheels above the ground),
@@ -68,7 +74,7 @@ export function createPilot(ship) {
         const c = f.controller;
         if (memo.land && c.guide?.type !== 'land') { c.guide = { type: 'land' }; c.throttle = 0; }
         // Too steep to stand on: it slides off downhill before coming down.
-        if (memo.land && !f.onGround) { const n = o.ground?.(rel)?.n, flat = n && sub(n, mul(up, dot(n, up))), steep = flat && len(flat) > 0.34; c.guide.move = steep ? mul(unit(flat), 8) : null; }
+        if (memo.land && !f.onGround) { const n = o.ground?.(rel)?.n; c.guide.move = n ? slideWay(n, up, memo.slid ?? 0) : null; if (c.guide.move) memo.slid = (memo.slid ?? 0) + dt; }
         // Out of the air the brake turns the ship round and burns with the main engines: the jets alone would take an hour.
         if (input.brake && f.air.rho < 0.01 && speed > (c.guide?.type === 'retro' ? 2 : 20) && !f.onGround) { c.guide = { type: 'retro' }; input.hover = false; memo.hover = false; }
         else if (c.guide?.type === 'retro') c.guide = null;

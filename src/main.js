@@ -460,6 +460,7 @@ function fly6(dt, active, body, up, r, g) {
   if (ship.landed) {
     // Parked, nothing is simulated. It stays on the ground while the ground takes its final shape.
     ship.afloat = !!g.liquid; const rest = ship.restAlt ?? restOn(g); if (Math.abs(ship.alt - rest) > 0.6) ship.pos = body.pos.add(up.scale(g.r + rest));
+    if (g.liquid && body === home) ship.pos = body.pos.add(up.scale(sea.lift({ r: g.r, n: up }, up).r + restOn(g))); // afloat: up and down with the waves
   }
   if (ship.off && active && (key('Space') || key('KeyW'))) { ship.off = false; pilot.memo.assist = true; }
   const step = pilot.step(dt, {
@@ -494,13 +495,14 @@ function fly6(dt, active, body, up, r, g) {
 /** Stands the ship level on its gear (with safety on, after a knock that would have left it on its side). */
 function level(body, still) {
   const u = ship.pos.subtract(body.pos).normalize(), under = standOn(body, u, Vector3.Distance(ship.pos, body.pos) - GEAR + 1.5);
-  ship.pos = body.pos.add(u.scale(Math.max(under.r + restOn(under), Vector3.Distance(ship.pos, body.pos)))); ship.q = look(tangent(rot(FWD, ship.q), under.n), under.n); if (still) ship.vel.setAll(0); pilot.reset();
+  ship.pos = body.pos.add(u.scale(Math.max(under.r + restOn(under), Vector3.Distance(ship.pos, body.pos)))); ship.q = look(tangent(rot(FWD, ship.q), under.n), under.n); if (still) ship.vel.setAll(0); const landing = pilot.landing; pilot.reset(); if (landing) pilot.land(); // a knock does not call off the landing
+
 }
 function updateShip(dt, active) {
   if (ship.dead) return;
   const body = nearest(ship.pos), rel = ship.pos.subtract(body.pos), r = Math.max(1, rel.length()), up = rel.scale(1 / r), type = body.def.type;
   if (body !== ship.body) ship.body = body; if (ship.landed) ship.ref = body; else follow(ship, body);
-  const top = body === home && r < home.R + (ship.dig ? 9000 : 500) && !ship.landed ? home.ground(up) : null; ship.deep = top && r < top.r && (top.liquid || ship.deep > 0 && ocean.depth(up) > 3) ? top.r - r : ship.landed && ship.onBed && body === home ? Math.max(0.01, home.ground(up).r - r) : 0;
+  const top = body === home && r < home.R + (ship.dig ? 9000 : 500) && !ship.landed ? home.ground(up) : null; ship.deep = top && r < top.r && (top.liquid && (!ship.phys || top.r - r > 1.2) || ship.deep > 0 && ocean.depth(up) > 3) ? top.r - r : ship.landed && ship.onBed && body === home ? Math.max(0.01, home.ground(up).r - r) : 0;
   // Under the ground: only with the digger on, and only here on Earth.
   const crust = top && (ship.dig || ship.rock > 0) ? (top.liquid ? ocean.floor(up).r : top.r) : 0, was = ship.rock > 0; ship.rock = r < crust ? crust - r : 0; if (ship.rock) ship.deep = 0; if (was !== ship.rock > 0 && Math.abs(r - (crust || home.R)) < 2e4) bored(was, top);
   const rock = ship.rock > 0, wet = ship.deep > 0, g = wet ? ocean.floor(up) : rock ? { r: crust, n: up } : standOn(body, up, r - GEAR + 1); ship.alt = rock ? ship.rock : r - g.r; ship.h = r - radiusOf(body, up);

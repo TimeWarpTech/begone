@@ -253,3 +253,21 @@ test('full power keeps the nose steady: the nozzles take out the off-centre thru
   const f = make({ d: MOON, h: 50000 }), before = fwd(f); run(f, 3, { throttle: 1 });
   assert.ok(dot(fwd(f), before) > Math.cos(3 * Math.PI / 180));
 });
+
+const water = (R) => (p) => ({ r: R, n: unit(p), liquid: true });
+for (const [name, start] of [['dropped', { h: 6 }], ['splashing down at 80 m/s', { h: 5, v: [-4, 0, 80] }]]) {
+  test(`floats on water: ${name}`, () => {
+    const f = make({ h: start.h, v: start.v ?? [0, 0, 0] }); f.ground = water(EARTH.R);
+    let low = 1e9; run(f, 60, { throttle: 0, gear: true, flightAssist: true }, (s) => { low = Math.min(low, alt(s)); });
+    assert.ok(alt(f) > 0.5 && alt(f) < 2.5, `rides at ${alt(f)} m`); assert.ok(low > -0.5, `dipped to ${low} m`);
+    assert.ok(len(f.v) < 0.5 && f.onGround, `speed ${len(f.v)}`); assert.ok(dot(upOf(f), unit(f.p)) > Math.cos(6 * Math.PI / 180));
+  });
+}
+
+test('the autoland looks for flat ground for a while, then comes down anyway', async () => {
+  const { slideWay } = await import('../src/flight/pilot.js');
+  const up = [1, 0, 0], steep = unit([1, 0.8, 0]);
+  assert.ok(slideWay(steep, up, 0), 'slides at first');
+  assert.equal(slideWay(steep, up, 7), null, 'gives up');
+  assert.equal(slideWay(up, up, 0), null, 'flat ground needs no sliding');
+});

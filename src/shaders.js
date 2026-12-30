@@ -5,6 +5,7 @@ import { SKY_REFLECT_GLSL } from './skyReflect.js';
 import { WATER_SOURCES_GLSL, WATER_DETAIL_GLSL, WATER_OPTICS_GLSL } from './water.js';
 import { airTables } from './skytables.js';
 import { starRGB } from './shade.js';
+import { driftPicture } from './storms.js';
 import { CLOUD_SHADE_GLSL, CLOUD_DENSITY_GLSL, CLOUD_MARCH_MAIN, CLOUD_SHADOW_MAIN, QUAD_VERT, cloudCompositeMain } from './cloudShaders.js';
 
 export const FAR = 1e14;
@@ -39,7 +40,7 @@ const depthAt = (m) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 
 // Single scattering with an analytic (Chapman) sunlight path. Lengths are km, heights are above the reference radius.
 export const ATMO = `
 uniform float uR, uCamH, uHR, uHM, uG, uTop, uE, uHas; uniform vec3 uUp, uSun, uRay, uMie, uExt, uAmb, uUnder;
-uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint;
+uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint; uniform vec2 uCloudTurn; // uCloudTurn: a closed deck that races round its planet (Venus)
 // uVol.x = how much of the low clouds the volume draws (clouds.js); the flat layer keeps the rest and what is far.
 uniform vec4 uVol;
 // Live weather: uWx = cover here (-1: unknown), how much of the sun is hidden, fog per km, snow on the ground. uFog = its colour, dark rain clouds. uDrift = moved by the wind, wet ground.
@@ -130,7 +131,7 @@ float cloudCover(vec3 d, float dist){
   return smoothstep(.18, .85, m) * .96;
 }
 vec3 cloudColor(vec3 d, float below){
-  float mu = dot(d, uSun); vec3 e = ecl(d * (uR + uCloud.x)), s = sunT(uCloud.x, mu) * e; vec3 tex = uCloud.y > .5 ? lin(globe(uCloudMap, d).rgb) * 1.35 : vec3(.92);
+  float mu = dot(d, uSun); vec3 e = ecl(d * (uR + uCloud.x)), s = sunT(uCloud.x, mu) * e; vec3 tex = uCloud.y > .5 ? lin(globe(uCloudMap, vec3(d.x * uCloudTurn.x - d.z * uCloudTurn.y, d.y, d.x * uCloudTurn.y + d.z * uCloudTurn.x)).rgb) * 1.35 : vec3(.92);
   return tex * uCloudTint * (s * (max(0., mu) * .8 + .16) * cShade + uLit * uAmb * e * smoothstep(-.12, .3, mu) * .7) * mix(1.25, mix(.8, .34, uFog.w), below) + uFlash * vec3(.5, .55, .7);
 }
 vec3 air(vec3 rd, float t0, float t1, vec3 bg, int n, out vec3 T){
@@ -560,9 +561,41 @@ Effect.ShadersStore.giantVertexShader = VERT_T;
 Effect.ShadersStore.giantFragmentShader = '#define FLAT\n' + HEAD + ATMO + `
 uniform sampler2D uMap, uRingTex; uniform vec3 uDeep, uRingN; uniform vec2 uRing; uniform vec3 uShade; uniform float uDepthKm;
 vec3 real(vec3 d){ return normalize(vec3(d.x, d.y / uFlat, d.z)); } // the pictures count latitude from the centre: the Great Red Spot is 20 degrees south on them
+// Storms (storms.js). uPhA, uPhB = days that two copies of the picture have moved, and how much of the second to show. uSpot = place and half size of the painted spot; uSpotK = 1 turns it, 2 takes it away; radians per day.
+// uPole: 1 = Saturn's hexagon, 2 = Jupiter's rings of cyclones; how far those have turned; how often lightning strikes.
+uniform sampler2D uJet; uniform vec3 uPhA, uPhB, uPole; uniform vec4 uSpot; uniform vec2 uSpotK;
+vec3 from(float lon, float lat){ return vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)); }
+vec3 paint(vec3 q, vec2 a, vec2 b){ return textureGrad(uMap, lonlat(q), a, b).rgb; }
+vec2 swing(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+vec3 weather(vec3 q){
+  vec2 u = lonlat(q), a = dFdx(u), b = dFdy(u); a.x -= floor(a.x + .5); b.x -= floor(b.x + .5); float lon = atan(q.z, q.x), lat = asin(clamp(q.y, -1., 1.)), dark = 1.;
+  vec2 pole = (90. - abs(lat) * 57.29578) * vec2(cos(lon), (q.y > 0. ? 1. : -1.) * sin(lon)); float far = length(pole);
+  if (uPole.x > .5 && uPole.x < 1.5 && q.y > .9) { // six straight sides round the pole, 15,000 km each, and the eye in the middle
+    float edge = 13.5 / cos(mod(lon, PI / 3.) - PI / 6.); lat = PI / 2. - far * mix(12. / edge, 1., smoothstep(edge, 25., far)) / 57.29578; dark = 1. - .3 * exp(-pow((far - edge) / .45, 2.)) - .12 * smoothstep(edge, edge - 2., far) - .45 * exp(-far * far / 1.6);
+  }
+  vec2 e = vec2(mod(lon - uSpot.x + PI, 2. * PI) - PI, lat - uSpot.y) / uSpot.zw; float off = length(e), free = uSpotK.x > .5 && uSpotK.x < 1.5 ? smoothstep(1., 1.9, off) : 1.;
+  vec2 j = texture2D(uJet, vec2(.5, lat / PI + .5)).rg; float w = ((j.x * 65280. + j.y * 255.) / 65280. - .5) * 200. / 57.29578 * free;
+  vec3 c = mix(paint(from(lon - w * uPhA.x, lat), a, b), paint(from(lon - w * uPhA.y, lat), a, b), uPhA.z);
+  if (uSpotK.x > .5 && off < 1.3) {
+    if (uSpotK.x < 1.5) { float k = smoothstep(1., .45, off) * uSpotK.y; vec2 x = uSpot.xy + swing(e, -k * uPhB.x) * uSpot.zw, y = uSpot.xy + swing(e, -k * uPhB.y) * uSpot.zw; if (off < 1.) c = mix(paint(from(x.x, x.y), a, b), paint(from(y.x, y.y), a, b), uPhB.z); }
+    else c = mix(paint(from(lon + 1.9, lat), a, b), c, smoothstep(.95, 1.3, off));
+  }
+  c = lin(c) * dark;
+  if (uPole.x > 1.5 && far < 15.) { // 1 + 8 cyclones in the north, 1 + 5 in the south, each as wide as a continent. They turn like cyclones on Earth
+    float n = q.y > 0. ? 8. : 5., s = q.y > 0. ? 1. : -1., big = q.y > 0. ? 2.1 : 2.8, ring = q.y > 0. ? 6.8 : 6.6, id = mod(floor(atan(pole.y, pole.x) / (2. * PI) * n + .5), n) * 2. * PI / n, v = (fbm(vec3(pole * .7, 3.)) - .5) * .7, cover = 0.;
+    for (int i = 0; i < 2; i++) { vec2 at = i == 0 ? vec2(0.) : ring * vec2(cos(id), sin(id)); vec2 o = pole - at; float r = length(o) / big; if (r > 1.25) continue; float k = smoothstep(1.25, .8, r), turn = -s * uPole.y + s * 2.6 * log(r + .12); v = mix(v, (fbm(vec3(swing(o, turn) / big * 2.4, 4.37 + float(i) * (9. + id))) - .5) * 1.5 + .16 * cos(r * 9.) - .5 * exp(-r * r * 45.), k); cover = max(cover, k); }
+    float k = smoothstep(15., 10., far); c = mix(c, vec3(.17, .21, .25) * mix(vec3(1.), vec3(1.35, 1.05, .8), smoothstep(-.1, .35, v)) * (1. + v), k * mix(.6, .9, cover));
+  }
+  return c;
+}
+// Lightning on the night side: spots of light some hundred km wide, mostly far from the equator.
+vec3 bolts(vec3 d, float m, float dist){
+  if (uPole.z <= 0. || m > .02) return vec3(0.); vec3 p = d * uR / 1100., i = floor(p); float now = floor(uTime * 8.), on = step(1. - .0009 * uPole.z * smoothstep(.25, .75, abs(d.y)), h13(i + vec3(now * 1.7, now * .37, 5.))); if (on < .5) return vec3(0.);
+  vec3 o = fract(p) - .3 - .4 * vec3(h13(i + 3.), h13(i + 7.), h13(i + 11.)); float wide = max(.13, dist * 2.2e-6); return vec3(.55, .7, 1.) * exp(-dot(o, o) / (wide * wide)) * 9. * smoothstep(.02, -.1, m);
+}
 vec3 deck(vec3 d, float dist){
   vec3 p = d * uR; vec3 q = real(d);
-  vec3 c = lin(globe(uMap, q).rgb); float s = 0., w;
+  vec3 c = weather(q); float s = 0., w;
   w = smoothstep(200000., 30000., dist); if (w > 0.) s += w * (fbm(vec3(p.x, p.y * 3.5, p.z) / 9000. + uTime * .0006) - .5) * .7;
   w = smoothstep(30000., 3000., dist); if (w > 0.) s += w * (fbm(vec3(p.x, p.y * 2., p.z) / 900. + uTime * .002) - .5) * .8;
   w = smoothstep(4000., 300., dist); if (w > 0.) s += w * (fbm(p / 90. + uTime * .006) - .5) * .9;
@@ -582,7 +615,7 @@ void main(){
     if (t > 0.) {
       vec3 d = normalize(uUp * (uR + uCamH) + rd * t); float m = dot(d, uSun); vec3 s = sunT(1., m) * ecl(d * uR);
       if (uRing.x > 0.) { float k = dot(uSun, uRingN), z = -dot(d * uR, uRingN) / k; if (z > 0.) { float r = length(d * uR + uSun * z); float f = (r - uRing.x) / (uRing.y - uRing.x); if (f > 0. && f < 1.) s *= 1. - .85 * texture2D(uRingTex, vec2(f, .5)).a; } }
-      col = deck(d, t) * (s * max(0., m) * 1.35 + .012 * uLit * smoothstep(-.3, .2, m)); dz = t;
+      col = deck(d, t) * (s * max(0., m) * 1.35 + .012 * uLit * smoothstep(-.3, .2, m)) + bolts(d, m, t); dz = t;
       float te = uCamH > uTop ? max(0., enterT(uTop, mu)) : 0.; vec3 L = march(rd, te, t, 8, T); col = L + T * col;
     } else { vec3 L = march(rd, 0., exitT(uTop, mu), 16, T); col = L; a = 1. - dot(T, vec3(.333)) * (1. - clamp(L.g * 8., 0., 1.)); }
   }
@@ -592,7 +625,7 @@ void main(){
     float n = fbm(rd * 3. + vec3(0., uTime * .25 + uCamH * .08, 0.)) * .7 + fbm(rd * 8. - uTime * .3) * .4;
     vec3 top = lin(globe(uMap, real(here)).rgb) * 1.1, c = mix(top, uDeep, smoothstep(0., uDepthKm * .55, dep)) * (.45 + n) * (.75 + .5 * mu * smoothstep(120., 0., dep));
     c *= day * uLit * exp(-dep / (uDepthKm * .33)) + .004;
-    float fl = step(.965, fract(sin(floor(uTime * 7.) * 12.9898) * 43758.5)) * smoothstep(20., 90., dep); c += fl * vec3(.5,.6,1.) * pow(n, 5.) * 2.5;
+    float fl = step(.965, fract(sin(floor(uTime * 7.) * 12.9898) * 43758.5)) * smoothstep(20., 90., dep); { float now = floor(uTime * 7.); vec3 to = normalize(vec3(h13(vec3(now, 1., 2.)), h13(vec3(now, 5., 3.)), h13(vec3(now, 9., 4.))) - .5 - uUp * .35); fl *= .06 + 1.6 * pow(max(0., dot(rd, to)), 7.); } c += fl * vec3(.5,.6,1.) * pow(n, 5.) * 2.5;
     col = mix(col, c, fog); a = mix(a, 1., fog); if (fog > .5) dz = 1e9;
   }
   gl_FragColor = vec4(max(vec3(0.), col) + dith() * .3, a); ${depthAt('min(dz, 1e9) * 1000. * max(.05, zk)')}
@@ -734,7 +767,7 @@ void main(){ vec3 d = normalize(vW - uCam); d = (uStars * vec4(d, 0.)).xyz; vec4
 
 // ---------- material helpers ----------
 const UNI = ['world', 'viewProjection', 'uCam', 'uFwd', 'uTime'];
-const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uTab', 'uHz', 'uBend', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz', 'uCity', 'uVol'];
+const AIR = ['uR', 'uCamH', 'uHR', 'uHM', 'uG', 'uTop', 'uE', 'uHas', 'uUp', 'uSun', 'uRay', 'uMie', 'uExt', 'uAmb', 'uUnder', 'uLit', 'uEcA', 'uEcB', 'uEs', 'uCloud', 'uCloudTint', 'uCloudTurn', 'uTab', 'uHz', 'uBend', 'uWx', 'uFog', 'uDrift', 'uFlash', 'uMoon', 'uOz', 'uCity', 'uVol'];
 const VOL = ['uShX', 'uShY', 'uShP', 'uShQ'];
 export const live = new Set(); // every material that needs the camera uniforms
 export function shader(scene, name, uniforms = [], samplers = [], o = {}) {
@@ -795,7 +828,7 @@ export async function ringTexture(scene) {
 /** The materials that show the weather of the Earth. */
 export const earthAir = [];
 function airConst(m, scene, def) {
-  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setVector4('uCity', none); m.setVector3('uLit', v3(starRGB)); m.setFloat('uTab', 0); m.setFloat('uHz', 1); m.setVector2('uBend', new Vector2(def.bend?.N ?? 0, def.bend?.F ?? 1)); m.setTexture('uAirTab', tex(scene)); if (def.atmo) airTables(m, scene, def, (def.shape?.[0] ?? def.R) / 1000); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
+  const none = { x: 0, y: 0, z: 0, w: 0 }; m.setVector4('uWx', { ...none, x: -1 }); m.setVector4('uFog', none); m.setVector4('uDrift', none); m.setFloat('uFlash', 0); m.setVector4('uMoon', none); m.setVector4('uCity', none); m.setVector3('uLit', v3(starRGB)); m.setFloat('uTab', 0); m.setFloat('uHz', 1); m.setVector2('uCloudTurn', new Vector2(1, 0)); m.setVector2('uBend', new Vector2(def.bend?.N ?? 0, def.bend?.F ?? 1)); m.setTexture('uAirTab', tex(scene)); if (def.atmo) airTables(m, scene, def, (def.shape?.[0] ?? def.R) / 1000); for (const q of ['uEcA', 'uEcB', 'uEs']) m.setVector4(q, none); m.setFloat('uOz', def.name === 'Earth' ? 1 : 0); if (def.name === 'Earth') earthAir.push(m);
   const a = def.atmo, z = [0, 0, 0], c = def.clouds;
   m.setFloat('uR', def.R / 1000); m.setFloat('uHas', a ? 1 : 0); m.setFloat('uHR', a?.HR ?? 8); m.setFloat('uHM', a?.HM ?? 2); m.setFloat('uG', a?.g ?? 0.7); m.setFloat('uTop', a?.top ?? 1); m.setFloat('uE', 9);
   m.setVector3('uRay', v3(a?.ray ?? z)); m.setVector3('uMie', v3(a?.mie ?? z)); m.setVector3('uExt', v3(a?.ext ?? z)); m.setVector3('uAmb', v3(a?.amb ?? [0.014, 0.014, 0.016])); m.setVector3('uUnder', v3(a?.under ?? [1, 1, 1]));
@@ -855,7 +888,8 @@ Effect.ShadersStore.cloudshadowFragmentShader = HEAD + ATMO + CLOUD_DENSITY_GLSL
 Effect.ShadersStore.cloudcompFragmentShader = HEAD + cloudCompositeMain(F(LOGC / 2));
 
 export function giantMaterial(scene, def) {
-  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm', 'uFlat', 'uSunT'], ['uCloudMap', 'uMap', 'uRingTex', 'uAirTab'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
+  const m = shader(scene, 'giant', ['uTurn', ...AIR, 'uDeep', 'uRingN', 'uRing', 'uDepthKm', 'uFlat', 'uSunT', 'uPhA', 'uPhB', 'uPole', 'uSpot', 'uSpotK'], ['uCloudMap', 'uMap', 'uRingTex', 'uAirTab', 'uJet'], { blend: 'pre' }); m.disableDepthWrite = false; m.forceDepthWrite = true; airConst(m, scene, def);
+  const jet = RawTexture.CreateRGBATexture(driftPicture(def.name), 1, 256, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); jet.wrapU = jet.wrapV = Texture.CLAMP_ADDRESSMODE; m.setTexture('uJet', jet); // the winds by latitude
   m.setVector3('uDeep', v3(def.deep)); lazyMap(m, 'uMap', def.map, scene); m.setTexture('uRingTex', cache.ring); m.setFloat('uDepthKm', 260); m.setFloat('uR', (def.shape?.[0] ?? def.R) / 1000); m.setFloat('uFlat', def.shape ? def.shape[0] / def.shape[1] : 1); m.setVector3('uSunT', Vector3.Up());
   m.setVector2('uRing', new Vector2(def.ring ? def.ring.inner / 1000 : 0, def.ring ? def.ring.outer / 1000 : 0)); return m;
 }

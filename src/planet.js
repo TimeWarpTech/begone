@@ -1,9 +1,11 @@
-import { Mesh, Vector3, MeshBuilder } from './babylon.js';
+import { Mesh, Vector2, Vector3, MeshBuilder } from './babylon.js';
 import { solid } from './solid.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
 import { Q, World } from './quality.js';
 import { turned } from './turned.js';
+import { clock } from './clock.js';
+import { dustTau, marsLs, marsYear, venusTurn } from './storms.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {
@@ -150,6 +152,7 @@ export class Planet {
     { const c = ctx.cam.subtract(this.pos); cam.copyFrom(c); up.copyFrom(c).scaleInPlace(1 / r); }
     for (const m of this.materials) { setAir(m, this, up, h); m.setVector3('uCenter', this.pos.subtract(ctx.focus)); }
     if (this.sky) { this.sky.setEnabled(true); this.sky.position = this.pos.subtract(ctx.focus); setAir(this.sky.material, this, up, h, ctx); }
+    this._storms(up);
     this.horizon = Math.acos(Math.min(1, this.R / Math.max(this.R + 2, r)));
     this.finest = 0; this.view = ctx.view;
     for (const n of this.roots) this._walk(n, cam, up, ctx.focus);
@@ -157,6 +160,15 @@ export class Planet {
     for (const w of this.wanted) { if (!this.pool.free) break; for (const k of w.kids) if (!k.mesh && !k.pending) this._request(k); }
   }
 
+  /** Dust on Mars, and the clouds of Venus that race round it. */
+  _storms(up) {
+    const all = () => (this.sky ? [...this.materials, this.sky.material] : this.materials);
+    if (this.name === 'Venus') { const a = venusTurn(clock.days), v = this.racing ??= new Vector2(); v.set(Math.cos(a), Math.sin(a)); for (const m of all()) m.setVector2('uCloudTurn', v); }
+    if (this.name !== 'Mars') return;
+    const l = all(), tau = this.dust = dustTau(marsLs(clock.jd), Math.asin(up.y) * 57.29578, Math.atan2(up.z, up.x) * 57.29578, marsYear(clock.jd), World.marsDust === 1), a = this.def.atmo, hz = tau / (a.ext[1] * a.HM); // times the haze that the numbers in bodies.js stand for
+    if (Math.abs(hz / (this.hz ?? 1) - 1) < 0.01 && this.hzN === l.length) return; this.hz = hz; this.hzN = l.length;
+    for (const m of l) { m.setFloat('uHz', hz); m.setVector3('uMie', new Vector3(...a.mie).scaleInPlace(hz)); m.setVector3('uExt', new Vector3(...a.ext).scaleInPlace(hz)); }
+  }
   /** Switches a tile and all below it off. What is off already is only looked at now and then, to throw it away after a while. */
   _hide(n) { if (n.hid && (!n.kids || this.frame + n.i + n.j & 15)) return; n.hid = true; n.mesh?.setEnabled(false); n.props?.forEach((p) => this.show(p, false)); if (n.kids) { if (this.frame - n.seen > 240 && !this.hold) { n.kids.forEach((k) => this._drop(k)); n.kids = null; } else n.kids.forEach((k) => this._hide(k)); } }
 

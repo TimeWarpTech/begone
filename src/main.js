@@ -27,7 +27,10 @@ import { FAR, live, ringTexture, shader, auroraMaterial, earthAir, setAir, setLi
 import { Q, World, LEVELS, use, guess, Governor } from './quality.js';
 import { HUD, LOOK, Stats, pages } from './settings.js';
 import { asker } from './ask.js';
-import { buildAstronaut, mat } from './models.js';
+import { mat } from './models.js';
+import { marsWind } from './storms.js';
+import { buildPerson } from './person.js';
+import { TALL, BUILDS, SKINS, HAIRS, HAIR_COLOURS, lookOf, paces, stepLength } from './personShape.js';
 import { buildFleet } from './shipModels.js';
 import { FLEET, shipOf } from './fleet.js';
 import { plumeHaze, PlumeQuality } from './plume.js';
@@ -165,7 +168,7 @@ let settled = false; within(Promise.all([city.around(START), tunnels.around(STAR
 systems[0].forEach((b) => b.setActive(true));
 
 // ---------- ship, player, crystals ----------
-const shipModel = buildFleet(scene, saved.ship), astro = buildAstronaut(scene);
+const shipModel = buildFleet(scene, saved.ship), astro = buildPerson(scene, saved.person);
 shipModel.root.rotationQuaternion = new Quaternion(); astro.root.rotationQuaternion = new Quaternion();
 const casters = [], castFrom = (root) => { for (const m of root.getChildMeshes()) if (!['flame', 'jet', 'noz'].includes(m.name)) { casters.push(m); m.receiveShadows = !['canopy', 'visor'].includes(m.name); } }; castFrom(shipModel.root); castFrom(astro.root);
 /** What the ship in use is like: how it flies, where the pilot sits (fleet.js). */
@@ -181,7 +184,7 @@ function entry(dt, focus) {
   const b = ship.body, rel = ship.pos.subtract(b.pos), h = rel.length() - radiusOf(b, rel.normalizeToNew()), away = sysId || warp || ship.drive || ship.rock > 0 || ship.deep > 0, cfg = away ? null : airOf(b.def);
   // With the engines on high up, ship.vel is not counted from the turning ground (frame.js): taken off, or turning alone would look like speed.
   const v = !ship.coast && ship.ref && !ship.ref.still ? ship.vel.subtract(turnSpeed(ship.ref, ship.pos).scaleInPlace(loose(ship.ref, Vector3.Distance(ship.pos, ship.ref.pos)))) : ship.vel;
-  const wind = cfg ? atmosphereVelocity(cfg, rel.normalizeToNew().asArray(), h, { localWind: b === home ? weather.blow(h).asArray() : null }) : [0, 0, 0];
+  const wind = cfg ? atmosphereVelocity(cfg, rel.normalizeToNew().asArray(), h, { localWind: b === home ? weather.blow(h).asArray() : airMoves(b, rel.asArray(), h) }) : [0, 0, 0];
   reentry.step(playing ? dt : 0, { cfg, h, velocity: cfg ? v.asArray() : [0, 0, 0], wind, q: ship.q });
   reentryFx.update(playing ? dt : 0, { shipRender: shipModel.root.position, shipRel: rel, q: ship.q, visible: !ship.dead && !warp && !(ship.rock > 0 || ship.deep > 0) });
   pipe.imageProcessing.exposure = 1.15 * opts.look.bright * reentryFx.exposure;
@@ -458,7 +461,12 @@ function toForces(body, h) {
 }
 function fromForces() { if (!ship.phys) return; ship.phys = false; ship.restAlt = undefined; if (!sysId) recount(ship, true); ship.coast = false; ship.off = false; pilot.cancelLanding(); ship.throttle = clamp(ship.throttle, 0, 1); ship.carry = !arcade() && ship.throttle === 0; }
 const forcesGround = (body) => (p) => { const l = Math.hypot(...p), g = standOn(body, new Vector3(p[0] / l, p[1] / l, p[2] / l), l + 1); return { r: g.r, n: [g.n.x, g.n.y, g.n.z], liquid: !!g.liquid }; };
-const forcesAir = { wind: (p, h) => (ship.body === home && weather.live ? weather.blow(h).asArray() : null) };
+const forcesAir = { wind: (p, h) => airMoves(ship.body, p, h) };
+/** The wind near the ground: live on the Earth, by the dust in the air on Mars (from the west, with gusts). Null: only the high winds of the planet. */
+function airMoves(b, p, h) {
+  if (b === home) return weather.live ? weather.blow(h).asArray() : null; if (b.name !== 'Mars' || !b.dust) return null;
+  const l = Math.hypot(p[0], p[2]) || 1, v = marsWind(b.dust) * (1 + 0.3 * Math.sin(time * 0.8) * Math.sin(time * 0.37 + 2)); return [-p[2] / l * v, 0, p[0] / l * v];
+}
 /** Flight by forces: engines, wings, lift thrusters and landing gear. */
 function fly6(dt, active, body, up, r, g) {
   toForces(body, ship.h);
@@ -682,7 +690,7 @@ function updatePlayer(dt) {
   player.heading = rot(tangent(player.heading, up), Quaternion.RotationAxis(up, mx * 0.0024 + ax * dt * 2)); player.pitch = clamp(player.pitch + my * 0.0022 + ay * dt * 1.4, -1.5, 1.35);
   const right = Vector3.Cross(up, player.heading), move = player.heading.scale(key('KeyW') - key('KeyS')).add(right.scale(key('KeyD') - key('KeyA')));
   const push = Math.min(1, move.length()), moving = push > 0.1; if (moving) move.normalize();
-  const run = key('ShiftLeft', 'ShiftRight'), speed = player.swim ? 5 : run ? 15 : 7.5;
+  const run = key('ShiftLeft', 'ShiftRight'), go = paces(astro.size.H, arcade()), speed = player.swim ? go.swim : run ? go.run : go.walk;
   player.v = Vector3.Lerp(flat(player.v, up), move.scale(speed * push), ease(player.grounded ? 12 : 3, dt));
   player.jet = false;
   if (key('Space')) {
@@ -700,17 +708,15 @@ function updatePlayer(dt) {
     for (const w of craftNow.wheels) { const dx = x - w.at[0], dz = z - w.at[2], d = Math.hypot(dx, dz), min = w.r + 0.6; if (d < min && d > 1e-4) { x += dx / d * (min - d); z += dz / d * (min - d); } }
     if (x > -7.3 && x < -3 && Math.abs(z - DIM.board[2]) < 0.95) z = DIM.board[2] + (z < DIM.board[2] ? -0.95 : 0.95);
     local.addInPlace(rot(new Vector3(x - q.x, 0, z - q.z), ship.q)); } }
-  if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + 1.8, 0.4); if (p) local.addInPlace(p); } }
+  if (P === home) { const feet = r; for (let i = 0; i < 2; i++) { const p = walls(local, feet, feet + 0.7, feet + astro.size.H, 0.3); if (p) local.addInPlace(p); } }
   if (P === home) { const q = trains.push(local, 0.4) ?? traffic.push(local, 0.35) ?? parked.push(local, 0.35); if (q) local.addInPlace(q); const p = tunnels.hold(local, r, 0.4); if (p) local.addInPlace(p); }
-  up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7, true), floor = g.r - (g.liquid ? 1.05 : 0); r += player.vr * dt; if (g.tunnel && r > g.tunnel.top - 1.95) { r = g.tunnel.top - 1.95; player.vr = Math.min(0, player.vr); }
-  if (ship.body === P && ship.landed) { const q = shipLocal(P.pos.add(up.scale(r))), head = -3.85; if (q.y > head && q.y < -2.6 && underBelly(q)) { r = Math.max(floor, r - (q.y - head)); player.vr = Math.min(0, player.vr); } } // the belly overhead
+  up = local.normalizeToNew(); const g = standOn(P, up, r + 0.7, true), floor = g.r - (g.liquid ? astro.size.H * 0.78 : 0); r += player.vr * dt; if (g.tunnel && r > g.tunnel.top - astro.size.H - 0.12) { r = g.tunnel.top - astro.size.H - 0.12; player.vr = Math.min(0, player.vr); }
+  if (ship.body === P && ship.landed) { const q = shipLocal(P.pos.add(up.scale(r))), head = -2.1 - astro.size.H; if (q.y > head && q.y < -2.6 && underBelly(q)) { r = Math.max(floor, r - (q.y - head)); player.vr = Math.min(0, player.vr); } } // the belly overhead
   if (r <= floor || (player.grounded && r - floor < 0.8)) { if (player.vr < -9) sound.thud(); r = floor; player.vr = 0; player.grounded = true; player.chute = false; } else player.grounded = false;
   player.swim = g.liquid && r - floor < 0.3; player.pos = P.pos.add(up.scale(r)); player.up = up;
   if (moving) player.face = Vector3.Lerp(tangent(player.face, up), move, ease(10, dt)); player.face = tangent(player.face, up);
   astro.root.rotationQuaternion = look(player.face, up);
-  const v = player.v.length(); player.step += v * dt * (run ? 1.05 : 1.45);
-  const sw = player.grounded ? Math.sin(player.step) * clamp(v / 9, 0, 1) * 0.85 : 0, air = player.grounded ? 0 : 0.35;
-  astro.legs[0].rotation.x = sw - air; astro.legs[1].rotation.x = -sw + air * 0.6; astro.arms[0].rotation.x = -sw * 0.9 - air; astro.arms[1].rotation.x = sw * 0.9 - air;
+  const v = player.v.length(); player.step += v * dt * Math.PI / stepLength(v, astro.size.H); astro.walk(player.step, v, !player.grounded && !player.swim);
   astro.jets.forEach((j) => { j.setEnabled(player.jet); j.scaling.y = 0.7 + Math.random() * 0.6; });
   gather(P);
 }
@@ -782,7 +788,7 @@ function updateRide(dt) {
   ride.yaw += mx * 0.0024 + (key('ArrowRight') - key('ArrowLeft')) * dt * 2; player.pitch = clamp(player.pitch + my * 0.0022 + (key('ArrowDown') - key('ArrowUp')) * dt * 1.4, -1.2, 1.35);
   const fw = key('KeyW') - key('KeyS'), sd = key('KeyD') - key('KeyA'), l = Math.hypot(fw, sd) || 1, s = Math.sin(ride.yaw), k = Math.cos(ride.yaw), dx = (s * fw + k * sd) / l * 2.6 * dt, dz = (k * fw - s * sd) / l * 2.6 * dt; ride.x = clamp(ride.x + dx, -RIDE.x, RIDE.x); ride.z = clamp(ride.z + dz, -RIDE.z, RIDE.z);
   const c = ride.t.cars[ride.i]; ride.at = trains.world(c, ride.x, RIDE.floor, ride.z); player.pos = home.pos.add(ride.at); player.up = c.u; player.heading = tangent(c.f.scale(k).add(c.r.scale(s)), c.u); if (fw || sd) ride.face = Math.atan2(dx, dz); const a = ride.face ?? ride.yaw; player.face = c.f.scale(Math.cos(a)).add(c.r.scale(Math.sin(a)));
-  player.step += fw || sd ? dt * 4 : 0; const w = fw || sd ? Math.sin(player.step) * 0.3 : 0; astro.legs[0].rotation.x = w; astro.legs[1].rotation.x = -w; astro.arms[0].rotation.x = -w; astro.arms[1].rotation.x = w; astro.root.rotationQuaternion = look(player.face, player.up); return true;
+  player.step += fw || sd ? dt * 4 : 0; astro.walk(player.step, fw || sd ? 1.4 : 0); astro.root.rotationQuaternion = look(player.face, player.up); return true;
 }
 
 // ---------- vehicles ----------
@@ -847,7 +853,7 @@ function updateCamera(dt) {
   } else if (car?.on) {
     const up = player.up, [h, back] = car.T.cam, air = car.T.kind !== 'ground', v = clamp(Math.abs(car.speed) / car.T.boost, 0, 1), want = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, air ? 0.1 - clamp(car.pitch, -0.8, 0.8) * (car.T.kind === 'plane' ? 0.6 : 0) : player.pitch)); carQ = blend < 0.1 || !carQ ? want : Quaternion.Slerp(carQ, want, ease(air ? 4 : mx ? 30 : 9, dt)); q = carQ;
     pos = player.pos.add(up.scale(h)).add(rot(new Vector3(0, 0, -back * (1 + v * 0.25)), q)).add(jitter(shakeAmt * 0.4 + (air ? 0 : v * v * 0.03))); fov = 1 + v * 0.22;
-  } else { const up = player.up; q = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, player.pitch)); pos = player.pos.add(up.scale(1.9)).add(rot(new Vector3(0.5, 0, -5.5), q)); }
+  } else { const up = player.up; q = look(player.heading, up).multiply(Quaternion.RotationAxis(RIGHT, player.pitch)); const H = astro.size.H; pos = player.pos.add(up.scale(H * 1.05)).add(rot(new Vector3(0.42, 0, -2.4 * H), q)); }
   // Walking under the ship, the camera comes down below the belly instead of going into it.
   if (mode === 'foot' && !car?.on && !ride && ship.body === player.planet && ship.landed) { const p = shipLocal(player.pos), c = shipLocal(pos); if (p.y < -2.6 && c.y > -2.35 && (underBelly(p) || c.y < 0.5 && underBelly(c))) pos = pos.add(rot(new Vector3(0, -2.35 - c.y, 0), ship.q)); }
   const b = mode === 'ship' ? ship.body : player.planet;
@@ -858,9 +864,9 @@ function updateCamera(dt) {
   } else if (b === home && mode === 'foot') {
     // The same on foot and in a car. Below ground only the walls and the roof of the tunnel count.
     const v = player.pos.subtract(home.pos), l0 = v.length(), t = tunnels.at(v.scale(1 / l0), l0 + 0.5); below = t ? t.g - l0 > 0.7 : l0 < home.ground(v.scale(1 / l0)).r - 1.5; // also in a small gap between two tracks
-    const eye = player.pos.add(player.up.scale(1.65)), full = Vector3.Distance(eye, pos), free = (m) => { const p = Vector3.Lerp(eye, pos, m / full).subtract(home.pos); if (ride) return RIDE.inside(trains.local(ride.t.cars[ride.i], p)); if (ship.body === home && ship.landed && inHull(shipLocal(p.add(home.pos)))) return false; const l = p.length(), u = p.scale(1 / l); if (!below) return !city.inside(u, l); const q = tunnels.at(u, l, 0.35); return !!q && l > q.r + 0.3 && l < q.top - 0.3 && !trains.push(p, 0) || l > home.ground(u).r + 0.7; };
+    const eye = player.pos.add(player.up.scale(car?.on ? 1.65 : astro.size.eye)), full = Vector3.Distance(eye, pos), free = (m) => { const p = Vector3.Lerp(eye, pos, m / full).subtract(home.pos); if (ride) return RIDE.inside(trains.local(ride.t.cars[ride.i], p)); if (ship.body === home && ship.landed && inHull(shipLocal(p.add(home.pos)))) return false; const l = p.length(), u = p.scale(1 / l); if (!below) return !city.inside(u, l); const q = tunnels.at(u, l, 0.35); return !!q && l > q.r + 0.3 && l < q.top - 0.3 && !trains.push(p, 0) || l > home.ground(u).r + 0.7; };
     let room = full; if (l0 < home.R + 10000) for (let m = 0.3; m < full + 0.3; m += 0.3) if (!free(Math.min(m, full))) { room = Math.max(0, m - 0.6); break; }
-    camRoom = room < camRoom ? room : camRoom + (room - camRoom) * ease(5, dt); const least = car?.on ? 3.4 : 1.6; // closer than this you would look into your own head, so see through your own eyes instead
+    camRoom = room < camRoom ? room : camRoom + (room - camRoom) * ease(5, dt); const least = car?.on ? 3.4 : 1.2; // closer than this you would look into your own head, so see through your own eyes instead
     if (camRoom < (nearNow ? least + 0.4 : least) && full > least + 0.5) { near = car?.on ? 'car' : 'foot'; pos = eye; } else pos = Vector3.Lerp(eye, pos, Math.min(1, camRoom / full));
   }
   if (near !== nearNow) { nearNow = near; unseen.forEach((m) => { m.isVisible = true; }); unseen = !near ? [] : [...astro.root.getChildMeshes(), ...(near === 'car' ? car.m.root.getChildMeshes() : [])]; unseen.forEach((m) => { m.isVisible = false; }); }
@@ -1048,7 +1054,7 @@ function updateHud() {
   write('life', `${life.seen.size}/${SPECIES.length - 1}`);
   write('place', far ? (sysId ? deepPlace(hh) : 'Solar system') : here.name + (here.layer ? `, ${here.layer(hh)}` : ''));
   const T = a.P > 1 ? a.T : inShip ? ship.outside : here.def.surfaceT?.[1] ?? 250;
-  const wx = here === home && !far ? weather.air(hh) : null; let env = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) env += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && shore(d)) { env += ` · ${sea.text}`; tideNews(hh); } } write('env', env);
+  const wx = here === home && !far ? weather.air(hh) : null; let env = inShip && ship.rock > 0 ? (({ P, T, g, rho }) => `${earthInside(ship.rock).liquid ? 'Liquid iron' : ship.rock > 5.15e6 ? 'Solid iron' : 'Rock'} · ${fmtP(P)} · ${degC(T)} · ${(rho / 1000).toFixed(1)} × water · ${g.toFixed(2)} m/s² gravity`)(earthInside(ship.rock)) : inShip && ship.deep > 0 ? `Sea water · ${fmtP(seaPressure(ship.deep))} · ${degC(seaWarmth(ship.deep, ocean.top(off.scale(1 / out))))} · ${zoneLight(ship.deep)}` : far ? 'Vacuum' : `${wx ? weather.text + ' · ' : here.dust > 1.5 ? 'Dust storm · ' : ''}${fmtP(wx ? wx.pressure * 100 : a.P)} · ${degC(wx ? wx.temp + 273.15 : T ?? 250)} · ${(here.felt && a.P > 1 ? here.felt(off.scale(1 / out), out) : pullOf(here, off.scale(1 / out), out)).toFixed(2)} m/s² gravity`; if (here === home && !far) { const d = pos.subtract(home.pos).normalize(), c = lights.on ? lights.chance(d) : 0; if (c > 2) env += ` · ${d.y > 0 ? 'Northern' : 'Southern'} lights ${c}%`; if (hh < 3000 && sea.text && !(inShip && (ship.deep > 0 || ship.rock > 0)) && shore(d)) { env += ` · ${sea.text}`; tideNews(hh); } } write('env', env);
   write('crystals', `${crystals.filter((c) => c.taken).length}/${crystals.length}`);
   const riding = !inShip && car?.on; $('flight').hidden = !inShip && !riding; $('flight').classList.toggle('ride', !!riding); if (riding) { const [per, unit] = speedUnit('kmh'), top = car.T.boost * per, step = [2, 5, 10, 20, 25, 50, 100].find((s) => top / s <= 7) ?? 100, n = Math.ceil(top / step), v = Math.abs(car.speed) * per; dial(Math.round(v), unit, v / (n * step), Array.from({ length: n + 1 }, (_, i) => `${i * step}`)); write('alt', car.T.name + (car.alt > 2 ? ` · ${fmt(car.alt)} up` : '') + (car.stalled ? ' · Too slow, stalling' : '')); $('thr').style.width = (car.T.kind === 'plane' ? car.throttle : clamp(Math.abs(car.speed) / car.T.boost, 0, 1)) * 100 + '%'; } $('reticle').hidden = !inShip || ship.landed || !!ship.nav; $('fuel').style.opacity = !inShip && player.fuel < 0.99 ? 1 : 0; $('fuelbar').style.width = player.fuel * 100 + '%';
   if (inShip) {
@@ -1149,7 +1155,7 @@ function step(dt) {
   // Floating origin: the focus is always drawn at (0,0,0), so precision stays high anywhere.
   const focus = mode === 'ship' ? ship.pos : player.pos, body = mode === 'ship' ? ship.body : player.planet;
   camera.position = camAbs.subtract(focus);
-  shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus);
+  shipModel.root.position = ship.pos.subtract(focus); shipModel.root.rotationQuaternion = ship.q; astro.root.position = player.pos.subtract(focus); if (frame % 10 === 0) astro.helmet(needsHelmet());
   if (car) { car.m.root.position = car.pos.subtract(focus); car.m.root.rotationQuaternion = car.q; car.m.root.setEnabled(car.P === body || Vector3.Distance(car.pos, focus) < 5000); if (car.on && mode === 'foot') { const s = car.seat(astro, time); astro.root.setEnabled(!!s); if (s) { astro.root.position = car.m.root.position.add(rot(s, car.q)); astro.root.rotationQuaternion = car.type === 'skate' ? car.q.multiply(Quaternion.RotationAxis(UP, 1.2)) : car.q; } } }
   trains.draw(focus); traffic.draw(focus); parked.draw(focus); impostors.update(); chute.setEnabled(mode === 'foot' && !!player.chute); if (player.chute) { chute.position = astro.root.position.add(player.up.scale(6.2)); chute.rotationQuaternion = look(player.face, player.up); }
   const rel = focus.subtract(body.pos), r = rel.length(), up = rel.scale(1 / r), hk = (r - radiusOf(body, up)) / 1000, S = star(), toSun = S.pos.subtract(focus), ds = toSun.length(), sunDir = toSun.scale(1 / ds), mu = dot(up, sunDir), a = body.def.atmo;
@@ -1301,6 +1307,7 @@ let view = 'ground', dive = null, spin = 0;
 /** Where the camera is while a menu is open: above the turning Earth, around the ship in the hangar, or diving down to the player. */
 function menuCamera(dt, pos, q) {
   if (playing || view === 'ground' && !dive) return null; spin += dt;
+  if (view === 'person') { const up = player.up ?? player.pos.subtract(player.planet.pos).normalize(), H = astro.size.H, f = tangent(player.face, up), a = Math.sin(spin * 0.45) * 0.9, o = f.scale(Math.cos(a)).add(Vector3.Cross(up, f).scale(Math.sin(a))), mid = player.pos.add(up.scale(H * 0.55)), at = mid.add(o.scale(H * 2.3)).add(up.scale(H * 0.12)), z = mid.subtract(at).normalize(); return { pos: at, q: Quaternion.RotationAxis(up, -0.2).multiply(look(z, up)) }; }
   if (view === 'hangar') { const up = ship.pos.subtract(ship.body.pos).normalize(), f = tangent(rot(FWD, ship.q), up), a = spin * 0.35 + 2.4, o = f.scale(Math.cos(a)).add(Vector3.Cross(up, f).scale(Math.sin(a))), at = ship.pos.add(o.scale(DIM.hangarDistance)).add(up.scale(DIM.hangarHeight - DIM.gear)), z = ship.pos.subtract(at).normalize(); return { pos: at, q: Quaternion.RotationAxis(up, -0.26).multiply(look(z, up)) }; }
   if (started && !dive) return null;
   const F = pos.subtract(home.pos), l = F.length(), df = F.scale(1 / l), e = tangent(UP, df), n = Vector3.Cross(df, e), w = spin * 0.02, ds = df.add(e.scale(-0.35 * Math.cos(w))).add(n.scale(0.3 * Math.sin(w) + 0.25)).normalize(), wide = Math.min(1, innerWidth / innerHeight / 1.6);
@@ -1310,11 +1317,11 @@ function menuCamera(dt, pos, q) {
   return { pos: at, q: Quaternion.Slerp(Quaternion.Slerp(aside, down, smooth(0, 0.35, dive.t)), q, smooth(0.62, 1, dive.t)) };
 }
 function endDive() { dive = null; home.hold = false; playing = true; $('hud').hidden = false; sound.thud(); shakeAmt = 0.25; const c = crystals.find((q) => q.planet === home); say(origin[0], c.taken ? 'Board your ship and go' : 'Find the crystal, or board your ship', 6000); }
-const root = () => (started ? 'pause' : 'home'), screens = ['home', 'pause', 'live', 'garage', 'hangar', 'extras', 'controls', 'settings', 'credits'], opener = {};
+const root = () => (started ? 'pause' : 'home'), screens = ['home', 'pause', 'live', 'garage', 'hangar', 'person', 'extras', 'controls', 'settings', 'credits'], opener = {};
 const buttons = () => [...document.querySelectorAll('#start section:not([hidden]) :is(button, input, select)')].filter((b) => !b.disabled && !b.hidden && b.offsetWidth);
 const show = (n) => {
-  if (n !== root()) opener.last = document.activeElement; $('start').classList.toggle('paused', n === 'pause'); screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' ? 'hangar' : 'space';
-  if (n === 'extras') drawExtras(); if (n === 'settings') options.paint(); if (n === 'hangar') drawHangar(); const l = buttons(); ((n === root() && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : n === 'pause' ? $('resume') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
+  if (n !== root()) opener.last = document.activeElement; $('start').classList.toggle('paused', n === 'pause'); screens.forEach((s) => { $('s-' + s).hidden = s !== n; }); view = n === 'hangar' || n === 'person' ? n : 'space'; showPerson(n === 'person'); studio.setEnabled(view !== 'space');
+  if (n === 'extras') drawExtras(); if (n === 'settings') options.paint(); if (n === 'hangar') drawHangar(); if (n === 'person') drawPerson(); const l = buttons(); ((n === root() && l.includes(opener.last) ? opener.last : n === 'home' ? $('play') : n === 'pause' ? $('resume') : l.find((b) => b.classList.contains('on')) ?? l[0]))?.focus({ focusVisible: true });
 };
 $('start').addEventListener('focusin', (e) => { if (e.target.tagName === 'BUTTON') sound.tick(); });
 $('start').addEventListener('mouseover', (e) => { const b = e.target.closest('button'); if (b && !b.disabled && b !== document.activeElement && document.activeElement !== $('find')) b.focus({ preventScroll: true, focusVisible: true }); });
@@ -1337,11 +1344,31 @@ const PAINTS = [['Classic', '#e4e2dc', '#e2622b', '#39414d'], ['Midnight', '#2a2
 const SUITS = [['White', '#d5d2ca', '#e2622b'], ['Black', '#26242c', '#d92f8a'], ['Orange', '#e8742a', '#f0e8d8'], ['Blue', '#2f6fae', '#ffc21a']];
 const colour = (root, map) => root.getChildMeshes().forEach((m) => { const c = map[m.material?.name]; if (c) m.material.diffuseColor = Color3.FromHexString(c); });
 function dress() { const p = PAINTS[opts.paint] ?? PAINTS[0], s = SUITS[opts.suit] ?? SUITS[0]; colour(shipModel.root, { hull: p[1], wingMat: p[1], trim: p[2], hullDark: p[3] }); colour(astro.root, { suit: s[1], suitTrim: s[2] }); }
+// ---------- the person ----------
+// A soft light on the ship and the person while you choose, so that colours can be seen at night too.
+const studio = new HemisphericLight('studio', Vector3.Up(), scene); studio.intensity = 0.75; studio.groundColor = new Color3(0.45, 0.43, 0.42); studio.setEnabled(false);
+const lightUp = () => { studio.includedOnlyMeshes = [...shipModel.root.getChildMeshes(), ...astro.root.getChildMeshes()]; };
+/** Changes the person: the new one stands where the old one stood. */
+function usePerson(o) {
+  opts.person = lookOf({ ...opts.person, ...o }); const old = astro.root.getChildMeshes(), on = astro.root.isEnabled(false), p = astro.root.position.clone(), q = astro.root.rotationQuaternion; for (const m of old) { const i = casters.indexOf(m); if (i >= 0) casters.splice(i, 1); } for (const l of reentryFx.lights) l.includedOnlyMeshes = l.includedOnlyMeshes.filter((m) => !old.includes(m));
+  unseen = []; nearNow = ''; astro.dispose(); Object.assign(astro, buildPerson(scene, opts.person)); astro.root.position = p; astro.root.rotationQuaternion = q; astro.root.setEnabled(on); castFrom(astro.root); reentryFx.receive(astro.root.getChildMeshes()); lightUp(); dress();
+}
+/** While choosing in flight, the person stands beside the ship. */
+let brought = false;
+function showPerson(on) { if (on) lightUp(); if (on && mode === 'ship' && !brought) { brought = true; const u = ship.pos.subtract(ship.body.pos).normalize(); player.planet = ship.body; player.up = u; player.pos = ship.landed && !ship.afloat ? ship.body.pos.add(boardDir(ship.body).scale(ship.body.ground(boardDir(ship.body)).r)) : ship.pos.add(rot(new Vector3(-24, 0, 6), ship.q)); player.face = tangent(rot(FWD, ship.q), u); astro.walk(0, 0); astro.root.setEnabled(true); } else if (!on && brought) { brought = false; if (mode === 'ship') astro.root.setEnabled(false); } }
+/** A helmet only where it is needed: people breathe free on Earth, up to the height of the highest villages. */
+const needsHelmet = () => opts.person?.helmet === 'on' || player.planet !== home || player.pos.subtract(home.pos).length() - home.R > 5500 || player.swim;
+function drawPerson() {
+  const P = opts.person = lookOf(opts.person), row = (id, list, k, col, value = (i) => i) => $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), on = P[k] === value(i); b.className = 'paintchip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); if (col) { const dot = document.createElement('b'); dot.style.background = col(p); b.append(dot); } b.append(p.name ?? p[0]); b.onclick = () => { usePerson({ [k]: value(i) }); keep(); drawPerson(); $(id).children[i].focus(); }; return b; }));
+  row('p-build', BUILDS, 'build'); row('p-skin', SKINS, 'skin', (p) => p[1]); row('p-hair', HAIRS, 'hair'); row('p-haircolour', HAIR_COLOURS, 'hairColour', (p) => p[1]); row('p-helmet', [['When needed'], ['Always']], 'helmet', null, (i) => ['auto', 'on'][i]);
+  const s = $('p-tall'); s.min = TALL.min; s.max = TALL.max; s.value = P.tall; const text = () => { const inch = Math.round(+s.value / 2.54); $('p-tallText').textContent = units.dist === 'mi' ? `${Math.floor(inch / 12)}′ ${inch % 12}″` : `${s.value} cm`; }; text(); s.oninput = () => { text(); usePerson({ tall: +s.value }); }; s.onchange = keep;
+  $('suits').replaceChildren(...SUITS.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'), on = opts.suit === i; dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on); b.append(dot, p[0]); b.onclick = () => { opts.suit = i; keep(); dress(); drawPerson(); $('suits').children[i].focus(); }; return b; }));
+}
 /** Changes the ship. It stands and flies where the old one did: all are equally high on their gear. */
 function useShip(id) {
   const had = shipModel.id, m = shipModel.use(id); opts.ship = m.id; craftNow = shipOf(m.id); if (had === m.id) return;
   for (const q of m.root.getChildMeshes()) q.layerMask = BOTH; const known = new Set(casters); if (m.root.getChildMeshes().every((q) => !known.has(q))) castFrom(m.root);
-  reentryFx.refit(m.root); pilot.reset(); dress();
+  reentryFx.refit(m.root); pilot.reset(); lightUp(); dress();
 }
 const STATS = [['Speed', 'top', 0.8, 1.8], ['Power', 'accel', 0.7, 1.7], ['Turning', 'turn', 0.7, 1.5], ['Toughness', 'armour', 1.5, 0.45]];
 function drawFleet() {
@@ -1350,7 +1377,7 @@ function drawFleet() {
 }
 function drawHangar() {
   drawFleet();
-  for (const [id, list, k] of [['paints', PAINTS, 'paint'], ['suits', SUITS, 'suit']]) $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'); dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (opts[k] === i ? ' on' : ''); b.setAttribute('aria-pressed', opts[k] === i); b.append(dot, p[0]); b.onclick = () => { opts[k] = i; keep(); dress(); for (const q of $(id).children) { const on = q === b; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } }; return b; }));
+  for (const [id, list, k] of [['paints', PAINTS, 'paint']]) $(id).replaceChildren(...list.map((p, i) => { const b = document.createElement('button'), dot = document.createElement('b'); dot.style.background = `linear-gradient(135deg,${p[1]} 50%,${p[2]} 50%)`; b.className = 'paintchip' + (opts[k] === i ? ' on' : ''); b.setAttribute('aria-pressed', opts[k] === i); b.append(dot, p[0]); b.onclick = () => { opts[k] = i; keep(); dress(); for (const q of $(id).children) { const on = q === b; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); } }; return b; }));
 }
 function drawExtras() {
   const chip = (t, on, c, known) => { const e = document.createElement('span'); e.className = 'chip' + (on ? '' : ' no'); e.textContent = on || known ? t : '???'; if (c) e.style.setProperty('--c', c); return e; }, all = SPECIES.filter((n) => n !== 'Bird');

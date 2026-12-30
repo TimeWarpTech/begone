@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JETS, FLAT, WIDE, SPOTS, centric, jetAt, driftAt, driftPicture, driftOf, phase, stormsAt, venusTurn, marsLs, marsYear, globalStorm, dustTau, marsWind } from '../src/storms.js';
+import { planetAir, atmosphereVelocity } from '../src/reentry.js';
+import { SOL } from '../src/bodies.js';
+
+const near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`), jd = (y, m, d) => Date.UTC(y, m - 1, d) / 86400000 + 2440587.5;
+test('latitudes: from the slope of the surface to the centre', () => { near(centric(22.4, FLAT.Jupiter), 19.8, 0.1); near(centric(78.1, FLAT.Saturn), 75.5, 0.1); });
+test('the jets have the measured winds', () => { for (const n in JETS) for (const [a, v] of JETS[n]) near(jetAt(n, a), v, 1e-9); assert.ok(jetAt('Jupiter', centric(23.7, FLAT.Jupiter)) === 149 && jetAt('Neptune', 0) < -300 && jetAt('Neptune', -74) > 200 && jetAt('Pluto', 10) === 0); });
+test('the picture of the drift keeps its values', () => { for (const n in JETS) { const p = driftPicture(n); for (let i = 0; i < 256; i++) near(driftOf(p[i * 4], p[i * 4 + 1]), driftAt(n, (i + 0.5) / 256 * 180 - 90), 0.01); } near(driftAt('Jupiter', 0), 5.26, 0.1); assert.ok(driftPicture('Osiris').every((v) => Number.isInteger(v))); });
+test('moving pictures never tear: offsets stay small and jump only while unseen', () => { let last = null; for (let d = 9000; d < 9003; d += 0.001) { const [a, b, k] = phase(d, 1); assert.ok(Math.abs(a) <= 0.5 && Math.abs(b) <= 0.5 && k >= 0 && k <= 1); if (last) { if (Math.abs(a - last[0]) > 0.1) assert.ok(k > 0.99); if (Math.abs(b - last[1]) > 0.1) assert.ok(k < 0.01); } last = [a, b]; } });
+test('the Great Red Spot is 16,500 km wide or a little more; the dark spot of Neptune is gone', () => { const s = SPOTS.Jupiter, km = 2 * s.w * Math.PI / 180 * WIDE.Jupiter / 1000 * Math.cos(s.lat * Math.PI / 180); assert.ok(km > 16000 && km < 21000, `${km}`); assert.equal(stormsAt('Neptune', Date.UTC(1989, 7, 25), 0).mode, 0); assert.equal(stormsAt('Neptune', Date.UTC(2026, 0, 1), 0).mode, 2); });
+test('the clouds of Venus go round in four days', () => near(venusTurn(1) - venusTurn(0), Math.PI / 2, 1e-9));
+test('the seasons and years of Mars', () => { near(marsLs(jd(2018, 6, 10)), 190.5, 1); near(marsLs(jd(2026, 4, 25)), 270, 1.5); assert.equal(marsYear(jd(2018, 6, 10)), 34); });
+test('dust: clear in the northern summer, a great storm in 2018', () => { for (let l = 0; l < 130; l += 10) for (const y of [34, 38, 41]) assert.ok(dustTau(l, 10, 20, y) <= 0.6); assert.ok(dustTau(198, 0, 0, 34) > 5); assert.ok(dustTau(200, 0, 0, 36) < 1); assert.equal(dustTau(50, 0, 0, 38, true), 8); assert.equal(globalStorm(36), null); let n = 0; for (let y = 38; y < 338; y++) if (globalStorm(y) !== null) n++; near(n / 300, 1 / 3, 0.1); near(marsWind(9), 27, 0.1); near(marsWind(0.4), 6, 0.1); });
+test('the ship feels the same jets as the clouds', () => { const c = planetAir(SOL.find((b) => b.name === 'Jupiter')), a = centric(23.7, FLAT.Jupiter) * Math.PI / 180; near(atmosphereVelocity(c, [Math.cos(a), Math.sin(a), 0], 0)[2], 149, 0.5); near(atmosphereVelocity(c, [Math.cos(-0.32), Math.sin(-0.32), 0], 0)[2], jetAt('Jupiter', -0.32 * 180 / Math.PI), 0.5); });

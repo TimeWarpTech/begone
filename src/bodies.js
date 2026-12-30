@@ -61,7 +61,7 @@ export const SOL = [
     facts: 'The coldest air of any planet, down to -224 °C.' },
   { name: 'Neptune', type: 'giant', R: 24622000, shape: [24764000, 24341000, 6.835100e15, 0.003536], gravity: 11.15, map: 'neptune', deep: [0.02, 0.07, 0.24], glint: '#9dbcff',
     air: giantAir(72, 20000, 0.85, 0.0026), atmo: { ray: [0.0012, 0.003, 0.0072], HR: 20, top: 200 },
-    facts: 'The fastest winds in the solar system, over 2,000 km/h.' },
+    facts: 'The fastest winds in the solar system, about 1,400 km/h. The Great Dark Spot of 1989 is gone.' },
   ...SMALL_WORLDS,
   { name: 'Sun', type: 'sun', R: 695700000, T: 5772, gravity: 274, facts: '5,500 °C at the surface, 15 million °C in the core. Your shield lets you fly inside; with safety off you melt.' },
 ];

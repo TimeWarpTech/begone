@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Person preview</title><style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden}</style></head><body><canvas id="c"></canvas>
+<script type="module">
+  // Four people side by side with a line every 25 cm and a yellow one at 1.75 m. In the console: view(name), show(list of looks), move(phase, speed).
+  import { Engine, Scene, FreeCamera, Vector3, Color4, DirectionalLight, HemisphericLight, MeshBuilder } from '/src/babylon.js';
+  import { buildPerson } from '/src/person.js'; import { mat } from '/src/models.js';
+  const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { preserveDrawingBuffer: true, useLogarithmicDepth: true }), scene = new Scene(engine); scene.clearColor = new Color4(0.5, 0.56, 0.64, 1);
+  new DirectionalLight('sun', new Vector3(-0.4, -0.7, -0.7), scene).intensity = 0.9; new HemisphericLight('sky', Vector3.Up(), scene).intensity = 0.6; const cam = new FreeCamera('cam', Vector3.Zero(), scene); cam.minZ = 0.05; cam.fov = 0.5;
+  const g = MeshBuilder.CreateGround('g', { width: 20, height: 20 }, scene); g.material = mat(scene, 'g', '#777b80');
+  for (let i = 1; i < 9; i++) { const l = MeshBuilder.CreateBox('l', { width: 5, height: 0.006, depth: 0.006 }, scene); l.position.set(0, i * 0.25, -0.6); l.material = mat(scene, 'l' + i, i === 7 ? '#ffd21a' : '#8d959e'); }
+  let people = []; const VIEWS = { front: [[0, 1.1, 6.2], [0, 0.95, 0]], back: [[0, 1.1, -6.2], [0, 0.95, 0]], side: [[6, 1.2, 2], [0, 0.95, 0]], face: [[-0.75, 1.66, 2.1], [-0.75, 1.62, 0]] };
+  window.show = (list) => { people.forEach((p) => p.dispose()); people = list.map((l, i) => { const p = buildPerson(scene, l); p.root.position.x = (i - (list.length - 1) / 2) * 0.95; p.helmet(l.helmet === 'on'); return p; }); return people.map((p) => { let hi = 0, lo = 9; for (const m of p.root.getChildMeshes()) { if (!m.isEnabled() || m.name === 'hair' || m.name === 'visor') continue; m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; hi = Math.max(hi, b.maximumWorld.y); lo = Math.min(lo, b.minimumWorld.y); } return [p.look.tall, +lo.toFixed(3), +hi.toFixed(3)]; }); };
+  window.move = (phase, v) => people.forEach((p) => p.walk(phase, v)); window.view = (n) => { const [p, t] = VIEWS[n]; cam.position.set(...p); cam.setTarget(new Vector3(...t)); };
+  window.sizes = show([{ build: 0 }, { build: 1, tall: 165, skin: 4, hair: 1, hairColour: 0 }, { build: 2, tall: 188, skin: 1, hair: 3, hairColour: 4 }, { build: 1, tall: 175, skin: 5, hair: 2, helmet: 'on' }]); view('front'); engine.runRenderLoop(() => scene.render()); addEventListener('resize', () => engine.resize());
+</script></body></html>

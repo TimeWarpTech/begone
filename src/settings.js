@@ -52,6 +52,7 @@ const WORLD = [
     ['tides', 'Tides', 'The Moon and the Sun raise and lower the sea, as at the real coast. Off keeps the sea at its middle height.', ''],
     ['aurora', 'Northern and southern lights', 'Only seen when they are really there.', 'Graphics card: medium'],
     ['cityGlow', 'City light in the night sky', 'Real: near a city the sky is bright and hides most stars. Off shows the sky as if all lamps were out.', ''],
+    ['marsDust', 'Dust on Mars', 'By season: storms come when they do in real life, mostly in the southern spring and summer. Storm now: a storm as strong as the one of 2018.', '', [['By season', 0], ['Storm now', 1]]],
     ['volcanoes', 'Volcano eruptions', 'Lava and smoke at active volcanoes.', 'Graphics card: low'],
   ]],
   ['Space and more', [

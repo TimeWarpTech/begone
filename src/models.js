@@ -64,31 +64,3 @@ export function propTemplates(scene) {
     mushroom: done([cyl(5, 0.9, 0.6, -0.6, '#e6d8c8', 7), cyl(1.5, 5, 1.6, 3.9, '#d1477e', 9), cyl(0.35, 4.2, 5, 3.6, '#f0b3c8', 9), cyl(1.8, 0.4, 0.3, -0.4, '#e6d8c8', 6, 1.8, 0.7), cyl(0.7, 1.8, 0.4, 1.3, '#38b8a6', 7, 1.8, 0.7)], 0.6),
   };
 }
-
-export function buildAstronaut(scene) {
-  const root = new TransformNode('astro', scene);
-  const suit = mat(scene, 'suit', '#d5d2ca', { spec: 0.025, power: 12 }), dark = mat(scene, 'suitDark', '#4a5260', { spec: 0.03 }), org = mat(scene, 'suitTrim', '#e2622b', { spec: 0.05 });
-  const visor = mat(scene, 'visor', '#e0a23c', { spec: 1, power: 90 }), fire = mat(scene, 'jet', '#000000', { emit: '#7fd4ff', alpha: 0.85 });
-  const put = (m, material, parent, x, y, z) => { m.material = material; m.parent = parent; m.position.set(x, y, z); return m; };
-  const box = (w, h, d) => MeshBuilder.CreateBox('b', { width: w, height: h, depth: d }, scene);
-  const cap = (r, h) => MeshBuilder.CreateCapsule('c', { radius: r, height: h, tessellation: 12 }, scene);
-  put(cap(0.3, 0.95), suit, root, 0, 1.08, 0);
-  put(MeshBuilder.CreateTorus('belt', { diameter: 0.56, thickness: 0.1, tessellation: 16 }, scene), org, root, 0, 0.86, 0);
-  put(MeshBuilder.CreateSphere('head', { diameter: 0.58, segments: 12 }, scene), suit, root, 0, 1.68, 0);
-  const v = put(MeshBuilder.CreateSphere('visor', { diameter: 0.48, segments: 12 }, scene), visor, root, 0, 1.69, 0.1); v.scaling.y = 0.78;
-  put(box(0.5, 0.62, 0.24), dark, root, 0, 1.18, -0.36);
-  const jets = [-1, 1].map((s) => {
-    put(MeshBuilder.CreateCylinder('tank', { height: 0.6, diameter: 0.2 }, scene), org, root, s * 0.17, 1.12, -0.5);
-    return put(MeshBuilder.CreateCylinder('jet', { height: 0.7, diameterTop: 0.16, diameterBottom: 0 }, scene), fire, root, s * 0.17, 0.47, -0.5);
-  });
-  const limb = (x, y, r, h, end) => {
-    const p = new TransformNode('limb', scene); p.parent = root; p.position.set(x, y, 0);
-    put(cap(r, h), suit, p, 0, -h / 2 + r, 0);
-    put(end === 'boot' ? box(0.22, 0.16, 0.36) : MeshBuilder.CreateSphere('hand', { diameter: 0.2, segments: 8 }, scene), dark, p, 0, -h + r + 0.02, end === 'boot' ? 0.05 : 0);
-    return p;
-  };
-  const legs = [limb(-0.16, 0.72, 0.13, 0.78, 'boot'), limb(0.16, 0.72, 0.13, 0.78, 'boot')];
-  const arms = [limb(-0.39, 1.36, 0.1, 0.68), limb(0.39, 1.36, 0.1, 0.68)];
-  arms[0].rotation.z = -0.18; arms[1].rotation.z = 0.18;
-  return { root, legs, arms, jets };
-}

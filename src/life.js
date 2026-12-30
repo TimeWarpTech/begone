@@ -5,24 +5,24 @@ const dot = Vector3.Dot, rnd = (a, b) => a + Math.random() * (b - a), pick = (l)
 const flat = (v, up) => v.subtract(up.scale(dot(v, up)));
 const aim = (f, u) => { const z = f.normalizeToNew(), x = Vector3.Cross(u, z).normalize(); return Quaternion.RotationQuaternionFromAxis(x, Vector3.Cross(z, x), z); };
 
-// Four-legged animals. L W B: body length, width and depth in metres. H: leg length. neck: [length, lean]. head: [size, snout].
+// Four-legged animals. L W B: body length, width and depth in metres. H: leg length. tall: real height at the shoulder, which the finished animal is brought to. neck: [length, lean]. head: [size, snout].
 const QUADS = {
-  Elephant: { L: 3.4, W: 1.9, B: 2, H: 1.5, t: 0.5, neck: [0.5, 0.9], head: [1.05, 0.9], col: '#8a8683', trunk: 1, ears: [1.1, '#7a7673'], speed: 1.2 },
-  Giraffe: { L: 2.2, W: 0.9, B: 1.2, H: 2.2, t: 0.2, neck: [2.6, 0.3], head: [0.42, 0.8], col: '#d39a4e', spots: '#8a5327', speed: 1.4 },
-  Zebra: { L: 1.8, W: 0.65, B: 0.85, H: 0.95, t: 0.16, neck: [0.8, 0.6], head: [0.34, 0.9], col: '#efeae2', stripes: '#26231f', speed: 1.6 },
-  Lion: { L: 1.7, W: 0.55, B: 0.65, H: 0.7, t: 0.17, neck: [0.3, 0.8], head: [0.38, 0.5], col: '#c99a55', mane: '#7a4a22', speed: 1.1 },
-  Camel: { L: 2.2, W: 0.85, B: 1, H: 1.4, t: 0.2, neck: [1.2, 0.6], head: [0.36, 0.9], col: '#c49a62', hump: 1, speed: 1 },
-  Deer: { L: 1.5, W: 0.5, B: 0.6, H: 0.9, t: 0.12, neck: [0.7, 0.45], head: [0.27, 0.9], col: '#9a6a3e', antlers: 0.8, speed: 1.5 },
-  Reindeer: { L: 1.7, W: 0.6, B: 0.75, H: 0.85, t: 0.14, neck: [0.6, 0.7], head: [0.3, 0.9], col: '#8d8071', antlers: 1.1, speed: 1.2 },
-  Cow: { L: 2, W: 0.85, B: 1, H: 0.75, t: 0.18, neck: [0.4, 0.9], head: [0.42, 0.7], col: '#f1ece4', spots: '#3a2d27', horns: 0.25, speed: 0.7 },
-  Horse: { L: 2, W: 0.7, B: 0.9, H: 1.1, t: 0.17, neck: [0.95, 0.55], head: [0.36, 1], col: '#7b4b2b', speed: 1.8 },
-  Sheep: { L: 1.1, W: 0.7, B: 0.75, H: 0.45, t: 0.11, neck: [0.2, 0.8], head: [0.26, 0.6], col: '#efece4', face: '#3b3632', speed: 0.7 },
-  Bison: { L: 2.5, W: 1.1, B: 1.3, H: 0.8, t: 0.22, neck: [0.3, 1.2], head: [0.6, 0.5], col: '#5b3d28', hump: 0.8, horns: 0.3, speed: 1 },
-  'Brown bear': { L: 2, W: 0.95, B: 1, H: 0.65, t: 0.28, neck: [0.3, 0.9], head: [0.48, 0.6], col: '#65432b', ears: [0.2, '#523420'], speed: 0.9 },
-  'Polar bear': { L: 2.2, W: 1, B: 1, H: 0.75, t: 0.3, neck: [0.5, 0.9], head: [0.44, 0.7], col: '#f2efe4', ears: [0.18, '#e2ddcc'], speed: 0.9 },
-  Llama: { L: 1.2, W: 0.55, B: 0.65, H: 0.8, t: 0.14, neck: [0.9, 0.15], head: [0.26, 0.8], col: '#e8dcc6', ears: [0.2, '#cfc0a4'], speed: 1 },
-  Tiger: { L: 1.8, W: 0.55, B: 0.65, H: 0.7, t: 0.18, neck: [0.3, 0.8], head: [0.38, 0.5], col: '#e0852f', stripes: '#241a14', speed: 1.1 },
-  Dog: { L: 0.8, W: 0.28, B: 0.32, H: 0.38, t: 0.08, neck: [0.2, 0.5], head: [0.2, 0.8], col: '#a87a4a', ears: [0.12, '#7a5430'], speed: 2 },
+  Elephant: { tall: 3.2, L: 3.4, W: 1.9, B: 2, H: 1.5, t: 0.5, neck: [0.5, 0.9], head: [1.05, 0.9], col: '#8a8683', trunk: 1, ears: [1.1, '#7a7673'], speed: 1.2 },
+  Giraffe: { tall: 3.0, L: 2.2, W: 0.9, B: 1.2, H: 2.2, t: 0.2, neck: [2.6, 0.3], head: [0.42, 0.8], col: '#d39a4e', spots: '#8a5327', speed: 1.4 },
+  Zebra: { tall: 1.3, L: 1.8, W: 0.65, B: 0.85, H: 0.95, t: 0.16, neck: [0.8, 0.6], head: [0.34, 0.9], col: '#efeae2', stripes: '#26231f', speed: 1.6 },
+  Lion: { tall: 1.1, L: 1.7, W: 0.55, B: 0.65, H: 0.7, t: 0.17, neck: [0.3, 0.8], head: [0.38, 0.5], col: '#c99a55', mane: '#7a4a22', speed: 1.1 },
+  Camel: { tall: 1.9, L: 2.2, W: 0.85, B: 1, H: 1.4, t: 0.2, neck: [1.2, 0.6], head: [0.36, 0.9], col: '#c49a62', hump: 1, speed: 1 },
+  Deer: { tall: 1.2, L: 1.5, W: 0.5, B: 0.6, H: 0.9, t: 0.12, neck: [0.7, 0.45], head: [0.27, 0.9], col: '#9a6a3e', antlers: 0.8, speed: 1.5 },
+  Reindeer: { tall: 1.1, L: 1.7, W: 0.6, B: 0.75, H: 0.85, t: 0.14, neck: [0.6, 0.7], head: [0.3, 0.9], col: '#8d8071', antlers: 1.1, speed: 1.2 },
+  Cow: { tall: 1.45, L: 2, W: 0.85, B: 1, H: 0.75, t: 0.18, neck: [0.4, 0.9], head: [0.42, 0.7], col: '#f1ece4', spots: '#3a2d27', horns: 0.25, speed: 0.7 },
+  Horse: { tall: 1.6, L: 2, W: 0.7, B: 0.9, H: 1.1, t: 0.17, neck: [0.95, 0.55], head: [0.36, 1], col: '#7b4b2b', speed: 1.8 },
+  Sheep: { tall: 0.8, L: 1.1, W: 0.7, B: 0.75, H: 0.45, t: 0.11, neck: [0.2, 0.8], head: [0.26, 0.6], col: '#efece4', face: '#3b3632', speed: 0.7 },
+  Bison: { tall: 1.8, L: 2.5, W: 1.1, B: 1.3, H: 0.8, t: 0.22, neck: [0.3, 1.2], head: [0.6, 0.5], col: '#5b3d28', hump: 0.8, horns: 0.3, speed: 1 },
+  'Brown bear': { tall: 1.2, L: 2, W: 0.95, B: 1, H: 0.65, t: 0.28, neck: [0.3, 0.9], head: [0.48, 0.6], col: '#65432b', ears: [0.2, '#523420'], speed: 0.9 },
+  'Polar bear': { tall: 1.4, L: 2.2, W: 1, B: 1, H: 0.75, t: 0.3, neck: [0.5, 0.9], head: [0.44, 0.7], col: '#f2efe4', ears: [0.18, '#e2ddcc'], speed: 0.9 },
+  Llama: { tall: 1.15, L: 1.2, W: 0.55, B: 0.65, H: 0.8, t: 0.14, neck: [0.9, 0.15], head: [0.26, 0.8], col: '#e8dcc6', ears: [0.2, '#cfc0a4'], speed: 1 },
+  Tiger: { tall: 1.0, L: 1.8, W: 0.55, B: 0.65, H: 0.7, t: 0.18, neck: [0.3, 0.8], head: [0.38, 0.5], col: '#e0852f', stripes: '#241a14', speed: 1.1 },
+  Dog: { tall: 0.6, L: 0.8, W: 0.28, B: 0.32, H: 0.38, t: 0.08, neck: [0.2, 0.5], head: [0.2, 0.8], col: '#a87a4a', ears: [0.12, '#7a5430'], speed: 2 },
 };
 const OTHERS = ['Kangaroo', 'Penguin', 'Whale', 'Dolphin', 'Bird', 'Human'];
 export const SPECIES = [...Object.keys(QUADS), ...OTHERS];
@@ -69,14 +69,14 @@ function templates(scene) {
     if (q.stripes) for (let i = -3; i <= 4; i++) { const k = Math.sqrt(Math.max(0.1, 1 - (i / 5.2) ** 2)); p.push(ball(q.W * k * 1.03, q.B * k * 1.03, 0.07, 0, y, i * q.L * 0.115, q.stripes)); }
     if (q.spots) for (let i = 0; i < 14; i++) { const a = i * 2.4, z = (i / 13 - 0.5) * q.L * 0.75, k = Math.sqrt(1 - (z / q.L * 1.5) ** 2) * 0.47, sx = Math.sin(a), sy = Math.cos(a) * 0.75 + 0.25; p.push(ball(q.L * 0.13, q.L * 0.13, q.L * 0.14, sx * q.W * k, y + sy * q.B * k, z, q.spots)); }
     const x = q.W * 0.3, f = q.L * 0.32, legs = [[-x, f, 0], [x, f, Math.PI], [-x, -f, Math.PI], [x, -f, 0]]; if (q.six) legs.push([-x * 1.1, 0, 1.5], [x * 1.1, 0, 4.6]);
-    return { body: done(p), leg: legOf(q.H + q.B * 0.12, q.t, face), legs, H: q.H + q.B * 0.12, speed: q.speed, r: q.L * 0.6 };
+    return { body: done(p), leg: legOf(q.H + q.B * 0.12, q.t, face), legs, H: q.H + q.B * 0.12, speed: q.speed, r: q.L * 0.6, k: q.tall ? q.tall / (q.H + q.B * 0.95) : 1 };
   }
   // Standing on two legs: people.
   function biped({ skin, top, trousers, hs = 0.3, H = 0.85, tall = 0.62, eye = '#1b1b1b', es = 0.05, hair, alien }) {
     const s = H + tall, p = [rod(tall, 0.34, 0.46, 0, H + tall / 2, 0, top), rod(0.14, 0.13, 0.13, 0, s + 0.05, 0, skin), ball(hs * (alien ? 1.15 : 0.9), hs * 1.15, hs, 0, s + 0.1 + hs * 0.55, 0, skin), ...eyes(es, hs * 0.22, s + 0.14 + hs * 0.55, hs * 0.46, eye)];
     for (const q of [-1, 1]) p.push(rod(0.62, 0.09, 0.13, q * 0.3, H + tall * 0.55, 0, top, 0, q * 0.12), ball(0.11, 0.13, 0.11, q * 0.34, H + tall * 0.02, 0, skin));
     if (hair) p.push(ball(hs * 0.98, hs * 0.8, hs * 1.05, 0, s + 0.17 + hs * 0.62, -0.03, hair)); if (alien) for (const q of [-1, 1]) p.push(rod(0.3, 0.03, 0.02, q * 0.12, s + 0.2 + hs * 1.15, 0, skin, 0, -q * 0.4), ball(0.08, 0.08, 0.08, q * 0.18, s + 0.35 + hs * 1.15, 0, eye));
-    return { body: done(p), leg: legOf(H, 0.15, trousers), legs: [[-0.11, 0, 0], [0.11, 0, Math.PI]], H, speed: 1.2, r: 0.4, biped: true };
+    return { body: done(p), leg: legOf(H, 0.15, trousers), legs: [[-0.11, 0, 0], [0.11, 0, Math.PI]], H, speed: 1.2, r: 0.4, biped: true, k: alien ? 1 : 0.88 }; // 1.55 to 1.9 m tall
   }
   const make = {
     Human: () => biped({ ...pick([{ top: '#c8503a', hair: '#3a2a1e' }, { top: '#3a6ea8', hair: '#1c1613' }, { top: '#e0b13e', hair: '#7a4a22' }, { top: '#4c8a5a', hair: '#26201c' }]), skin: pick(['#f0c8a4', '#c68a5e', '#8a5a3c', '#5e3b28']), trousers: '#36404e' }),
@@ -96,7 +96,7 @@ export class Life {
   _one(name, body, dir) {
     const t = this.t(name), root = new TransformNode(name, this.scene), b = t.body.createInstance('b'); b.parent = root; b.isPickable = false; if (t.swim) b.layerMask = 0x1fffffff; root.rotationQuaternion = new Quaternion();
     const legs = t.legs.map(([x, z, ph]) => { const l = t.leg.createInstance('l'); l.parent = root; l.position.set(x, t.H, z); l.isPickable = false; if (t.fly && ph) l.rotation.y = Math.PI; return { l, ph }; });
-    const g = body.ground(dir); return { t, name, root, b, legs, dir, r: g.r, n: g.n, liquid: g.liquid, head: flat(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), dir).normalize(), v: 0, goal: 0, wait: rnd(0, 4), ph: rnd(0, 6), size: rnd(0.88, 1.1), alt: 0 };
+    const g = body.ground(dir); return { t, name, root, b, legs, dir, r: g.r, n: g.n, liquid: g.liquid, head: flat(new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), dir).normalize(), v: 0, goal: 0, wait: rnd(0, 4), ph: rnd(0, 6), size: rnd(0.9, 1.1) * (t.k ?? 1), alt: 0 };
   }
 
   spawn(name, body, centre, n) {

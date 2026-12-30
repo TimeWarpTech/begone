@@ -49,6 +49,7 @@
       <button class="stick c4" data-go="hangar"><i>✦</i><span>Hangar</span></button>
     </nav>
     <nav class="plates">
+      <button data-go="person">Character</button>
       <button data-go="extras">Extras</button>
       <button data-go="controls">Controls</button>
       <button data-go="settings">Options</button>
@@ -65,6 +66,7 @@
         <button id="pausemap">Map</button>
         <button data-go="garage">Vehicles</button>
         <button data-go="hangar">Hangar</button>
+        <button data-go="person">Character</button>
         <button data-go="extras">Extras</button>
         <button data-go="controls">Controls</button>
         <button data-go="settings">Options</button>
@@ -82,7 +84,16 @@
     <h2>Hangar</h2>
     <h3>Ship</h3><div id="fleet" class="chips"></div><p id="shipabout"></p><div id="shipstats"></div>
     <h3>Paint</h3><div id="paints" class="chips"></div>
+    <button class="back">Back</button>
+  </section>
+  <section id="s-person" hidden>
+    <h2>Character</h2>
+    <h3>Height</h3><label id="p-tallrow"><input type="range" id="p-tall" step="1" aria-label="Height"><b id="p-tallText"></b></label>
+    <h3>Gender</h3><div id="p-build" class="chips"></div>
+    <h3>Skin</h3><div id="p-skin" class="chips"></div>
+    <h3>Hair</h3><div id="p-hair" class="chips"></div><div id="p-haircolour" class="chips"></div>
     <h3>Suit</h3><div id="suits" class="chips"></div>
+    <h3>Helmet</h3><div id="p-helmet" class="chips"></div>
     <button class="back">Back</button>
   </section>
   <section id="s-extras" hidden>

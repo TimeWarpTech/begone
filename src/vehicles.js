@@ -10,14 +10,17 @@ const turn = (v, u, a) => v.applyRotationQuaternion(Quaternion.RotationAxis(u, a
 // Speeds in m/s, accelerations in m/s². R: tightest turn in metres. w: half width. mu: grip. off: how well it copes off the road. cam: camera height and distance.
 export const TYPES = {
   car: { name: 'Car', kind: 'ground', max: 45, boost: 62, acc: 6.5, brake: 10, R: 5.5, w: 1.05, mu: 0.95, off: 0.6, roll: 0.012, drag: 0.0011, cam: [2.5, 7.5], len: 4.4, wheel: 0.34, engine: 1 },
-  moto: { name: 'Motorcycle', kind: 'ground', max: 52, boost: 78, acc: 9, brake: 9.5, R: 3.6, w: 0.45, mu: 1, off: 0.6, roll: 0.012, drag: 0.0012, lean: 1, cam: [2.2, 5.5], len: 2.2, wheel: 0.33, engine: 1, seat: [0, -0.02, -0.25], pose: 'ride' },
-  bike: { name: 'Bicycle', kind: 'ground', max: 9, boost: 15, acc: 2.4, brake: 6, R: 2.4, w: 0.35, mu: 0.9, off: 0.75, roll: 0.006, drag: 0.004, lean: 1, hop: 2.4, cam: [2.1, 4.8], len: 1.8, wheel: 0.35, seat: [0, 0.12, -0.3], pose: 'pedal' },
-  skate: { name: 'Skateboard', kind: 'ground', max: 6.5, boost: 11, acc: 2.6, brake: 4, R: 1.8, w: 0.35, mu: 0.8, off: 0.3, roll: 0.012, drag: 0.005, lean: 0.6, hop: 3, cam: [2.2, 4.6], len: 0.9, wheel: 0.04, seat: [0, 0.14, 0], pose: 'stand' },
-  boat: { name: 'Boat', kind: 'ground', water: true, max: 18, boost: 30, acc: 4, brake: 3, R: 9, w: 1.3, mu: 0.6, off: 1, roll: 0.02, drag: 0.004, lean: 0.35, cam: [3, 9], len: 6, wheel: 1, engine: 1, seat: [0, 0.35, -0.9], pose: 'stand' },
+  moto: { name: 'Motorcycle', kind: 'ground', max: 52, boost: 78, acc: 9, brake: 9.5, R: 3.6, w: 0.45, mu: 1, off: 0.6, roll: 0.012, drag: 0.0012, lean: 1, cam: [2.2, 5.5], len: 2.2, wheel: 0.33, engine: 1, seat: [0, 0, 0], pose: 'ride' },
+  bike: { name: 'Bicycle', kind: 'ground', max: 9, boost: 15, acc: 2.4, brake: 6, R: 2.4, w: 0.35, mu: 0.9, off: 0.75, roll: 0.006, drag: 0.004, lean: 1, hop: 2.4, cam: [2.1, 4.8], len: 1.8, wheel: 0.35, seat: [0, 0, 0], pose: 'pedal' },
+  skate: { name: 'Skateboard', kind: 'ground', max: 6.5, boost: 11, acc: 2.6, brake: 4, R: 1.8, w: 0.35, mu: 0.8, off: 0.3, roll: 0.012, drag: 0.005, lean: 0.6, hop: 3, cam: [2.2, 4.6], len: 0.9, wheel: 0.04, seat: [0, 0.13, 0], pose: 'stand' },
+  boat: { name: 'Boat', kind: 'ground', water: true, max: 18, boost: 30, acc: 4, brake: 3, R: 9, w: 1.3, mu: 0.6, off: 1, roll: 0.02, drag: 0.004, lean: 0.35, cam: [3, 9], len: 6, wheel: 1, engine: 1, seat: [0, 0.6, -0.9], pose: 'stand' },
   plane: { name: 'Plane', kind: 'plane', max: 95, boost: 95, acc: 9, stall: 27, w: 4.2, cam: [3.4, 14], len: 8, engine: 1 },
   heli: { name: 'Helicopter', kind: 'hover', max: 60, boost: 85, climb: 11, yaw: 1.3, resp: 0.8, w: 2.6, cam: [3.6, 14], len: 9, engine: 1 },
-  balloon: { name: 'Hot-air balloon', kind: 'hover', max: 5, boost: 9, climb: 4.5, yaw: 0.5, resp: 0.35, w: 1.2, cam: [6, 24], len: 2, seat: [0, 0.25, 0], pose: 'stand' },
+  balloon: { name: 'Hot-air balloon', kind: 'hover', max: 5, boost: 9, climb: 4.5, yaw: 0.5, resp: 0.35, w: 1.2, cam: [6, 24], len: 2, seat: [0, 0.17, 0], pose: 'stand' },
 };
+
+/** Metres of the real ones: a Cessna 172 (span), a balloon for four people (width of the envelope), a Robinson R44 (rotor). */
+export const REAL = { plane: 11, balloon: 16.5, heli: 10 };
 
 function build(scene, type) {
   const root = new TransformNode('ride-' + type, scene), M = {}, m = (n, c, o) => (M[n + c] ??= mat(scene, 'ride' + n, c, o)), out = { root, wheels: [], front: [], spin: [] };
@@ -50,12 +53,15 @@ function build(scene, type) {
     wheel(0.2, 0.12, 0, 2.2, true); rod(0.7, 0.07, steel, 0, 0.6, 2.2); box(3.2, 0.08, 0.8, c, 0, 1.4, -3.6); const fin = box(0.09, 1.3, 0.9, red, 0, 2, -3.65); fin.rotation.x = -0.3; const prop = new TransformNode('prop', scene); prop.parent = root; prop.position.set(0, 1.25, 2.95); box(0.14, 1.9, 0.05, dark, 0, 0, 0, prop); ball(0.32, 0.32, 0.4, red, 0, 0, 0, prop); out.spin.push([prop, 'z', 30]);
   } else if (type === 'heli') {
     const c = m('paint', '#ffc21a', { spec: 0.4 }); ball(2, 2.05, 3.6, c, 0, 1.6, 0.6); ball(1.85, 1.6, 2, glass, 0, 1.72, 1.55); rod(4.6, 0.55, c, 0, 1.95, -3, -Math.PI / 2, 0, root, 0.2); const fin = box(0.1, 1.5, 0.7, c, 0, 2.5, -5.1); fin.rotation.x = -0.4; box(1.5, 0.07, 0.45, c, 0, 2, -4.4); rod(0.8, 0.18, steel, 0, 2.85, 0.2); for (const s of [-1, 1]) { rod(3.4, 0.09, dark, s * 1, 0.06, 0.5, Math.PI / 2); for (const z of [-0.5, 1.4]) rod(0.75, 0.07, dark, s * 0.85, 0.38, z, 0, s * 0.4); }
-    const top = new TransformNode('rotor', scene); top.parent = root; top.position.set(0, 3.25, 0.2); box(9.6, 0.05, 0.28, dark, 0, 0, 0, top); box(0.28, 0.05, 9.6, dark, 0, 0, 0, top); out.spin.push([top, 'y', 26]); const back = new TransformNode('rotor', scene); back.parent = root; back.position.set(0.16, 2.6, -5.2); box(0.04, 1.6, 0.14, dark, 0, 0, 0, back); out.spin.push([back, 'x', 38]);
+    const top = new TransformNode('rotor', scene); top.parent = root; top.position.set(0, 3.25, 0.2); box(10, 0.05, 0.28, dark, 0, 0, 0, top); box(0.28, 0.05, 10, dark, 0, 0, 0, top); out.spin.push([top, 'y', 26]); const back = new TransformNode('rotor', scene); back.parent = root; back.position.set(0.16, 2.6, -5.2); box(0.04, 1.6, 0.14, dark, 0, 0, 0, back); out.spin.push([back, 'x', 38]);
   } else {
     const wick = m('wick', '#8a5f35'), cols = ['#d92f8a', '#ff8a1e', '#ffc21a', '#8e3bc4', '#2980b9', '#c0392b']; for (const [w, d, x, z] of [[1.5, 0.08, 0, 0.75], [1.5, 0.08, 0, -0.75], [0.08, 1.5, 0.75, 0], [0.08, 1.5, -0.75, 0]]) box(w, 1, d, wick, x, 0.6, z); box(1.5, 0.1, 1.5, wick, 0, 0.12, 0);
     for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) rod(3.2, 0.04, dark, x * 1.4, 2.6, z * 1.4, z * 0.25, -x * 0.25); for (let i = 0; i < 12; i++) { const g = put(MeshBuilder.CreateLathe('p', { shape: [[1.2, 0], [2.6, 1.6], [4.6, 4], [5.5, 6.6], [5.2, 9], [3.6, 11], [1.4, 12], [0, 12.2]].map(([x, y]) => new Vector3(x, y, 0)), tessellation: 3, arc: 1 / 12, closed: false, sideOrientation: Mesh.DOUBLESIDE }, scene), m('gore', cols[i % 6], { spec: 0.05 }), 0, 4, 0); g.rotation.y = i * Math.PI / 6; }
     out.fire = rod(1.5, 0.1, m('fire', '#000000', { emit: '#ffb347' }), 0, 3.6, 0, 0, 0, root, 0.55); out.fire.setEnabled(false);
   }
+  // Built a little too small: brought to the size of the real thing (REAL).
+  if (type === 'plane') { const k = 11 / 10.1; for (const q of root.getChildren()) { q.position.scaleInPlace(k); q.scaling.scaleInPlace(k); } }
+  if (type === 'balloon') for (const q of root.getChildMeshes()) if (/^ridegore/.test(q.material?.name)) { q.scaling.setAll(16.5 / 12.27); q.position.y = 3.6; }
   root.rotationQuaternion = new Quaternion(); root.getChildMeshes().forEach((q) => { q.isPickable = false; q.receiveShadows = true; }); return out;
 }
 
@@ -129,9 +135,11 @@ export class Vehicle {
 
   /** Puts the rider's arms and legs in place. Returns the seat, or null when the rider is hidden inside. */
   seat(astro, t) {
-    const { T } = this; if (!T.seat) return null; const [l, a] = [astro.legs, astro.arms];
-    if (T.pose === 'ride') { l[0].rotation.x = l[1].rotation.x = -1.05; a[0].rotation.x = a[1].rotation.x = -1.15; } else if (T.pose === 'pedal') { const c = this.cad ?? 0; l[0].rotation.x = -0.75 + Math.sin(c) * 0.4; l[1].rotation.x = -0.75 - Math.sin(c) * 0.4; a[0].rotation.x = a[1].rotation.x = -1.0; }
-    else { const push = this.type === 'skate' && this.pushing ? Math.sin(t * 6) * 0.5 : 0; l[0].rotation.x = 0.12; l[1].rotation.x = -0.12 + push; const held = this.type === 'skate' ? 0 : -0.9; a[0].rotation.x = held; a[1].rotation.x = held; }
+    const { T } = this; if (!T.seat) return null; const c = this.cad ?? 0, reach = (y) => Math.min(y, astro.size.hip * 0.98 + 0.12); // short legs: a lower saddle
+    if (T.pose === 'ride') return astro.sit([1.0, -0.28], [[0.38, -0.12], [0.38, -0.12]], [1.13, 0.48], 0.62);
+    if (T.pose === 'pedal') { const foot = (a) => [0.32 + Math.cos(a) * 0.17, -0.08 + Math.sin(a) * 0.17]; return astro.sit([reach(1.0), -0.3], [foot(c), foot(c + Math.PI)], [0.99, 0.35], 0.62); }
+    const push = this.type === 'skate' && this.pushing ? Math.sin(t * 6) * 0.5 : 0, held = this.type === 'skate' ? 0 : -0.8, bend = this.type === 'skate' ? 0.35 : 0.05;
+    astro.pose({ legs: [0.1 - bend, -0.1 - bend + push], knees: [bend * 1.6, bend * 1.6], arms: [held, held], elbows: [-0.5, -0.5], lean: bend * 0.4, drop: bend * 0.12 });
     return new Vector3(...T.seat);
   }
 }

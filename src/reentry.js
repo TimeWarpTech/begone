@@ -2,6 +2,7 @@
 // Ship frame: +Z nose, +Y up (shipLayout.js). World frame: the game's, +Y the north pole, longitude 0 at +X, east at longitude 0 is +Z.
 // Approximations: Sutton-Graves stagnation heating with a mixed coefficient, Billig's correlations for the bow shock, speed thresholds in
 // place of real gas chemistry, a lumped thermal node per hull patch. It aims to behave right, not to size a heat shield.
+import { JETS as BANDS, jetAt } from './storms.js';
 import { AIRS, GASES } from './air.js';
 import { rateOf } from './spin.js';
 import { skin, at, STATIONS, wingPoint, finPoint } from './shipLayout.js';
@@ -41,8 +42,8 @@ const JETS = {
   Venus: [[0, 0], [10, -8], [30, -40], [50, -70], [65, -100], [90, -60], [110, -30]],
   Earth: [[0, 0], [5, 12], [11, 30], [20, 8], [50, 45], [65, 60], [90, 10]],
   Mars: [[0, 0], [10, 20], [40, 60], [80, 80]],
-  Jupiter: [[-100, 100], [0, 100], [200, 40]], Saturn: [[-100, 350], [0, 350], [300, 150]],
-  Uranus: [[-100, 150], [0, 150], [200, 80]], Neptune: [[-100, -350], [0, -350], [200, -150]],
+  // The giants have many jets side by side (storms.js). Here only how much of them is left at a height: 1 = all.
+  Jupiter: [[0, 1], [200, 0.4]], Saturn: [[0, 1], [300, 0.43]], Uranus: [[0, 1], [200, 0.53]], Neptune: [[0, 1], [200, 0.43]],
 };
 
 /**
@@ -63,7 +64,7 @@ export function planetAir(def, over = {}) {
     name: def.name, R: def.R, gravity: def.gravity, gases, molar, gamma: 1 + 1 / cv, heatK,
     top: def.atmo?.top ? def.atmo.top * 1000 * 1.3 : H * 16, rho0: base.rho, T0: base.T, scaleHeight: H,
     model: def.air ? 'body' : over.layers ? 'layers' : 'exponential', air: def.air, layers: null,
-    rotation: rateOf(def), airRotation: 0, windProfile: JETS[def.name] ?? [[0, 0]], heatScale: 1, // airRotation: extra turn of the whole air, rad/s
+    rotation: rateOf(def), airRotation: 0, windProfile: JETS[def.name] ?? [[0, 0]], bands: BANDS[def.name] ? def.name : null, heatScale: 1, // airRotation: extra turn of the whole air, rad/s
     palette: PALETTES[def.name] ?? paletteOf(gases),
     ...over,
   };
@@ -89,7 +90,7 @@ const table = (rows, x) => { let i = 0; while (i < rows.length - 1 && x > rows[i
  */
 export function atmosphereVelocity(cfg, up, h, { localWind = null, frame = 'ground', localTop = 11000 } = {}) {
   const east = [-up[2], 0, up[0]], cos = Math.hypot(up[0], up[2]), e = cos > 1e-6 ? mul(east, 1 / cos) : [0, 0, 0];
-  let v = mul(e, table(cfg.windProfile, h / 1000) * cos);
+  let v = mul(e, table(cfg.windProfile, h / 1000) * (cfg.bands ? jetAt(cfg.bands, Math.atan2(up[1], cos) * 57.29578) : cos));
   v = add(v, mul(e, cfg.airRotation * (cfg.R + h) * cos));
   if (localWind) v = add(mul(localWind, 1 - smooth(localTop * 0.6, localTop, h)), mul(v, smooth(localTop * 0.6, localTop, h)));
   if (frame === 'inertial') v = add(v, mul(e, cfg.rotation * (cfg.R + h) * cos));

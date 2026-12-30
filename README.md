@@ -151,3 +151,5 @@ The code of Be Gone has the MIT license, see `LICENSE`. That covers only the cod
 - Volcanoes: Global Volcanism Program, Smithsonian Institution, https://volcano.si.edu
 - Buildings, roads, water and parks: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - Street details and roof shapes: the same data, asked from [overpass.private.coffee](https://overpass.private.coffee) and [VK Maps](https://maps.vk.com/osm/tools/overpass/), two shared servers open to any project. Each piece of the map is asked once and kept in the browser for 90 days. If the game gets many players, run your own Overpass server and put it in `src/city/detail.js`.
+
+Seafloor data and their licences: [docs/data-sources.md](docs/data-sources.md).

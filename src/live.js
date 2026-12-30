@@ -114,6 +114,7 @@ export class Sea {
   }
   /** Lifts a spot on flat water to the wave there. Waves get lower where it is shallow. */
   lift(g, d) {
+    if (this.near?.lift(g, d)) { if (this.ripples?.list.length) g.r += this.ripples.height(d.scale(g.r)); return g; }
     const stirred = this.ripples?.list.length; if (!this.live && !stirred) return g; const p = d.scale(g.r), away = Vector3.Distance(p, this.cam); if (away > 700) return g; const H = this.w.reduce((s, w) => s + w.a, 0), deep = Math.min(1, Math.max(0, (-unpack(this.home.terrain.height(d.x, d.y, d.z)) - 1) / (H * 2 + 1))), t = Math.min(1, Math.max(0, (700 - away) / 450)), f = deep * this.k * this.calm * t * t * (3 - 2 * t);
     let h = 0; const n = d.clone(); for (const w of this.w) { if (!w.a) continue; const q = (w.k * dot(w.D, p) - w.o * this.t) % (2 * Math.PI); h += w.a * f * Math.sin(q); n.subtractInPlace(w.D.scale(w.a * w.k * f * Math.cos(q))); } if (stirred) { const under = Math.min(1, Math.max(0, -unpack(this.home.terrain.height(d.x, d.y, d.z)) - 1)); h += this.ripples.height(p) * under * t * t * (3 - 2 * t); }
     g.r += h; g.n = n.normalize(); return g;

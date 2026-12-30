@@ -55,12 +55,12 @@ export class Underwater {
    * engine: Babylon engine (WebGL2). options: seed, medium (name or object of optics.medium), depth (usual depth of the sand, m),
    * origin [x, z] (planet metres of the local frame), state (sea state of the ocean spec), quality ('low'...'ultra'), onMedium (sound hook).
    */
-  constructor(engine, { seed = 1, medium = 'clear', depth = 11, origin = [0, 0], state = { height: 0.9, period: 7, dir: 0.3, windSpeed: 4, windDir: 0.5 }, quality = 'high', onMedium } = {}) {
+  constructor(engine, { seed = 1, medium = 'clear', depth = 11, origin = [0, 0], floor = null, state = { height: 0.9, period: 7, dir: 0.3, windSpeed: 4, windDir: 0.5 }, quality = 'high', onMedium } = {}) {
     this.engine = engine; this.Q = { ...LEVELS[quality] }; this.seed = seed; this.onMedium = onMedium;
     this.m = typeof medium === 'string' ? makeMedium(medium) : medium;
     const scene = this.scene = new Scene(engine); scene.skipPointerMovePicking = true; scene.autoClear = false;
     this.camera = new FreeCamera('uwCam', new Vector3(0, -3, 0), scene); this.camera.minZ = 0.12; this.camera.maxZ = 2000; scene.activeCamera = this.camera;
-    this.reef = makeReef(seed, { depth, origin });
+    this.reef = makeReef(seed, { depth, origin, floor });
     // the sea over it
     this.sea = makeSea(state, seed, { gamma: 0.78 }); this.sea.origin = [...origin];
     const n = 33, cell = 16, data = new Float32Array(n * n), x0 = -256, z0 = -256;
@@ -283,7 +283,7 @@ export class Underwater {
     }
     this.last = body ? { x: body.x, y: body.y, z: body.z } : null;
     packField(this.field, this.fieldData);
-    let from = performance.now(); this._stream(eye, this.forward, this.chunks.size ? 1 : 99); this.ms.stream = performance.now() - from;
+    let from = performance.now(); this._stream(eye, this.forward, this.chunks.size ? 1 : this.first ?? 99); this.ms.stream = performance.now() - from;
     from = performance.now(); this.school.centre = [eye.x, -this.reef.depth / 2, eye.z]; this.school.step(dt, t, body ? [body.x, body.y, body.z] : null); this._moveFish(); this._moveJellies(); this._silting(dt); this.ms.life = performance.now() - from;
     this._light(dt, env);
   }

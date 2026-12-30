@@ -7,7 +7,7 @@ const DEG = Math.PI / 180, COM = [0, -0.3, -4.6], CANT = 0.42;
 const surface = (id, area, pos, normal, o = {}) => ({ id, area, pos, normal, chord: [0, 0, 1], incidence: 0, stall: 22, slope: 2.8, cd0: 0.008, induced: 0.12, cm0: 0, control: null, tau: 0.55, limit: 25, wake: 0, ...o });
 const pair = (id, area, [x, y, z], o = (s) => ({})) => [-1, 1].map((s) => surface(id + (s < 0 ? 'L' : 'R'), area, [s * x, y, z], [0, 1, 0], o(s)));
 const fin = (s) => surface('fin' + (s < 0 ? 'L' : 'R'), 19, [s * 3.2, 4.1, -11], [Math.cos(CANT), -s * Math.sin(CANT), 0], { slope: 2.4, stall: 24, control: 'rudder', tau: 0.45, sign: 1 });
-const main = (id, x, y) => ({ id, group: 'main', pos: [x, y, DIM.tail - 0.5], dir: [0, 0, 1], maxThrust: 400e3, tau: 0.35, rate: 1.2, isp: 3500, min: 0, gimbal: 8 * DEG });
+const main = (id, x, y) => ({ id, group: 'main', pos: [x, y, DIM.tail - 0.5], dir: [0, 0, 1], maxThrust: 1.6e6, tau: 0.25, rate: 2, isp: 14000, min: 0, gimbal: 8 * DEG });
 const lift = (id, x, y, z, maxThrust) => ({ id, group: 'lift', pos: [x, y, z], dir: [0, 1, 0], maxThrust, tau: 0.12, rate: 5, isp: 2500, min: 0, gimbal: 15 * DEG });
 const rcs = (id, pos, dir, maxThrust) => ({ id, group: 'rcs', pos, dir, maxThrust, tau: 0.04, rate: 25, isp: 900, min: 0, gimbal: 0 });
 

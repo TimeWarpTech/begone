@@ -20,6 +20,8 @@ import { Giant, Star, Hole, DeepSky } from './space.js';
 import { Ice, Lights, Sea } from './live.js';
 import { Bore, digSpeed, inside as earthInside } from './deep.js';
 import { BOTH, Ocean, SEA_CRUISE, SEA_FAST, WET, light as seaLight, pressure as seaPressure, warmth as seaWarmth, zone as seaZone } from './ocean.js';
+import { NearSea } from './nearSea.js';
+import { Dive } from './dive.js';
 import { Rails } from './rails.js';
 import { FAR, live, ringTexture, shader, auroraMaterial, earthAir, setAir, setLite, wantMap } from './shaders.js';
 import { Q, World, LEVELS, use, guess, Governor } from './quality.js';
@@ -37,6 +39,7 @@ import { into, outOf, rateOf } from './spin.js';
 import { pad, thumbs, touch } from './touch.js';
 import { follow, glide, lead, loose, recount, shown, sunSpeed, turnSpeed, unturn } from './frame.js';
 import { planetAir, atmosphereVelocity, ReentrySim } from './reentry.js';
+import { fastDrive } from './flight/drive.js';
 import { createPilot } from './flight/pilot.js';
 import { createFlightDebug } from './flight/debug.js';
 import { ReentryFx } from './reentryFx.js';
@@ -146,7 +149,9 @@ systems[1].forEach((b) => b.setActive(false));
 const home = byName('Earth'), elevation = new Elevation(pool, store), photos = new Photos(scene); home.elevation = elevation; const START = lonLat(origin[1], origin[2]);
 home.materials.forEach((m) => photos.layers.forEach((l, i) => m.setTexture('uS' + i, l.t)));
 const photoMats = [...home.materials], city = new City(scene, home, pool, elevation); home.materials.push(...city.materials); city.photo = (x, y) => photos.pixels(x, y); const streets = city.streets = new Streets(scene, photoMats), tunnels = new Tunnels(scene, home, city, elevation, photoMats);
-const sea = new Sea(home, photoMats), seaIce = sea.ice = new Ice(scene, photoMats); { const flat = home.ground.bind(home); home.ground = (d) => { const g = flat(d); return g.liquid ? sea.ground(g, d) : g; }; } // boats, swimmers and ships ride the waves
+const sea = new Sea(home, photoMats), seaIce = sea.ice = new Ice(scene, photoMats);
+// The sea near the camera, on the real coast (nearSea.js). ?flatsea leaves it out.
+const nearSea = new NearSea(scene, home, sea, [home.materials, photoMats]); nearSea.off = new URLSearchParams(location.search).has('flatsea'); sea.near = nearSea; { const flat = home.ground.bind(home); home.ground = (d) => { const g = flat(d); return g.liquid ? sea.ground(g, d) : g; }; } // boats, swimmers and ships ride the waves
 /** Where something at radius `r` would stand: the ground, or the roof under it. */
 const standOn = (P, d, r, walks) => { const g = P.ground(d); if (P !== home) return g; if (walks) { const t = tunnels.at(d, r); if (t && (t.open || r < g.r - 1)) return { r: t.r, n: t.n, liquid: false, roof: true, tunnel: t }; } const top = city.roof(d, r); if (top > g.r) return { r: top, n: d.clone(), liquid: false, roof: true }; if (!g.liquid && streets.kind(d) === 2) g.liquid = true; return g; };
 /** Buildings push things out of their walls, but not something driving underneath them. */
@@ -227,6 +232,8 @@ let target = byName('Moon');
 // The ship flies by forces (src/flight). The old direct steering is left for warp, the autopilot, digging, diving and between the stars; ?arcade keeps it everywhere.
 const pilot = createPilot(ship), flightDebug = createFlightDebug(), ARCADE = new URLSearchParams(location.search).has('arcade'); ship.phys = false; ship.off = false;
 const bore = new Bore(scene), ocean = new Ocean(scene, home, sea), DRYEYE = camera.layerMask;
+// Diving near the coast shows the reef (dive.js). ?noreef keeps the plain sea floor.
+ocean.near = nearSea; const diving = new Dive(engine, home, ocean, nearSea); diving.off = new URLSearchParams(location.search).has('noreef');
 
 // Speed streaks and, near Saturn's rings, drifting ice.
 const motesMesh = (name, n, color, alpha, size) => { const m = MeshBuilder.CreateIcoSphere(name, { radius: 0.5, subdivisions: 1 }, scene), buf = new Float32Array(n * 16); m.material = mat(scene, name, alpha < 1 ? '#000000' : color, alpha < 1 ? { emit: color, alpha } : { spec: 0.3 }); m.alwaysSelectAsActiveMesh = true; m.thinInstanceSetBuffer('matrix', buf, 16, false); const r = rng(n); return { m, buf, size, pts: Array.from({ length: n }, () => [r(), r(), r(), r()]) }; };
@@ -507,7 +514,7 @@ function updateShip(dt, active) {
   hullPhysics(dt, body, ship.h, ship.vel.length()); if (ship.dead) return;
 
   // The invented drives keep their own motion. Everything else goes by forces.
-  const low = ship.alt < GEAR + 3, scripted = ARCADE || sysId || warp || ship.drive || ship.nav || ship.face || ship.auto || rock || wet || ship.dig && body === home && ship.alt < 100 || low && g.liquid && active && key('KeyC') > 0;
+  const low = ship.alt < GEAR + 3, scripted = ARCADE || sysId || warp || ship.drive || ship.nav || ship.face || ship.auto || rock || wet || fastDrive({ body, h: ship.h, alt: ship.alt, boost: active && !!key('ShiftLeft', 'ShiftRight'), off: ship.off }) || ship.dig && body === home && ship.alt < 100 || low && g.liquid && active && key('KeyC') > 0;
   if (!scripted) { fly6(dt, active, body, up, r, g); return; }
   if (ship.phys) { fromForces(); }
 
@@ -1175,7 +1182,9 @@ function step(dt) {
     const eye0 = camAbs.subtract(home.pos), el = eye0.length(), rocky = sunk || !(ship.rock > 0) || mode !== 'ship' ? false : ship.rock > 40 || el < home.ground(eye0.scale(1 / el)).r - 0.5, go = ship.vel.length() > 3 ? ship.vel.normalizeToNew() : nose;
     bore.update(dt, rocky && !wetEye, camera.position, go, Math.abs(dot(go, rot(UP, ship.q))) > 0.95 ? rot(RIGHT, ship.q) : rot(UP, ship.q), ship.vel.length(), ship.rock || 0);
     if (rocky) { const h = smooth(900, 4500, earthInside(ship.rock).T); sunLight.intensity = 0; ambient.diffuse.set(0.45 + h * 0.8, 0.36 + h * 0.5, 0.3 + h * 0.25); ambient.groundColor = ambient.diffuse; ambient.intensity = 1; torch.intensity = 0; }
-    camera.layerMask = wetEye || rocky ? WET : DRYEYE; }
+    camera.layerMask = wetEye || rocky ? WET : DRYEYE;
+    { const f = rot(FWD, ship.q); diving.update(playing ? dt : 0, ship.pos.add(f.scale(DIM.nose)), f, sunk && playing && body === home && !sysId && ship.deep > 2 && !(ship.rock > 0), { sun: sunDir, day: smooth(-0.1, 0.35, mu), clouds: weather.dim ?? 0, lamp: ship.deep > 25 || mu < 0 }); }
+    const sky2 = ambient.diffuse, s = sunLight.intensity * 2.2; nearSea.update(playing || !started ? dt : 0, camAbs, focus, body === home && !sysId && !wetEye && !rocky, { sun: seen, sunColor: [sunLight.diffuse.r * s, sunLight.diffuse.g * s, sunLight.diffuse.b * s], skyTop: [sky2.r * 0.25, sky2.g * 0.45, sky2.b * 0.9], skyHorizon: [sky2.r * 0.7, sky2.g * 0.85, sky2.b * 1.1] }); }
   const forces = ship.phys ? pilot.flight : null, power = (group) => (forces ? forces.engines.reduce((a, e) => (e.group === group ? a + e.throttle : a), 0) / (group === 'main' ? 3 : 4) : 0), mains = power('main');
   const thrust = mode !== 'ship' || ship.landed || ship.dead ? 0 : !forces ? 0.35 + Math.abs(ship.throttle) * 1.6 + ship.boost * 2.2 : mains > 0.01 ? 0.35 + mains * 1.6 + ship.boost * 2.2 : 0;
   shipModel.vtol.forEach((n, i) => { const t = ship.landed || ship.dead || !forces ? 0 : forces.engines.filter((e) => e.group === 'lift')[i].throttle; n.setEnabled(t > 0.02); n.scaling.y = 0.4 + t * 4 * (0.9 + Math.random() * 0.2); });
@@ -1515,9 +1524,9 @@ engine.runRenderLoop(() => {
   if (playing && !document.hidden) { if (opts.quality === 'auto' && !(limit && limit < 60)) governor.frame(gap); } else governor.rest();
   stats.frame(gap, now, opts.hud.stats, opts.quality === 'auto' ? `Automatic (${Q.name})` : opts.quality[0].toUpperCase() + opts.quality.slice(1), scene.getActiveMeshes().length);
   // One mistake in one frame must not stop the picture.
-  try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, (limit ? gap : engine.getDeltaTime()) / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } scene.render(); });
+  try { for (let i = 0; i < test.speed; i++) step(Math.min(0.05, (limit ? gap : engine.getDeltaTime()) / 1000)); } catch (e) { if (!told.has(e.message)) { told.add(e.message); console.error(e); } } if (diving.on) diving.render(); else scene.render(); });
 addEventListener('resize', () => { engine.resize(); applyQuality(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on) pause(); }); // a call or another app
 status('Shaping the ground', 0.7);
 const bootAt = performance.now(), ready = setInterval(() => { $('loadfill').style.transform = `scaleX(${0.7 + 0.3 * home.finest / home.terrain.maxLevel})`; if (home.finest >= home.terrain.maxLevel - 1 && settled || performance.now() - bootAt > 14000) { clearInterval(ready); opened = true; openedAt = performance.now(); clearSpot(); $('play').disabled = false; if (goOn) resume(); else loaded(); } }, 100);
-if (import.meta.env.DEV) window.__game = { pilot, flightDebug, night, flocks, lit, cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };
+if (import.meta.env.DEV) window.__game = { reefDive: diving, nearSea, pilot, flightDebug, night, flocks, lit, cosmos, deep, deepAt, deepTo, jump, moveDeepTo: (p) => { const g = deep.guest.p; deep.body.pos = new Vector3(...p.map((v, i) => (g[i] - v) * LY)).addInPlace(ship.pos); deep.near = null; }, ocean, sunFree, systems, turning, toWorld, useAxes, farLights, Q, World, opts, applyQuality, pipe, sunLight, ice: seaIce, movers, get nearNow() { return nearNow; }, astro, meteors, test, sky, life, craft, clock, elevation, photos, places, store, travel, pause, mark, flatMap, mini, openSpot, city, streets, volcanoes, aurora, lights, lightsNow, sea, signs, shops, tunnels, rails, trains, traffic, parked, weather, get ride() { return ride; }, stopSpot, stopSigns, getIn, jump, spaceMap, callShip, get car() { return car; }, get diving() { return !!dive; }, get started() { return started; }, hourAt, STARTS, ship, player, crystals, scene, engine, camera, keys, look, tangent, Vector3, pool, live, byName, placeNear, lonLat, get bodies() { return bodies; }, get mode() { return mode; }, get warp() { return warp; }, set target(t) { target = byName(t) ?? listed().find((b) => b.name === t) ?? [...spotsOf.values()].flat().find((b) => b.name === t); }, get target() { return target; }, ready: () => home.finest };

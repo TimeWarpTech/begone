@@ -13,7 +13,17 @@ const raw = new Map();
 /** Heights of one tile in metres. The last few are kept, because neighbours need each other's edges. */
 function metres(tpl, z, x, y) {
   const n = 2 ** z; if (y < 0 || y >= n) return Promise.resolve(null); x = (x % n + n) % n; const k = z + '/' + x + '/' + y; let p = raw.get(k); if (p) { raw.delete(k); raw.set(k, p); return p; }
-  p = pixels(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then((d) => { const a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768; return z > 10 ? mend(a, tpl, z, x, y) : a; }); p.catch(() => raw.delete(k)); raw.set(k, p); if (raw.size > 90) raw.delete(raw.keys().next().value); return p;
+  p = pixels(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then(async (d) => { const a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768; if (z > 11) await atSea(a, z, x, y).catch(() => {}); return z > 10 ? mend(a, tpl, z, x, y) : a; }); p.catch(() => raw.delete(k)); raw.set(k, p); if (raw.size > 90) raw.delete(raw.keys().next().value); return p;
+}
+/** Off some coasts the radar data has land where there is open sea: at Copacabana a bank up to 20 m high. The map knows where the ocean is. */
+async function atSea(a, z, x, y) {
+  let low = false; for (let i = 0; i < 65536 && !low; i += 5) low = a[i] < 8; if (!low) return;
+  const l = (await square(z, x, y))?.water; if (!l) return; const on = new Uint8Array(65536);
+  for (let i = 0; i < l.length; i++) { const f = l.feature(i); if (f.type === 3 && f.properties.class === 'ocean') mark(on, f.loadGeometry(), 256 / f.extent, 0, 0, true); }
+  // the outlines of beach and ocean leave slivers between them: low ground within two pixels of the ocean is at the height of the sea
+  const by = reach(on, 256, 4); for (let o = 0; o < 65536; o++) if (!on[o] && by[o] <= 2.3 && a[o] > 0 && a[o] < 2.5) a[o] = 0;
+  // sea inside the outline; on the outline itself at most the height of the sea, so that no thin wall is left standing
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = j * 256 + i; if (on[o] && a[o] > 0 && a[o] < 60) a[o] = (i === 0 || on[o - 1]) && (i === 255 || on[o + 1]) && (j === 0 || on[o - 256]) && (j === 255 || on[o + 256]) ? -1 : 0; }
 }
 /** In parts of the deep ocean the finest maps are broken: exactly 0 m, or deeper than any sea. There the depth comes from a coarser map, which is right. */
 async function mend(a, tpl, z, x, y) {
@@ -111,7 +121,7 @@ async function ground({ tpl, z, x, y }) {
   const near = await Promise.all([-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => (i || j ? metres(tpl, z, x + i, y + j).catch(() => null) : a))));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = i - A, Y = j - A, u = X < 0 ? 0 : X > 255 ? 2 : 1, v = Y < 0 ? 0 : Y > 255 ? 2 : 1, t = near[v * 3 + u]; h[j * W + i] = t ? t[(Y & 255) * 256 + (X & 255)] : a[Math.min(255, Math.max(0, Y)) * 256 + Math.min(255, Math.max(0, X))]; }
   const n = 2 ** z * 256, S = 256 + M * 2, all = await bare(h, W, m, ROCKS.map(([lon, lat, r]) => { const s = Math.sin(lat * Math.PI / 180); return [(lon / 360 + 0.5) * n - x * 256, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y * 256, r]; }).filter((q) => Math.abs(q[0]) < 400 && Math.abs(q[1]) < 400), (tall) => Promise.race([built(tall, W, A, z, x, y), new Promise((r) => setTimeout(r, 7000, null))]), M);
-  if (!M) return { h: all }; const calm = banks(all, S, m, lines), mid = (q) => { const o = new Float32Array(65536); for (let j = 0; j < 256; j++) o.set(q.subarray((j + M) * S + M, (j + M) * S + M + 256), j * 256); return o; }; return { h: mid(all), calm: calm && mid(calm) };
+  if (!M) { await atSea(all, z, x, y).catch(() => {}); return { h: all }; } const calm = banks(all, S, m, lines), mid = (q) => { const o = new Float32Array(65536); for (let j = 0; j < 256; j++) o.set(q.subarray((j + M) * S + M, (j + M) * S + M + 256), j * 256); return o; }; const top = mid(all); await atSea(top, z, x, y).catch(() => {}); return { h: top, calm: calm && mid(calm) };
 }
 onmessage = async ({ data: { id, url, tile } }) => {
   try {

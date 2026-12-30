@@ -70,13 +70,13 @@ export class FlightController {
     } else { out.elevator = stick[0]; out.rudder = -stick[1]; out.aileron = stick[2]; }
 
     // ---- main engines ----
-    for (const e of engines) if (e.group === 'main') { e.command = throttle; e.boost = 1 + 0.5 * clamp(i.boost); e.tiltCommand = [0, 0]; }
+    for (const e of engines) if (e.group === 'main') { e.command = throttle; e.boost = 1 + 2 * clamp(i.boost); e.tiltCommand = [0, 0]; }
     const mains = engines.filter((e) => e.group === 'main');
     // Nozzles turn to give the torque still missing, as far as they can.
     const thrust = mains.reduce((a, e) => a + e.thrust, 0);
     if (i.gimbal && thrust > 1e3) {
       const arm = com[2] - mains[0].pos[2], offset = mains.reduce((a, e) => a + e.thrust * (e.pos[1] - com[1]), 0); // the thrust line runs above the centre of mass
-      const want = demand ? rest : [stick[0] * thrust * arm * 0.14, stick[1] * thrust * arm * 0.14, 0];
+      const want = demand ? rest : [stick[0] * thrust * arm * 0.035, stick[1] * thrust * arm * 0.035, 0];
       const G = mains[0].gimbal;
       // Force up at the tail turns about X by +arm*F; to the right about Y by -arm*F.
       const tiltY = clamp((want[0] - (i.flightAssist ? offset : 0)) / (arm * thrust), -G, G), tiltX = clamp(-want[1] / (arm * thrust), -G, G);

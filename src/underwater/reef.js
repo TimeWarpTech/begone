@@ -15,19 +15,19 @@ const ellipsoid = (x, y, z, rx, ry, rz) => { const k = Math.hypot(x / rx, y / ry
 const box = (x, y, z, hx, hy, hz, r) => { const a = Math.abs(x) - hx + r, b = Math.abs(y) - hy + r, c = Math.abs(z) - hz + r; return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - r; };
 
 /** depth: usual depth of the sand, m. origin: where the local frame is in the planet's own metres, so the reef stays with the place. */
-export function makeReef(seed = 1, { depth = 11, origin = [0, 0] } = {}) {
+export function makeReef(seed = 1, { depth = 11, origin = [0, 0], floor = null } = {}) {
   const [ox, oz] = origin;
-  const sandY = (x, z) => -depth + 1.3 * noise((x + ox) / 23, 0, (z + oz) / 23, seed) + 0.45 * noise((x + ox) / 7, 3, (z + oz) / 7, seed) + 0.07 * Math.sin((x + ox) * 3.1 + 2.5 * noise((x + ox) / 3, 5, (z + oz) / 3, seed)) * (0.6 + 0.4 * noise((x + ox) / 11, 9, (z + oz) / 11, seed));
+  const sandY = (x, z) => (floor ? floor(x, z) : -depth) + 1.3 * noise((x + ox) / 23, 0, (z + oz) / 23, seed) + 0.45 * noise((x + ox) / 7, 3, (z + oz) / 7, seed) + 0.07 * Math.sin((x + ox) * 3.1 + 2.5 * noise((x + ox) / 3, 5, (z + oz) / 3, seed)) * (0.6 + 0.4 * noise((x + ox) / 11, 9, (z + oz) / 11, seed));
   const cells = new Map();
   const structure = (i, j) => {
     const key = i + ',' + j; let s = cells.get(key); if (s !== undefined) return s;
     const r = (n) => hash(i, n, j, seed + 71), pick = r(1);
     s = pick < 0.14 ? null : { kind: pick < 0.44 ? 'mound' : pick < 0.64 ? 'shelf' : pick < 0.76 ? 'arch' : pick < 0.9 ? 'cave' : 'wall', x: (i + 0.25 + 0.5 * r(2)) * CELL - ox, z: (j + 0.25 + 0.5 * r(3)) * CELL - oz, size: 0.7 + 0.6 * r(4), turn: r(5) * Math.PI };
-    if (s) { s.y = sandY(s.x, s.z); s.cos = Math.cos(s.turn); s.sin = Math.sin(s.turn); }
+    if (s) { s.y = sandY(s.x, s.z); if (floor && s.y > -3.5) s = null; } if (s) { s.cos = Math.cos(s.turn); s.sin = Math.sin(s.turn); }
     cells.set(key, s); return s;
   };
   const shape = (s, x, y, z) => {
-    const dx = x - s.x, dz = z - s.z, a = dx * s.cos + dz * s.sin, b = dz * s.cos - dx * s.sin, h = y - s.y, k = s.size, top = Math.min(1, (depth - 2.5) / 7);
+    const dx = x - s.x, dz = z - s.z, a = dx * s.cos + dz * s.sin, b = dz * s.cos - dx * s.sin, h = y - s.y, k = s.size, top = Math.min(1, ((floor ? -s.y : depth) - 2.5) / 7);
     if (s.kind === 'mound') return smin(ellipsoid(a, h - 0.6 * k, b, 3.2 * k, 2.6 * k * top, 2.6 * k), ellipsoid(a - 1.8 * k, h - 2.2 * k * top, b, 2 * k, 1.5 * k, 1.8 * k), 0.8);
     // a stem with a wide plate on it: ledges to hide under
     if (s.kind === 'shelf') return smin(ellipsoid(a, h - 1.2 * k, b, 1.5 * k, 2.6 * k * top, 1.4 * k), ellipsoid(a + 0.4, h - 3.2 * k * top, b, 3.8 * k, 0.8 * k, 3.1 * k), 0.7);
@@ -42,7 +42,7 @@ export function makeReef(seed = 1, { depth = 11, origin = [0, 0] } = {}) {
     if (rock < 2) rock += 0.42 * noise((x + ox) * 0.9, y * 1.3, (z + oz) * 0.9, seed + 5) + 0.17 * noise((x + ox) * 2.6, y * 2.6, (z + oz) * 2.6, seed + 6);
     return smin(d, rock, 0.6);
   };
-  return { seed, depth, origin, sandY, sdf, structure, top: -1.2, noise: (x, y, z) => noise(x + ox, y, z + oz, seed + 9) };
+  return { seed, depth, origin, floor, sandY, sdf, structure, top: -1.2, noise: (x, y, z) => noise(x + ox, y, z + oz, seed + 9) };
 }
 
 export function normalAt(reef, x, y, z, e = 0.15) {
@@ -63,7 +63,10 @@ export function skyVisibility(reef, x, y, z, nx, ny, nz) {
 
 /** Surface nets of one chunk. step: size of a cell, m (the level of detail). Returns positions, normals, colors (rgb, sky visibility), indices. */
 export function meshChunk(reef, cx, cz, step = 0.4) {
-  const n = Math.round(CHUNK / step), y0 = -reef.depth - 2.4, ny = Math.ceil((reef.depth + 1.4) / step), x0 = cx * CHUNK, z0 = cz * CHUNK;
+  const n = Math.round(CHUNK / step), x0 = cx * CHUNK, z0 = cz * CHUNK;
+  // over a real bed each chunk reaches from a little under its lowest sand to what grows over its highest
+  let lo = -reef.depth, hi = -reef.depth; if (reef.floor) { lo = 0; hi = -1e9; for (let i = -1; i <= 9; i++) for (let k = -1; k <= 9; k++) { const y = reef.sandY(x0 + i * CHUNK / 8, z0 + k * CHUNK / 8); lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+  const y0 = lo - 2.4, ny = Math.ceil(((reef.floor ? Math.min(-1, hi + 8) : -1) - y0) / step);
   const nx = n + 3, nz = n + 3, D = new Float32Array(nx * (ny + 1) * nz), at = (i, j, k) => (k * (ny + 1) + j) * nx + i; // one cell of margin so that chunks meet
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) for (let j = 0; j <= ny; j++) D[at(i, j, k)] = reef.sdf(x0 + (i - 1) * step, y0 + j * step, z0 + (k - 1) * step);
   const index = new Int32Array(D.length).fill(-1), P = [], I = [];

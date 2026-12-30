@@ -37,7 +37,7 @@ export const DEPTH = `gl_FragDepthEXT = log2(vFD) * ${F(LOGC / 2)};`;
 const depthAt = (m) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 2)};`;
 
 // Single scattering with an analytic (Chapman) sunlight path. Lengths are km, heights are above the reference radius.
-const ATMO = `
+export const ATMO = `
 uniform float uR, uCamH, uHR, uHM, uG, uTop, uE, uHas; uniform vec3 uUp, uSun, uRay, uMie, uExt, uAmb, uUnder;
 uniform sampler2D uCloudMap; uniform vec4 uCloud; uniform vec3 uCloudTint;
 // uVol.x = how much of the low clouds the volume draws (clouds.js); the flat layer keeps the rest and what is far.
@@ -154,6 +154,7 @@ vec3 air(vec3 rd, float t0, float t1, vec3 bg, int n, out vec3 T){
 Effect.ShadersStore.terrainVertexShader = `precision highp float;
 attribute vec3 position, normal, dp; attribute vec4 color, hz0, hz1; uniform mat4 uTurn, world, viewProjection; uniform vec3 uSun, uCenter;
 varying vec3 vW, vN, vD; varying vec4 vC; varying float vFD, vHz;
+uniform vec4 uNear; // where the near sea is drawn: its middle in drawing space, and how far it reaches
 ${HORIZON_GLSL}
 #ifdef EARTH
 uniform vec4 uW0, uW1, uW2, uW3, uWA, uTide; uniform vec3 uCam; varying float vSea, vTop, vFlat;
@@ -161,7 +162,8 @@ ${WATER_SOURCES_GLSL}
 #endif
 void main(){ vec4 w = world * vec4(position,1.);
 #ifdef EARTH
-  vTop = color.a; vFlat = 0.; if (color.a <= 0.) { vTop = uTide.x; if (color.g > 1.5) vTop = max(vTop, mix(uTide.y, uTide.z, color.g - 2.)); vFlat = vTop - uTide.x; w.xyz += normalize(w.xyz - uCenter) * vTop; } // the tide, and mud flats that rise out of it
+  vTop = color.a; vFlat = 0.; if (color.a <= 0.) { vTop = uTide.x; if (color.g > 1.5) vTop = max(vTop, mix(uTide.y, uTide.z, color.g - 2.)); vFlat = vTop - uTide.x; w.xyz += normalize(w.xyz - uCenter) * vTop;
+    if (color.g <= 1.5 && uNear.w > 0. && distance(w.xyz, uNear.xyz) < uNear.w) w.xyz -= normalize(w.xyz - uCenter) * clamp(-color.a, 2., 8.); } // the tide, mud flats that rise out of it, and the bed under the near sea
   vSea = 0.; float hi = uWA.x + uWA.y + uWA.z + uWA.w; if (hi > 0. && color.a < 0.) { float f = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); vSea = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.);
     if (f > 0.) w.xyz += normal * f * dot(uWA, sin(vec4(dot(uW0.xyz, w.xyz) + uW0.w, dot(uW1.xyz, w.xyz) + uW1.w, dot(uW2.xyz, w.xyz) + uW2.w, dot(uW3.xyz, w.xyz) + uW3.w))); }
   if (color.a < -1. && uRipCount > 0.) { float f = clamp(-color.a - 1., 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); if (f > 0.) w.xyz += normal * f * waterSources(w.xyz, 0.).x; }
@@ -172,7 +174,7 @@ void main(){ vec4 w = world * vec4(position,1.);
 #endif
 }`;
 // Cloud shadow on ground, sea and buildings: the shadow map of the volume where there is one, else the flat clouds.
-const SHADE = `
+export const SHADE = `
 #if defined(PUFFS) && !defined(LITE)
 ${CLOUD_SHADE_GLSL}
 float cloudShade(vec3 p, float dist){ if (uVol.x >= 1.) return volShade((vW - uCam) * .001); float old = cloudSun(p, dist); return uVol.x > 0. ? mix(old, volShade((vW - uCam) * .001), uVol.x) : old; }
@@ -182,7 +184,7 @@ float cloudShade(vec3 p, float dist){ return cloudSun(p, dist); }
 `;
 Effect.ShadersStore.terrainFragmentShader = HEAD + ATMO + SKY_REFLECT_GLSL + HORIZON_GLSL + `
 varying vec3 vN, vD; varying vec4 vC; varying float vHz;
-uniform vec3 uCenter, uRock, uLiquidCol, uLampP, uLampD; uniform vec4 uLook; uniform float uLiquid, uLamp, uNightOn, uEarth;
+uniform vec4 uNear; uniform vec3 uCenter, uRock, uLiquidCol, uLampP, uLampD; uniform vec4 uLook; uniform float uLiquid, uLamp, uNightOn, uEarth;
 uniform sampler2D uMap, uNight, uShadow;
 #ifndef PUFFS
 uniform sampler2D uNoise;
@@ -267,6 +269,7 @@ void main(){
   bool wet = uLiquid > .5 && vC.a <= 0.; float bare = 0.;
 #ifdef EARTH
   if (wet && (vFlat > .04 || abs(vTop - uTide.x) > .08 + tm * .003)) { wet = false; bare = 1.; road = 0.; river = 0.; }
+  if (wet && uNear.w > 0. && distance(vW, uNear.xyz) < uNear.w) { wet = false; bare = 1.; road = 0.; river = 0.; } // the near sea lies over this: what is left is its bed
 #endif
   float lost = 0.; // waves too fine for the pixel widen the glint instead
   if (wet) {
@@ -802,8 +805,8 @@ export function setAir(m, body, up, h) { m.setFloat('uCamH', h / 1000); m.setVec
 /** `far` tiles skip per-pixel depth so the GPU can reject hidden pixels before shading them. */
 export function auroraMaterial(scene, def) { const m = shader(scene, 'aurora', [...AIR, 'uMag', 'uK'], ['uCloudMap', 'uOval', 'uNoise', 'uAirTab'], { blend: 'add' }); airConst(m, scene, def); m.setFloat('uK', 1); m.setTexture('uNoise', noiseTexture(scene)); return m; }
 export function terrainMaterial(scene, def, far) {
-  const m = shader(scene, 'terrain', ['uTurn', ...AIR, ...PUFF, ...VOL, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow', 'uFloe', 'uRipA', 'uRipB', 'uRipS', 'uRipCount', 'uRipE', 'uRipN', 'uDW', 'uDSteep', 'uRain', 'uWaterK', 'uWaterDeep'], ['uAirTab', 'uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4', ...(def.name === 'Earth' ? ['uVolSh'] : [])], { attributes: ['position', 'normal', 'color', 'dp', 'hz0', 'hz1'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
-  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setFloat('uIceOn', 0); m.setFloat('uRipCount', 0); m.setFloat('uDSteep', 0); m.setFloat('uRain', 0); m.setVector3('uFlow', Vector3.Zero()); m.setVector2('uFloe', { x: 0, y: 0 }); m.setTexture('uIce', tex(scene)); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
+  const m = shader(scene, 'terrain', ['uTurn', ...AIR, ...PUFF, ...VOL, 'uCenter', 'uRock', 'uLiquidCol', 'uLampP', 'uLampD', 'uLook', 'uLiquid', 'uLamp', 'uNightOn', 'uEarth', 'uShadowM', 'uShadowOn', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uJ0', 'uJ1', 'uK', 'uHoleP', 'uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide', 'uFoam', 'uIceOn', 'uFlow', 'uFloe', 'uNear', 'uRipA', 'uRipB', 'uRipS', 'uRipCount', 'uRipE', 'uRipN', 'uDW', 'uDSteep', 'uRain', 'uWaterK', 'uWaterDeep'], ['uAirTab', 'uIce', 'uT0', 'uT1', 'uHoles', 'uCloudMap', 'uMap', 'uNight', 'uNoise', 'uShadow', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4', ...(def.name === 'Earth' ? ['uVolSh'] : [])], { attributes: ['position', 'normal', 'color', 'dp', 'hz0', 'hz1'], defines: [...(far ? ['#define FARTILE'] : []), ...(def.name === 'Earth' ? ['#define EARTH', '#define PUFFS'] : [])] });
+  if (def.name === 'Earth') { for (const q of ['uW0', 'uW1', 'uW2', 'uW3', 'uWA', 'uTide']) m.setVector4(q, { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uFoam', 0); m.setVector4('uNear', { x: 0, y: 0, z: 0, w: 0 }); m.setFloat('uIceOn', 0); m.setFloat('uRipCount', 0); m.setFloat('uDSteep', 0); m.setFloat('uRain', 0); m.setVector3('uFlow', Vector3.Zero()); m.setVector2('uFloe', { x: 0, y: 0 }); m.setTexture('uIce', tex(scene)); m.setTexture('uHoles', tex(scene)); m.setVector3('uHoleP', Vector3.Zero()); m.setVector4('uK', { x: 0, y: 0, z: 0, w: 0 }); for (let i = 0; i < 2; i++) { m.setTexture('uT' + i, tex(scene)); m.setVector4('uJ' + i, { x: 0, y: 0, z: 1, w: 0 }); } }
   if (def.name === 'Earth') puffs(m, scene);
   if (def.name === 'Earth') for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
   airConst(m, scene, def); const r = Color3.FromHexString(def.rock);
@@ -811,6 +814,16 @@ export function terrainMaterial(scene, def, far) {
   m.setFloat('uLiquid', def.liquid ?? 0); m.setFloat('uNightOn', def.night ? 1 : 0); m.setFloat('uEarth', def.name === 'Earth' ? 1 : 0); m.setFloat('uLamp', 0); m.setFloat('uShadowOn', 0); m.setMatrix('uShadowM', Matrix.Identity());
   m.setVector3('uLampP', Vector3.Zero()); m.setVector3('uLampD', Vector3.Up());
   lazyMap(m, 'uMap', def.map, scene); lazyMap(m, 'uNight', def.night, scene); m.setTexture('uNoise', noiseTexture(scene)); m.setTexture('uShadow', tex(scene)); return m;
+}
+/** The materials of the sea near you (nearSea.js): lit, clouded and hazed as the ground is. */
+export function seaMaterials(scene, def) {
+  const make = (name, attributes, o = {}) => {
+    const m = shader(scene, name, [...AIR, ...PUFF, ...VOL, 'uCenter', 'uLiquidCol', 'uAx', 'uAy', 'uAz', 'uAt', 'uMid', 'uR0', 'uCurve', 'uFoam2', 'uPat', 'uGroundBox', 'uSurfBox', 'uSurfTime', 'uOwA', 'uOwB', 'uOwRef', 'uOwDir', 'uOwGamma', 'uOwGrid', 'uBrkA', 'uBrkB', 'uBrkC', 'uBrkN', 'uI0', 'uI1', 'uI2', 'uI3', 'uI4', 'uRipA', 'uRipB', 'uRipS', 'uRipCount', 'uRipE', 'uRipN', 'uDW', 'uDSteep', 'uRain', 'uWaterK', 'uWaterDeep'],
+      ['uAirTab', 'uCloudMap', 'uNoise', 'uVolSh', 'uMap', 'uS0', 'uS1', 'uS2', 'uS3', 'uS4', 'uGround', 'uSurfState', 'uSurfFoam', 'uOwBedA', 'uOwBedB'], { attributes, defines: ['#define EARTH', '#define PUFFS'], ...o });
+    puffs(m, scene); airConst(m, scene, def); lazyMap(m, 'uMap', def.map, scene); m.setVector3('uLiquidCol', v3(def.liquidColor ?? [0, 0.1, 0.2])); for (let i = 0; i < 5; i++) { m.setTexture('uS' + i, tex(scene)); m.setVector4('uI' + i, { x: 1, y: 0, z: 0, w: 0 }); }
+    m.setFloat('uRipCount', 0); m.setFloat('uDSteep', 0); m.setFloat('uRain', 0); return m;
+  };
+  return { water: make('nearsea', ['position', 'gap']), sand: make('nearsand', ['position'], { blend: 'mix' }) };
 }
 export function cityMaterial(scene, def, far) {
   const m = shader(scene, 'city', [...AIR, ...PUFF, ...VOL, 'uCenter', 'uLampP', 'uLampD', 'uLamp', 'uShadowM', 'uShadowOn'], ['uCloudMap', 'uShadow', 'uNoise', 'uAirTab', 'uVolSh'], { attributes: ['position', 'normal', 'color', 'uv'], defines: ['#define PUFFS', ...(far ? ['#define FARTILE'] : [])] }); airConst(m, scene, def); puffs(m, scene); m.backFaceCulling = true;

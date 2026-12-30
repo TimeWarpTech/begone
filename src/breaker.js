@@ -284,9 +284,11 @@ void main(){
 }`;
 
 const SUN = { x: -0.45, y: 0.42, z: 0.35 };
+/** The same two shaders for who does the screen's gamma later, as the game does. */
+for (const n of ['breakerWater', 'breakerSpray']) { Effect.ShadersStore[`${n}LinVertexShader`] = Effect.ShadersStore[`${n}VertexShader`]; Effect.ShadersStore[`${n}LinFragmentShader`] = Effect.ShadersStore[`${n}FragmentShader`].replace('pow(col, vec3(1. / 2.2))', 'clamp(col, 0., 8.)').replaceAll('normalize(vN)', 'normalize(vN + uUp * 1e-4)'); } // a sheet folded flat has no normal: one such dot would bloom into a square
 /** The water material of the breaker. env: { sun, sunColor [r,g,b], skyTop, skyHorizon, up, turbid }, linear colours. drift: how far the foam has ridden, { x, z }. */
-export function waterMaterial(scene, env, clock, drift = { x: 0, z: 0 }) {
-  const m = new ShaderMaterial('breakerWater', scene, { vertex: 'breakerWater', fragment: 'breakerWater' },
+export function waterMaterial(scene, env, clock, drift = { x: 0, z: 0 }, lin = '') {
+  const m = new ShaderMaterial('breakerWater', scene, { vertex: 'breakerWater' + lin, fragment: 'breakerWater' + lin },
     { attributes: ['position', 'normal', 'color', 'uv', 'fray'], uniforms: ['world', 'viewProjection', 'uEye', 'uSun', 'uSunCol', 'uSkyTop', 'uSkyHor', 'uUp', 'uTime', 'uLogC', 'uWaterK', 'uWaterDeep', 'uDrift'], needAlphaBlending: true });
   m.backFaceCulling = false; m.forceDepthWrite = true;
   m.onBindObservable.add(() => {
@@ -306,14 +308,14 @@ export const DROP = 0, MIST = 1, FOAM = 2, BUBBLE = 3;
 //          drag, gravity, life, alpha, growth per second
 const KINDS = [[0.45, G, 1.5, 0.7, 0], [2.6, 0.5, 2.6, 0.13, 0.9], [2.2, 5, 1.1, 0.92, 0.55], [4, -1.3, 2.4, 0.7, 0.05]];
 export class Particles {
-  constructor(scene, parent, max, env) {
+  constructor(scene, parent, max, env, lin = '') {
     Object.assign(this, { max, count: 0, pos: new Float32Array(max * 3), vel: new Float32Array(max * 3), age: new Float32Array(max), life: new Float32Array(max), size: new Float32Array(max), floor: new Float32Array(max), kind: new Uint8Array(max), seed: new Float32Array(max) });
     this.vp = new Float32Array(max * 12); this.vn = new Float32Array(max * 12); this.vc = new Float32Array(max * 16);
     const uv = new Float32Array(max * 8), indices = new Uint32Array(max * 6);
     for (let i = 0; i < max; i++) { uv.set([-1, -1, 1, -1, 1, 1, -1, 1], i * 8); indices.set([0, 1, 2, 0, 2, 3].map((k) => k + i * 4), i * 6); }
     const mesh = this.mesh = new Mesh('breakerSpray', scene); mesh.parent = parent; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 3;
     Object.assign(new VertexData(), { positions: this.vp, normals: this.vn, colors: this.vc, uvs: uv, indices }).applyToMesh(mesh, true);
-    const m = new ShaderMaterial('breakerSpray', scene, { vertex: 'breakerSpray', fragment: 'breakerSpray' }, { attributes: ['position', 'normal', 'color', 'uv'], uniforms: ['world', 'view', 'projection', 'uSunCol', 'uSkyTop', 'uSkyHor', 'uLogC'], needAlphaBlending: true });
+    const m = new ShaderMaterial('breakerSpray', scene, { vertex: 'breakerSpray' + lin, fragment: 'breakerSpray' + lin }, { attributes: ['position', 'normal', 'color', 'uv'], uniforms: ['world', 'view', 'projection', 'uSunCol', 'uSkyTop', 'uSkyHor', 'uLogC'], needAlphaBlending: true });
     m.backFaceCulling = false; m.disableDepthWrite = true; m.alphaMode = Constants.ALPHA_COMBINE; mesh.material = m;
     m.onBindObservable.add(() => {
       const e = m.getEffect(), cam = scene.activeCamera; if (!e || !cam) return;
@@ -364,7 +366,7 @@ const send = (mesh, kind, data, length) => mesh.getVertexBuffer(kind).updateDire
 
 export class Breaker {
   /** sample: the function of the sea. position: a cheaper one giving only place and state (no normal, no velocity), which is all that is used here. onImpact({ x, z, t, energy, vx, vz }): energy in joules for the metres of crest it stands for. */
-  constructor(scene, sample, { onImpact = () => {}, columns = 44, spacing = 1.2, range = 32, scanPerFrame = 2, maxParticles = 7000, quality = 1, peelAngle = Math.PI / 4, env = {}, position = sample.position ?? sample } = {}) {
+  constructor(scene, sample, { onImpact = () => {}, columns = 44, spacing = 1.2, range = 32, scanPerFrame = 2, maxParticles = 7000, quality = 1, peelAngle = Math.PI / 4, env = {}, position = sample.position ?? sample, linear = false } = {}) {
     Object.assign(this, { keys: [], drift: { x: 0, z: 0 }, scene, position, onImpact, columns, spacing, range, scanPerFrame, quality, peelAngle, env: { ...defaultEnv(), ...env }, wind: { x: 0, z: 0 }, nodes: [], knots: [], D: null, time: null, scan: 0 });
     this.root = new TransformNode('breaker', scene);
     const V = MAX_ROWS * PROFILE_N;
@@ -375,8 +377,8 @@ export class Breaker {
     const mesh = this.mesh = new Mesh('breakerLip', scene); mesh.parent = this.root; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.alphaIndex = 2;
     Object.assign(new VertexData(), { positions: this.vp, normals: this.vn, colors: this.vc, uvs: this.vu, indices }).applyToMesh(mesh, true);
     mesh.setVerticesData('fray', fray, false, 1);
-    mesh.material = this.material = waterMaterial(scene, this.env, () => this.time ?? 0, this.drift); mesh.setEnabled(false);
-    this.particles = new Particles(scene, this.root, maxParticles, this.env);
+    mesh.material = this.material = waterMaterial(scene, this.env, () => this.time ?? 0, this.drift, linear ? 'Lin' : ''); mesh.setEnabled(false);
+    this.particles = new Particles(scene, this.root, maxParticles, this.env, linear ? 'Lin' : '');
   }
   /** Light and sky, and the wind: { sun, sunColor, skyTop, skyHorizon, up, turbid, windSpeed, windDir }. */
   setEnv(env) {

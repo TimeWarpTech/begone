@@ -70,7 +70,7 @@ export class Ocean {
     const I = []; for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const i = a * V + b; I.push(i, i + V, i + 1, i + 1, i + V, i + V + 1); } this.index = I;
   }
   /** Water depth on the real map below a direction, counted from the middle sea level; 0 on land. */
-  depth(d) { const h = this.home.terrain.height(d.x, d.y, d.z), q = unpack(h); return q < 0 && !(h < -5e4 && h > -1.5e5) ? -q : 0; }
+  depth(d) { const made = this.near?.depthAt(d); if (made > 0) return made; const h = this.home.terrain.height(d.x, d.y, d.z), q = unpack(h); return q < 0 && !(h < -5e4 && h > -1.5e5) ? -q : 0; }
   /** The sea floor as something to stand on. */
   floor(d) {
     const R = this.home.R, e = 6 / R, t = Vector3.Cross(d, Math.abs(d.y) < 0.9 ? Vector3.UpReadOnly : Vector3.RightReadOnly).normalize(), b = Vector3.Cross(t, d), h = (p) => -Math.max(0.5, this.depth(p.normalize())), h0 = h(d.clone());

@@ -15,6 +15,7 @@ import { PerfCounter,
 import { SOL, AU, C } from './world/bodies.js';
 import { Cosmos, EDGE as EDGE_LY, lightYears, LY, WARP_MAX } from './space/cosmos.js';
 import { Finder } from './ui/finder.js';
+import { persist, proved, report, stepBack, tryOut } from './core/rescue.js';
 import { KINDS, plain } from './ui/search.js';
 import { HOLE_LIST } from './space/universes.js';
 import { leaveMatrix } from './core/matrix.ts';
@@ -97,9 +98,26 @@ const lonLat = (lon, lat) => { const a = lon * Math.PI / 180, b = lat * Math.PI 
 const canvas = $('c');
 /** Something went wrong while loading: says so on the loading screen, where a black page would say nothing. */
 const trouble = (t) => { $('splash').classList.remove('off', 'ready'); $('loadtext').textContent = t; };
-let engine; try { engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', doNotHandleContextLost: true }); } catch (e) { trouble('The 3D graphics did not start. Close other heavy tabs, then reload the page.'); throw e; }
-const saved = JSON.parse(localStorage.getItem('begone') ?? '{}'), NAMES = LEVELS.map((l) => l.name), best = guess(engine); saved.quality = { fast: 'low', normal: 'auto', sharp: 'high' }[saved.quality] ?? saved.quality ?? 'auto';
-speak(saved.lang); // loads beside everything else
+const saved = JSON.parse(localStorage.getItem('begone') ?? '{}'); let refused = ''; canvas.addEventListener('webglcontextcreationerror', (e) => { refused = e.statusMessage || refused; });
+/** Help below the message on the loading screen, with a button to try again. */
+const helpWith = (t) => { $('loadhelp').hidden = false; $('loadhow').textContent = t; $('loadwhy').textContent = [refused, localStorage.getItem('begone.crash')].filter(Boolean).join('\n'); }; $('loadagain').onclick = () => location.reload();
+const NO3D = 'If it stays like this: close and open the browser, switch on graphics acceleration in its settings (System), and update the driver of the graphics card.';
+await speak(saved.lang).catch(() => {});
+// After the graphics card stopped, Windows browsers often refuse 3D graphics for some time. So the game keeps asking.
+const engine = await persist((n) => new Engine(canvas, false, { stencil: false, powerPreference: n % 2 ? 'default' : 'high-performance', doNotHandleContextLost: true }), (n) => {
+  if (!n) { trouble('Waiting for the 3D graphics'); if (saved.trial) { stepBack(saved, 1); localStorage.setItem('begone', JSON.stringify(saved)); } } if (n === 5) { trouble('The 3D graphics did not start yet. Trying again by itself'); helpWith(NO3D); }
+}).catch((e) => { trouble('The 3D graphics did not start.'); helpWith(NO3D); throw e; }); $('loadhelp').hidden = true;
+// A graphics card that is too full, too busy, or a computer that slept, throws away everything that was drawn. The page then stays black for ever, so the game starts again at the same place, with less detail if it happens often.
+let whereTo = () => null, wasSet = saved;
+const building = () => { try { return [...new Set(Object.values(engine._compiledEffects).filter((e) => !e.isReady()).map((e) => String(e.name?.fragment ?? e.name).slice(0, 30)))].slice(0, 8); } catch { return []; } }; let busy = []; setInterval(() => { busy = building(); }, 250);
+const cardName = engine.getGlInfo().renderer;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); engine.stopRenderLoop(); let past = []; try { past = JSON.parse(sessionStorage.getItem('begone.lost')) ?? []; } catch { /* first time */ } past = past.filter((t) => Date.now() - t < 6e5).concat(Date.now()); sessionStorage.setItem('begone.lost', JSON.stringify(past));
+  localStorage.setItem('begone.crash', report({ when: new Date().toISOString().slice(0, 16), card: cardName, set: wasSet.quality ?? 'auto', before: wasSet.trial?.quality, busy, why: e.statusMessage }));
+  try { const to = whereTo(); if (to) sessionStorage.setItem('begone.back', JSON.stringify(to)); } catch { /* it stopped while loading */ } const back = stepBack(wasSet, past.length); localStorage.setItem('begone', JSON.stringify(wasSet));
+  if (past.length > 3) { trouble('The graphics card keeps stopping. Close other heavy tabs, then reload the page.'); helpWith(NO3D); return; } trouble(back ? 'That setting stopped the graphics card. Going back to the one before' : past.length > 1 ? 'The graphics card stopped. Starting again with less detail' : 'The graphics card stopped. Starting again where you were'); setTimeout(() => location.reload(), 1500);
+});
+const NAMES = LEVELS.map((l) => l.name), best = guess(engine); saved.quality = { fast: 'low', normal: 'auto', sharp: 'high' }[saved.quality] ?? saved.quality ?? 'auto';
 if (saved.quality !== 'auto' && !NAMES.includes(saved.quality) && !(saved.quality === 'custom' && saved.gfx)) saved.quality = 'auto'; Object.assign(World, saved.world); if (World.meteors === true) World.meteors = 1;
 { const i = saved.quality === 'auto' ? Math.min(best, saved.auto ?? best) : saved.quality === 'custom' ? 1 : NAMES.indexOf(saved.quality); use(i, saved.quality === 'custom' ? saved.gfx : null); Q.street = Q.tex ? 1024 : 512; Q.sky = Q.tex > 1 ? 2048 : 1024; }
 const scene = new Scene(engine);
@@ -1306,12 +1324,9 @@ const applyHud = () => { for (const k in HUD) document.body.classList.toggle('no
 function setQuality() { governor.top = best; governor.level = Math.min(best, opts.auto ?? best); governor.extra = 1; governor.locked = false; governor.rest(); applyQuality(); }
 if (!(opts.set <= 10 * C)) opts.set = 1e6; const keep = () => localStorage.setItem('begone', JSON.stringify(opts)); setQuality(); applyLook(); applyHud();
 const stats = new Stats($('fps'), engine);
-// A graphics card that is too full, or a computer that slept, throws away everything that was drawn. The page then stays black for ever, so the game starts again at the same place, with less detail if it happens often.
-canvas.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault(); engine.stopRenderLoop(); let past = []; try { past = JSON.parse(sessionStorage.getItem('begone.lost')) ?? []; } catch { /* first time */ } past = past.filter((t) => Date.now() - t < 6e5).concat(Date.now()); sessionStorage.setItem('begone.lost', JSON.stringify(past));
-  const me = whereAmI(), to = going ?? (me && [placeName(), me.lon, me.lat]); if (to) sessionStorage.setItem('begone.back', JSON.stringify([to[0], to[1], to[2], !!going || started])); if (past.length > 1) { opts.quality = 'low'; keep(); }
-  if (past.length > 3) { trouble('The graphics card keeps stopping. Close other heavy tabs, then reload the page.'); return; } trouble(past.length > 1 ? 'The graphics card stopped. Starting again with less detail' : 'The graphics card stopped. Starting again where you were'); setTimeout(() => location.reload(), 1500);
-});
+whereTo = () => { const me = whereAmI(), to = going ?? (me && [placeName(), me.lon, me.lat]); return to && [to[0], to[1], to[2], !!going || started]; }; wasSet = opts;
+// New graphics settings count as good after 20 seconds of play.
+let proven = opts.trial ?? { quality: opts.quality, gfx: opts.gfx, auto: opts.auto }, playedOn = 0; setInterval(() => { if (!opts.trial || !playing || document.hidden || busy.length) return; if (++playedOn >= 20) { proven = proved(opts); playedOn = 0; keep(); } }, 1000);
 const placeName = () => (places.near(whereAmI().lon, whereAmI().lat, 60, 1)[0]?.name ?? 'your place');
 // ---------- menu ----------
 let view = 'ground', dive = null, spin = 0;
@@ -1540,7 +1555,7 @@ function pause() {
   $('start').hidden = false; $('hud').hidden = true; show('pause');
 }
 $('play').onclick = $('resume').onclick = begin; $('pausemap').onclick = openMap; $('restart').onclick = () => location.reload();
-document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { if (b.dataset.go === 'credits') $('aboutnow').textContent = `${places.cities.length.toLocaleString('en')} cities · ${systems[0].length} worlds${cosmos.ready ? ` · ${cosmos.n.toLocaleString('en')} stars · ${cosmos.g.toLocaleString('en')} galaxies · ${cosmos.holes.length + 11} measured black holes` : ''}`; show(b.dataset.go); }; }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { if (b.dataset.go === 'credits') $('aboutnow').textContent = `${places.cities.length.toLocaleString('en')} cities · ${systems[0].length} worlds${cosmos.ready ? ` · ${cosmos.n.toLocaleString('en')} stars · ${cosmos.g.toLocaleString('en')} galaxies · ${cosmos.holes.length + 11} measured black holes` : ''}`; if (b.dataset.go === 'credits') { const c = localStorage.getItem('begone.crash'); $('aboutcrash').hidden = !c; $('aboutcrashtext').textContent = c ?? ''; } show(b.dataset.go); }; }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
 let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (held && !on) pause(); held = on; });
 addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && started && (!$('s-live').hidden || !$('s-garage').hidden) && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyG' && !typing || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
@@ -1549,7 +1564,7 @@ $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oni
 // Texts that are not on the page itself: the maps, the list for the search, the dates.
 onSpeak(() => { finder.forget(); listedAt = 0; $('eclipses').replaceChildren(); flatMap.art.clear(); flatMap.draw(); });
 for (const k of ['speed', 'dist', 'space', 'temp']) { const e = $('u-' + k); e.value = units[k]; e.onchange = () => { units[k] = e.value; opts.units = { ...units }; keep(); drawRides(); updateNav(); }; }
-const options = pages(opts, $, (what) => { if (what === 'level') setQuality(); if (what === 'look') applyLook(); if (what === 'world') applyWorld(); if (what === 'screen') applyHud(); keep(); });
+const options = pages(opts, $, (what) => { if (what === 'level') { tryOut(opts, proven); playedOn = 0; keep(); setQuality(); } if (what === 'look') applyLook(); if (what === 'world') applyWorld(); if (what === 'screen') applyHud(); keep(); });
 $('erase').onclick = (e) => { const b = e.currentTarget; if (!b.sure) { b.sure = true; b.textContent = 'Really erase everything?'; setTimeout(() => { b.sure = false; b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };
 $('now').onclick = () => { clock.t = Date.now(); clock.rate = 1; $('now').textContent = 'Clock set'; setTimeout(() => { $('now').textContent = 'Set the clock to right now'; }, 1500); };
 

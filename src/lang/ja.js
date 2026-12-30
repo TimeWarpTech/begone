@@ -812,4 +812,11 @@ export default {
   'No catalogue lists this star. It is filled in, with as many stars here as were counted. {0} °C hot, {1} as wide as the Sun and {2}': 'この星はどのカタログにもありません。数えられた密度どおりに補ったものです。温度{0} °C、大きさは太陽の{1}、{2}',
   'No telescope can list the stars here one by one. This one is filled in from what is known about such galaxies. {0} °C hot, {1} as wide as the Sun and {2}': 'ここの星を一つずつ記録できる望遠鏡はありません。この星は、同じ種類の銀河について知られていることから補ったものです。温度{0} °C、大きさは太陽の{1}、{2}',
   'A star of an invented universe. {0} °C hot, {1} as wide as the Sun and {2}': '架空の宇宙の星です。温度{0} °C、大きさは太陽の{1}、{2}',
+  'Waiting for the 3D graphics': '3Dグラフィックを待っています',
+  'The 3D graphics did not start yet. Trying again by itself': '3Dグラフィックがまだ開始できません。自動で再試行しています',
+  'The 3D graphics did not start.': '3Dグラフィックを開始できませんでした。',
+  'If it stays like this: close and open the browser, switch on graphics acceleration in its settings (System), and update the driver of the graphics card.': 'このままの場合は、ブラウザを開き直し、設定の「システム」でグラフィックアクセラレーションをオンにし、グラフィックカードのドライバーを更新してください。',
+  'Try again now': '今すぐ再試行',
+  'That setting stopped the graphics card. Going back to the one before': 'その設定でグラフィックカードが止まりました。前の設定に戻します',
+  'Last graphics problem': '最後のグラフィックの問題',
 };

@@ -18,14 +18,15 @@ export const SKY_REFLECT_GLSL = `
 float shellT(float h0, float H, float mu){ float b = (uR + h0) * mu, c = (h0 - H) * (2.*uR + h0 + H), q = sqrt(max(0., b*b - c)); return b > 0. ? -c / (b + q) : q - b; }
 // The part of direct sunlight that reaches p (km from the centre of the world) through the clouds. dist = km from the camera.
 float cloudSun(vec3 p, float dist){
-  float sheet = 1. - uCloud.z * ${SHEET};
-  if (uCloud.x <= 0. || uCloud.y > .5) return sheet;
+  float sheet = 1. - uCloud.z * ${SHEET}, a = 0.;
+  if (uCloud.x > 0. && uCloud.y <= .5) {
   float r = length(p), h = r - uR, mu = dot(p, uSun) / r, H = uCloud.x;
 #ifdef PUFFS
   if (uWx.x >= 0.) H = uSkyO.z + uSkyO.w * .3; // where the clouds you see have their body
 #endif
-  float fade = smoothstep(.02, .12, mu) * smoothstep(0., .15, H - h); if (fade <= 0.) return sheet;
-  vec3 d = normalize(p + uSun * shellT(h, H, mu)), q = (d - uUp) * uR; float away = length(q), a = 0.;
+  float fade = smoothstep(.02, .12, mu) * smoothstep(0., .15, H - h);
+  if (fade > 0.) {
+  vec3 d = normalize(p + uSun * shellT(h, H, mu)), q = (d - uUp) * uR; float away = length(q);
 #ifdef PUFFS
   if (uWx.x >= 0.) {
     float near = smoothstep(140., 70., away);
@@ -41,26 +42,43 @@ float cloudSun(vec3 p, float dist){
 #endif
       a = mix(a, low, near);
     }
-    return min(sheet, 1. - a * fade * ${SHADOW});
-  }
+  } else
 #endif
   // No weather: the planet's picture of clouds, with the same small shapes as the sky when there is time for them.
 #ifdef LITE
   a = smoothstep(.18, .85, texture2DLodEXT(uCloudMap, lonlat(d), 0.).r) * .96;
+#elif defined(PUFFS)
+  a = cloudPicture(d, globe(uCloudMap, d).r, away);
 #else
-  float keep = cShade; a = cloudCover(d, away); cShade = keep;
+  a = cloudCover(d, away); // also the great storm of Titan
 #endif
-  return min(sheet, 1. - a * fade * ${SHADOW});
+  a *= fade; }
+  }
+  return min(sheet, 1. - a * ${SHADOW});
 }
 // What a mirror at height h (km) with local up \`up\` sees towards r. sunGain: 1 draws the Sun disc, 0 where the shader has its own glint. blur = roughness in radians.
-vec3 skyColor(vec3 r, vec3 up, float h, float sunGain, float blur){
+// The sunlight it needs is worked out before, by skyLight() for the same up and h. It does not depend on r, so two mirrors at one place share it: every copy of it costs a second to compile on Windows.
+vec3 skyE, skyS, skyS1, skyS2; // what an eclipse leaves, then sunlight at the place, in the air above it, at the clouds
+float skyDeck(float h){
+  float H = uCloud.x;
+#ifdef PUFFS
+  if (uWx.x >= 0. && uCloud.y <= .5 && h < H) H = max(h + .05, uSkyO.z + uSkyO.w * .3);
+#endif
+  return H;
+}
+// mirror = false: only the sunlight at the place (skyS), for what reflects nothing.
+void skyLight(vec3 up, float h, bool mirror){
+  float ms = dot(up, uSun); skyE = ecl(up * (uR + h)); skyS = skyS1 = skyS2 = vec3(0.); int n = mirror ? 3 : 1;
+  for (int i = 0; i < n; i++) { vec3 s = sunT(i == 0 ? h : i == 1 ? h + uHR * .7 : skyDeck(h), ms); if (i == 0) skyS = s; else if (i == 1) skyS1 = s; else skyS2 = s; }
+}
+vec3 skyMirror(vec3 r, vec3 up, float h, float sunGain, float blur){
   float mr = dot(up, r), ms = dot(up, uSun), nu = dot(r, uSun), m = max(0., mr);
-  vec3 e = ecl(up * (uR + h)), L = vec3(0.), T = vec3(1.);
+  vec3 e = skyE, L = vec3(0.), T = vec3(1.);
   if (uHas > .5) {
     float aR = uHR * exp(-h / uHR) * chap((uR + h) / uHR, m), aM = uHM * exp(-h / uHM) * chap((uR + h) / uHM, m), g = uG;
     float pR = .0597 * (1. + nu*nu), pM = min(4., .0796 * (1. - g*g) / pow(max(1e-3, 1. + g*g - 2.*g*nu), 1.5));
     vec3 tau = uRay * aR + uExt * aM, sR = uRay * aR, sM = uMie * aM, lit = (1. - exp(-tau)) / max(tau, vec3(1e-5)); T = exp(-tau);
-    vec3 Ts = sunT(h + uHR * .7, ms), many = uTab > .5 ? airMS(h + uHR * .5, ms) : vec3(.035 * smoothstep(-.12, .35, ms));
+    vec3 Ts = skyS1, many = uTab > .5 ? airMS(h + uHR * .5, ms) : vec3(.035 * smoothstep(-.12, .35, ms));
     L = uE * e * lit * (Ts * (sR * pR + sM * pM) + uLit * (sR + sM) * many * uUnder);
     // The blue of the evening and the warm band where the Sun went down, as dusk() of the sky.
     if (uOz > .5) { float k = smoothstep(-.3, -.02, ms) * smoothstep(.3, .02, ms), side = .5 + .5 * nu;
@@ -72,14 +90,13 @@ vec3 skyColor(vec3 r, vec3 up, float h, float sunGain, float blur){
   L += vec3(.0012, .0018, .0035) * uHas + uMoon.w * vec3(.10, .17, .34) * (1. - T);
   if (uCity.w > 0.) { float side = length(uCity.xyz); L += uCity.w * vec3(1., .79, .58) * (.24 * (1. - side) + .76 * exp(-m * (4. + side * 5.))) * mix(1., 2.4 * pow(.5 + .5 * dot(r, uCity.xyz / max(side, .001)), 4.), side); }
   float a = SUN_RADIUS_, w = a + blur;
-  if (sunGain > 0.) L += sunT(h, ms) * e * ${DISC_GAIN}. * sunGain * (a * a) / (w * w) * smoothstep(w * 1.4, w * .7, length(r - uSun)) * (1. - uCloud.z);
+  if (sunGain > 0.) L += skyS * e * ${DISC_GAIN}. * sunGain * (a * a) / (w * w) * smoothstep(w * 1.4, w * .7, length(r - uSun)) * (1. - uCloud.z);
   // Clouds in the mirror.
   if (uCloud.x > 0.) {
-    float cover = uCloud.y > .5 ? 1. : 0., H = uCloud.x;
-    if (uCloud.y <= .5 && h < H) {
+    float cover = uCloud.y > .5 ? 1. : 0., H = skyDeck(h);
+    if (uCloud.y <= .5 && h < uCloud.x) {
 #ifdef PUFFS
       if (uWx.x >= 0.) {
-        H = max(h + .05, uSkyO.z + uSkyO.w * .3);
 #ifdef LITE
         cover = uWx.x * .8;
 #else
@@ -91,14 +108,15 @@ vec3 skyColor(vec3 r, vec3 up, float h, float sunGain, float blur){
       cover = smoothstep(.18, .85, texture2DLodEXT(uCloudMap, lonlat(normalize(up * (uR + h) + r * shellT(h, H, m))), 0.).r) * .96;
     }
     cover = max(cover, uCloud.z) * smoothstep(-.02, .05, mr);
-    if (cover > 0.) { vec3 c = uCloudTint * .92 * (sunT(H, ms) * e * (max(0., ms) * .8 + .16) + uLit * uAmb * e * smoothstep(-.12, .3, ms) * .7) * mix(.8, .34, uFog.w) + uFlash * vec3(.5, .55, .7); L = mix(L, c, cover); }
+    if (cover > 0.) { vec3 c = uCloudTint * .92 * (skyS2 * e * (max(0., ms) * .8 + .16) + uLit * uAmb * e * smoothstep(-.12, .3, ms) * .7) * mix(.8, .34, uFog.w) + uFlash * vec3(.5, .55, .7); L = mix(L, c, cover); }
   }
   // Downwards the mirror sees the lit ground and streets.
-  if (mr < .05) { vec3 g = ${GROUND} * (sunT(h, ms) * e * max(0., ms) * 1.6 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, ms) + vec3(.003)); L = mix(g, L, smoothstep(-.08, .05, mr)); }
+  if (mr < .05) { vec3 g = ${GROUND} * (skyS * e * max(0., ms) * 1.6 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, ms) + vec3(.003)); L = mix(g, L, smoothstep(-.08, .05, mr)); }
   // The same fog as in the sky: it lies on the ground, so a mirror high up shows a clear sky. A way down ends on the ground.
   if (uWx.z > 0.) L = mix(uFog.rgb, L, uFogH.y > 0. ? fogFrom(h, mr, mr < 0. ? min(60., (max(0., h - uFogH.x) + .1) / -mr) : 60.) : exp(-uWx.z * min(60., .45 / max(.004, mr))));
   return max(L, vec3(0.));
 }
+vec3 skyColor(vec3 r, vec3 up, float h, float sunGain, float blur){ skyLight(up, h, true); return skyMirror(r, up, h, sunGain, blur); }
 vec3 skyColor(vec3 r){ return skyColor(r, uUp, max(0., uCamH), 1., 0.); } // from where the camera is
 `.replace('SUN_RADIUS_', `max(uEs.x, ${SUN_RADIUS})`);
 

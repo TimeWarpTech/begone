@@ -310,14 +310,16 @@ vec3 wakeArm(float t, float part, float amp, float k, float back, float side, fl
   return vec3(a * cos(p), d, -d * t * (side < 0. ? -1. : 1.));
 }
 vec3 sourceWave(vec4 A, vec4 B, float size, vec2 at, float foot){
-  vec2 d = at - A.xy; float a = B.y, k = B.z, age = B.w;
+  vec2 d = at - A.xy; float a = B.y, k = B.z, age = B.w; vec3 wave = vec3(0.); // one way out: a return in the middle makes the Windows compiler slow
   if (B.x < 1.5) {
-    vec2 f = A.zw; float back = -dot(d, f), side = d.y * f.x - d.x * f.y; if (back <= 0.) return vec3(0.); float q0 = abs(side) / back; if (q0 >= .41) return vec3(0.);
+    vec2 f = A.zw; float back = -dot(d, f), side = d.y * f.x - d.x * f.y; float q0 = abs(side) / max(back, 1e-9);
+    if (back > 0. && q0 < .41) {
     float q = min(q0, .35355), root = sqrt(max(0., 1. - 8. * q * q)), r = length(vec2(back, side)), L = 6.2831853 / k;
     float amp = a * sqrt(L / (L + r)) * exp(-r / (40. * L)) * sm(.41, .32, q0) * sm(0., size, back);
     vec3 v = wakeArm(2. * q / (1. + root), 1., amp, k, back, side, foot) + wakeArm(min(6., (1. + root) / max(4. * q, 1e-4)), .6, amp, k, back, side, foot);
-    return vec3(v.x, -v.y * f.x - v.z * f.y, -v.y * f.y + v.z * f.x);
-  }
+    wave = vec3(v.x, -v.y * f.x - v.z * f.y, -v.y * f.y + v.z * f.x);
+    }
+  } else {
   float r = max(1e-4, length(d)), p = k * r - sqrt(9.81 * k) * age, c = cos(p), s = sin(p), fine = sm(2., .7, k * foot), h, dr;
   if (B.x < 2.5) {
     float L = 6.2831853 / k, wide = L * (1. + .5 * age), u = (r - .5 * sqrt(9.81 / k) * age) / wide, env = a * exp(-u * u) * sqrt(L / (L + r)) * exp(-age / ${F(RING_LIFE)}) * fine;
@@ -326,7 +328,9 @@ vec3 sourceWave(vec4 A, vec4 B, float size, vec2 at, float foot){
     float R = size, env = sm(.5 * R, R, r) * sm(4. * R, 1.5 * R, r), denv = dsm(.5 * R, R, r) * sm(4. * R, 1.5 * R, r) + sm(.5 * R, R, r) * dsm(4. * R, 1.5 * R, r), hole = -2. * a * exp(-(r / R) * (r / R));
     h = a * fine * env * c + hole; dr = a * fine * (denv * c - env * k * s) - hole * 2. * r / (R * R);
   }
-  return vec3(h, dr * d / r);
+  wave = vec3(h, dr * d / r);
+  }
+  return wave;
 }
 // x: height, yzw: slope (uphill, in drawing space). Surface normal: normalize(up - slope).
 vec4 waterSources(vec3 p, float foot){

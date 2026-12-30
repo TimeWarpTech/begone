@@ -114,10 +114,10 @@ vec3 sandColor(vec2 p, float foot){
   vec2 q = p + uPat; float g = surfNoise(q * 9.), m = surfNoise(q * .7), big = surfNoise(q * .13 + 7.);
   return vec3(.36, .29, .18) * (.86 + .2 * m + .16 * (big - .5) + .2 * (g - .5) * smoothstep(.2, .02, foot));
 }
-// Sunlight and light of the sky that fall here, and the haze of the air on the way.
+// Sunlight and light of the sky that fall here, and the haze of the air on the way. Also readies skyMirror().
 void lightHere(vec3 up, float t, out vec3 direct, out vec3 amb){
   float mu = dot(up, uSun); vec3 e = ecl((vW - uCenter) * .001); float cs = uCloud.y > .5 ? 0. : cloudShade((vW - uCenter) * .001, t);
-  direct = sunT(0., mu) * e * smoothstep(-.02, .02, mu + .01) * cs;
+  skyLight(up, 0., true); direct = skyS * e * smoothstep(-.02, .02, mu + .01) * cs;
   amb = uLit * uAmb * (e * .97 + .03) * smoothstep(-.14, .4, mu) + vec3(.0025, .003, .0045) + uFlash * vec3(.35, .4, .5);
   float overcast = uWx.y; amb = mix(amb, vec3(dot(amb, vec3(.3, .5, .2))) * vec3(1., 1.02, 1.06), overcast * .75);
   amb *= 1. + overcast * 1.6 * max(0., mu);
@@ -140,8 +140,8 @@ float caustic(vec2 p, float depth, float foot){
   return 1. + (pow(1. - clamp(min(a, b) * 1.4, 0., 1.), 4.) * .45 - .09) * see * (.4 + 1.2 * surfNoise(p * .31));
 }
 void photo(sampler2D s, vec4 I, vec2 m, float foot, inout vec4 acc){
-  if (I.w < .5 || acc.a > .99) return; vec2 d = m * I.x - I.yz; d.x -= I.x * floor(d.x / I.x + .5); float e = max(abs(d.x), abs(d.y)); if (e > 3.9) return;
-  float w = smoothstep(3.9, 3.2, e) * smoothstep(9., 4., foot * I.x * 256.); if (w <= 0.) return; vec4 c = texture2D(s, m * I.x / 8.); float a = c.a * w * (1. - acc.a); acc.rgb += c.rgb * a; acc.a += a;
+  if (I.w >= .5 && acc.a <= .99) { vec2 d = m * I.x - I.yz; d.x -= I.x * floor(d.x / I.x + .5); float e = max(abs(d.x), abs(d.y));
+  float w = smoothstep(3.9, 3.2, e) * smoothstep(9., 4., foot * I.x * 256.); if (w > 0.) { vec4 c = texture2D(s, m * I.x / 8.); float a = c.a * w * (1. - acc.a); acc.rgb += c.rgb * a; acc.a += a; } }
 }
 void main(){
   vec2 p = vP.xz; float away = distance(p, uAt.xz); if (away > ${R1}.) discard;
@@ -184,7 +184,7 @@ void main(){
   col += vec3(.012, .12, .10) * crest * (.35 + 1.2 * pow(max(0., dot(rd, normalize(uSun - up * mu))), 3.)) * direct;
   float fr = .02 + .98 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 hv = normalize(uSun - rd); float rough = mix(70., 420., smoothstep(6000., 150., tm)); rough /= 1. + lost * rough * .5;
   float gl = pow(max(0., dot(n, hv)), rough); vec3 rr = reflect(rd, n); rr = normalize(rr + up * max(0., .03 - dot(rr, up)));
-  col = mix(col, skyColor(rr, up, 0., 0., .02), min(.75, fr)) + direct * gl * rough * .004;
+  col = mix(col, skyMirror(rr, up, 0., 0., .02), min(.75, fr)) + direct * gl * rough * .004;
   if (uMoon.w > 0.) col += vec3(.7, .8, 1.) * uMoon.w * 3. * pow(max(0., dot(n, normalize(uMoon.xyz - rd))), 160.) * (1. - uWx.y * .9);
   // Foam: what the surf carries, and past its window the waves' own word for where they break, ragged and thin.
   vec2 q = p + uPat;
@@ -192,7 +192,7 @@ void main(){
   if (vS.x > .3) cover = max(cover, smoothstep(.45, .95, vS.x) * smoothstep(.4, .8, surfNoise(q * vec2(.7, .2) + uSurfTime * .2) * .7 + surfNoise(q * 1.7) * .3) * .7 * smoothstep(1.2, .15, footp));
   float high = uFoam2 * smoothstep(.55, .85, vP.y / max(.35, vS.y));
   if (high > 0.) cover = max(cover, high * smoothstep(.62, .82, surfNoise(q * .6 + uSurfTime * .3) * .6 + surfNoise(q * 2.3) * .4) * smoothstep(1.5, .2, footp));
-  if (cover > .002) col = mix(col, surfFoamColor(q, toLocal(n), toLocal(uSun), direct * .5, amb * .75 + skyColor(up, up, 0., 0., .3) * .25, cover), cover * .94);
+  if (cover > .002) col = mix(col, surfFoamColor(q, toLocal(n), toLocal(uSun), direct * .5, amb * .75 + skyMirror(up, up, 0., 0., .3) * .25, cover), cover * .94);
   col = hazed(col, rd, t);
   gl_FragColor = vec4(clamp(col, 0., 40.) + dith() * .3, 1.);
   gl_FragDepthEXT = log2(max(1e-6, vFD * .997)) * ${1 / Math.log2(FAR + 1)}; // wins over the flat water of the ground at the same height
@@ -222,7 +222,7 @@ void main(){
   vec3 col = sandColor(p, footp) * .3 * (direct * max(0., dot(up, uSun)) * 1.6 + amb);
   // Freshly left sand still has a skin of water that mirrors the sky.
   float fr = min(.5, .02 + .98 * pow(1. - max(0., -dot(rd, up)), 5.)) * smoothstep(.6, 1., wet);
-  col = mix(col, skyColor(reflect(rd, up), up, 0., 1., .05), fr); a = max(a, fr);
+  col = mix(col, skyMirror(reflect(rd, up), up, 0., 1., .05), fr); a = max(a, fr);
   if (cover > .002) col = mix(col, surfFoamColor(q, vec3(0., 1., 0.), toLocal(uSun), direct * .5, amb * .85, cover), cover);
   gl_FragColor = vec4(max(hazed(col, rd, tm * .001), vec3(0.)), a);
   gl_FragDepthEXT = log2(max(1e-6, vFD * .996)) * ${1 / Math.log2(FAR + 1)};

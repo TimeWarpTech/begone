@@ -454,11 +454,14 @@ export class Planet implements CelestialBody {
     }
   }
 
-  /** Gives a tile its shader. One that is still being made would leave a hole in the ground, so until then the tile keeps the full one. */
+  /** Gives a tile its shader. One that is still being made would leave a hole in the ground, so until then the tile wears the full one, or keeps what it has. Never starts another shader for that: the full one takes longest to build. */
   _dress(mesh: Mesh, want: ShaderMaterial) {
-    if (!warm.has(want) && want !== this.material) {
+    if (!warm.has(want)) {
+      const now = this.materials.find((m) => m === mesh.material);
       if (want.isReady(mesh)) warm.add(want);
-      else want = this.material;
+      else if (warm.has(this.material)) want = this.material;
+      else if (now && warm.has(now)) want = now;
+      else want = this.materials.find((m) => warm.has(m)) ?? want;
     }
     if (mesh.material !== want) mesh.material = want;
   }

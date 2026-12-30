@@ -879,6 +879,7 @@ export const SURF_GLSL = `
 uniform sampler2D uSurfState, uSurfFoam;
 uniform vec4 uSurfBox; // corner x, corner z, side in metres, flow cells a side
 uniform float uSurfTime;
+#define SURF_HOLD (uSurfBox.w < 0. ? 1 : 0) // always 0, but the compiler cannot know it and leaves the loop a loop
 vec2 surfUV(vec2 xz){ return (xz - uSurfBox.xy) / uSurfBox.z; }
 // 1 well inside the window, 0 at its edge and outside.
 float surfInside(vec2 xz){ vec2 u = surfUV(xz), e = min(u, 1. - u); return clamp(min(e.x, e.y) * 20., 0., 1.); }
@@ -890,7 +891,8 @@ vec4 surfFoam(vec2 xz){ return texture2D(uSurfFoam, surfUV(xz)); }
 vec2 surfHash(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
 float surfNoise(vec2 p){
   vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
-  return mix(mix(surfHash(i).x, surfHash(i + vec2(1., 0.)).x, s.x), mix(surfHash(i + vec2(0., 1.)).x, surfHash(i + 1.).x, s.x), s.y);
+  vec4 h = fract(sin(vec4(i.x, i.x + 1., i.x, i.x + 1.) * 127.1 + vec4(i.y, i.y, i.y + 1., i.y + 1.) * 311.7) * 43758.5453); // surfHash().x of the four corners at once
+  vec2 m = mix(h.xy, h.zw, s.y); return mix(m.x, m.y, s.x);
 }
 // Distance to the border between bubbles: 0 on a wall of the lace, up to about 1 in the middle of a hole.
 float surfCells(vec2 p, float t){
@@ -914,7 +916,8 @@ float surfPattern(vec2 p, float fresh, float old, float foot){
   float dense0 = fresh; fresh *= .25 + 1.1 * torn + .45 * streak; old *= smoothstep(.12, .7, torn) * 1.25;
   // The lace: walls get thinner and break as the foam thins out. Holes of many sizes, never a net of one mesh.
   float dens = clamp(old * 1.15 + fresh * .45, 0., 1.) * clamp(.35 + 1.3 * clump, 0., 1.4);
-  float mean = clamp(fresh * .6 + dens * .35, 0., .9) * (.65 + .7 * torn); if (even >= 1.) return mean;
+  float mean = clamp(fresh * .6 + dens * .35, 0., .9) * (.65 + .7 * torn), c = mean;
+  if (even < 1.) {
   float big = surfCells(p * (.9 + .5 * step(.5, surfNoise(p * .23))), t), small = surfCells(p * 4.1 + 11.3, t * 1.6);
   float broken = smoothstep(.25, .6, surfNoise(p * 2.3 + 1.7) * .7 + surfNoise(p * 6.1) * .3);
   float wide = dens * dens * .55, lace = smoothstep(wide + .2, wide - .12, big + (small - .35) * .75) * smoothstep(.02, .25, dens) * mix(.25, 1., broken);
@@ -927,15 +930,16 @@ float surfPattern(vec2 p, float fresh, float old, float foot){
   // Thick foam is clots and gaps too: water shows through in places, never one flat sheet.
   float gap = smoothstep(.42, .7, surfNoise(p * 1.25 + 13.) * .5 + surfNoise(p * 3.3 + 2.) * .3 + surfNoise(p * 8.7) * .2);
   white *= (1. - .6 * gap * (1. - smoothstep(1., 1.5, dense0))) * mix(1., .6 + .4 * smoothstep(.02, .4, big + small * .5), 1. - smoothstep(.75, 1.15, fresh) * .5);
-  float c = max(white, lace * (.4 + .35 * clump));
-  return mix(c, mean, even);
+  c = mix(max(white, lace * (.4 + .35 * clump)), mean, even);
+  }
+  return c;
 }
 // Coverage 0..1. xz: place on the water, vel: from surfState().zw. The pattern flows with the water in two overlapping turns.
 float surfFoamCover(vec2 xz, vec2 vel, vec2 dens, float foot){
   if (dens.x + dens.y < .012) return 0.;
   float T = 1.6, a = fract(uSurfTime / T), b = fract(uSurfTime / T + .5), w = abs(2. * a - 1.);
   vec2 v = vel * min(1., 1.3 / max(length(vel), 1e-3));
-  float one = surfPattern(xz - v * (a - .5) * T, dens.x, dens.y, foot), two = surfPattern(xz - v * (b - .5) * T + 31.7, dens.x, dens.y, foot);
+  float one = 0., two = 0.; for (int i = 0; i < 2 + SURF_HOLD; i++) { float c = surfPattern(xz - v * ((i == 0 ? a : b) - .5) * T + (i == 0 ? 0. : 31.7), dens.x, dens.y, foot); if (i == 0) one = c; else two = c; }
   // Blending two looks greys them both: give the contrast back.
   return smoothstep(.06, .86, mix(one, two, w));
 }

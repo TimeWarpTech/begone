@@ -540,6 +540,8 @@ export function heightAt(sea: Sea, bathy: Bathymetry, x: number, z: number, t: n
 export const OCEAN_GLSL = `
 #define OW_N ${N_WAVES}
 uniform vec4 uOwA[OW_N], uOwB[OW_N], uOwDir, uOwGamma, uOwGrid; uniform vec3 uOwRef; uniform sampler2D uOwBedA, uOwBedB;
+// Always 0, which the compiler cannot know: Direct3D writes out loops of a fixed length, and three samples of the sea then take 20 s to compile.
+#define OW_HOLD (uOwGrid.w < 0. ? 1 : 0)
 struct Ocean { vec3 pos; float H, h, c, breaking, age; vec2 dir; };
 float owK(float o, float h){
   float d = max(h, ${F(HMIN)}), k0 = o * o / ${F(G)}, k = k0 / pow(owTanh(pow(k0 * d, .75)), ${F(2 / 3)}), t = owTanh(k * d);
@@ -558,7 +560,7 @@ Ocean oceanSample(vec2 rest, float dt){
   vec2 d0 = owTurn(uOwDir.xy, B.x), Z = vec2(0.), M = vec2(0.), move = vec2(0.); float ride = 0., squeeze = 0.;
   // the short waves are summed before their wearing down is known: so their sums go without it, and it is applied after
   vec4 short_[OW_N - ${N_SWELL}]; vec3 more[OW_N - ${N_SWELL}];
-  for (int i = 0; i < OW_N; i++) {
+  for (int i = 0; i < OW_N + OW_HOLD; i++) {
     vec4 w = uOwA[i], q = uOwB[i];
     float o = w.w, ki = owK(o, h), a = q.x * owShoal(o, ki, h) * (q.y < 1.5 ? B.z : 1.);
     float th = dot(w.xy, rest) + (q.y < .5 ? A.y : q.y < 1.5 ? A.z : A.w) * q.z + w.z - o * dt, c = cos(th), s = sin(th);
@@ -573,7 +575,7 @@ Ocean oceanSample(vec2 rest, float dt){
   float slope = B.w, gamma = min(uOwGamma.z, uOwGamma.x + uOwGamma.y * max(0., slope - .02)), ratio = h > 0. ? H / (gamma * h) : H > 0. ? 9. : 0.;
   float age = 0., limit = gamma * max(0., h);
   if (ratio > 1. && h > 0.) {
-    float hb = H / gamma; for (int i = 0; i < 3; i++) hb = H / ks * owShoal(o0, owK(o0, hb), hb) / gamma;
+    float hb = H / gamma; for (int i = 0; i < 3 + OW_HOLD; i++) hb = H / ks * owShoal(o0, owK(o0, hb), hb) / gamma;
     hb = max(hb, h); age = (hb - h) / max(.01, slope) / sqrt(${F(G)} * max(${F(HMIN)}, .5 * (h + hb)));
     limit = h * (uOwGamma.w + (gamma - uOwGamma.w) * exp(-age * o0 / 3.));
   }
@@ -586,7 +588,7 @@ Ocean oceanSample(vec2 rest, float dt){
   float along = -min(Am * coth, .8 / (k * (1. + nu + .5 * beta))) * s + lean * (q * q * q * q - .27);
   float y = Am * (c + b2 * cos(2. * phi) - mean); vec2 p = rest + d0 * along;
   float calm = keep * (1. - .7 * smoothstep(.5, 1., r));
-  for (int i = 0; i < OW_N - ${N_SWELL}; i++) {
+  for (int i = 0; i < OW_N - ${N_SWELL} + OW_HOLD; i++) {
     vec4 v = short_[i]; float e = min(v.x * calm, .14 / v.y), side = min(e / owTanh(v.y * max(h, ${F(HMIN)})), .3 / v.y);
     float held = smoothstep(2.2, 1.1, v.y * owFoot); y += e * v.z * held; ride += e * v.z; p -= more[i].xy * side * v.w * held; squeeze += side * v.y * v.z;
   }

@@ -336,11 +336,12 @@ export const AIR_TABLE_GLSL = `
 uniform sampler2D uAirTab;
 vec3 airT(float h, float mu){
   float Rb = uR + ${F(AIR_BASE)}, Rt = uR + uTop, r = max(Rb, uR + h);
-  if (r > Rt) { float p = r * sqrt(max(0., 1. - mu*mu)); if (mu >= 0. || p >= Rt) return vec3(1.); r = Rt; mu = -sqrt(max(0., (Rt - p) * (Rt + p))) / Rt; }
+  bool free = false; // above the air, and not looking down into it
+  if (r > Rt) { float p = r * sqrt(max(0., 1. - mu*mu)); free = mu >= 0. || p >= Rt; r = Rt; mu = -sqrt(max(0., (Rt - p) * (Rt + p))) / Rt; }
   float rho = sqrt(max(0., (r - Rb) * (r + Rb))), H = sqrt((Rt - Rb) * (Rt + Rb)); mu = max(mu, -rho / r);
   float d = max(0., sqrt(max(0., (Rt - r) * (Rt + r) + r*r*mu*mu)) - r * mu), lo = Rt - r;
   vec2 x = clamp(vec2((d - lo) / (rho + H - lo), rho / H), 0., 1.);
-  return texture2DLodEXT(uAirTab, ${cell(TRANS_SIZE, 0)}, 0.).rgb;
+  return free ? vec3(1.) : texture2DLodEXT(uAirTab, ${cell(TRANS_SIZE, 0)}, 0.).rgb;
 }
 vec3 airMS(float h, float muS){
   vec2 x = vec2(.5 + .5 * sign(muS) * sqrt(abs(muS)), sqrt(clamp((h - (${F(AIR_BASE)})) / (uTop - (${F(AIR_BASE)})), 0., 1.)));

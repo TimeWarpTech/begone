@@ -1,5 +1,5 @@
 // Cheap sky seen in a reflected direction, and shadows of clouds on ground and buildings. No imports, so the JS twin also loads in Node.
-// SKY_REFLECT_GLSL goes right after ATMO (shaders.js): it uses its uniforms, chap, sunT, airMS, cloudCover, puff and nz.
+// SKY_REFLECT_GLSL goes right after ATMO (shaders.js): it uses its uniforms, chap, sunT, airMS, fogFrom, cloudCover, puff and nz.
 // The air is one scattering step through the whole column, with the same phase functions and sunlight as march().
 
 export const SHADOW = 0.85, SHEET = 0.92, SUN_RADIUS = 0.00465, DISC_GAIN = 20, GROUND = 0.18;
@@ -86,14 +86,15 @@ vec3 skyColor(vec3 r, vec3 up, float h, float sunGain, float blur){
   }
   // Downwards the mirror sees the lit ground and streets.
   if (mr < .05) { vec3 g = ${GROUND} * (sunT(h, ms) * e * max(0., ms) * 1.6 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, ms) + vec3(.003)); L = mix(g, L, smoothstep(-.08, .05, mr)); }
-  if (uWx.z > 0.) L = mix(uFog.rgb, L, exp(-uWx.z * min(60., .45 / max(.004, mr))));
+  // The same fog as in the sky: it lies on the ground, so a mirror high up shows a clear sky. A way down ends on the ground.
+  if (uWx.z > 0.) L = mix(uFog.rgb, L, uFogH.y > 0. ? fogFrom(h, mr, mr < 0. ? min(60., (max(0., h - uFogH.x) + .1) / -mr) : 60.) : exp(-uWx.z * min(60., .45 / max(.004, mr))));
   return max(L, vec3(0.));
 }
 vec3 skyColor(vec3 r){ return skyColor(r, uUp, max(0., uCamH), 1., 0.); } // from where the camera is
 `.replace('SUN_RADIUS_', `max(uEs.x, ${SUN_RADIUS})`);
 
 // ---------- the same maths in JavaScript, for tests ----------
-// u holds the uniforms under their GLSL names without the u: { R, HR, HM, G, ray, mie, ext, E, lit, amb, sun, has, oz, sheet (uCloud.z), cover (cover along the ray), closed, fog, fogCol, wet (uWx.y) }.
+// u holds the uniforms under their GLSL names without the u: { R, HR, HM, G, ray, mie, ext, E, lit, amb, sun, has, oz, sheet (uCloud.z), cover (cover along the ray), closed, fog, fogH ([uFogH.x, uFogH.y]), fogCol, wet (uWx.y) }.
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], RGB = [0, 1, 2];
 export function chap(X, mu) {
@@ -110,6 +111,12 @@ export function sunT(u, h, mu) {
 }
 /** Share of direct sunlight left under a cloud that covers `a` (0..1) on the way to the Sun. mu = height of the Sun, below = cloud height minus the receiver's (km). */
 export const cloudShare = (a, mu, below = 1, sheet = 0) => Math.min(1 - sheet * SHEET, 1 - a * smooth(0.02, 0.12, mu) * smooth(0, 0.15, below) * SHADOW);
+/** Light left after t km of fog from height h. */
+export function fogFrom(u, h, mu, t) {
+  const [low, per] = u.fogH ?? [0, 0]; if (per <= 0) return Math.exp(-u.fog * t);
+  const r = u.R + h, end = h + (2 * r * mu + t) * t / (Math.sqrt(Math.max(0, r * r + 2 * r * mu * t + t * t)) + r), a = Math.max(0, (h - low) * per), b = Math.max(0, (end - low) * per);
+  return Math.exp(-u.fog * t * (Math.abs(b - a) < 0.02 ? Math.exp(-0.5 * (a + b)) : (Math.exp(-a) - Math.exp(-b)) / (b - a)));
+}
 export function skyColor(u, r, up, h = 0, sunGain = 1, blur = 0) {
   const mr = dot(up, r), ms = dot(up, u.sun), nu = dot(r, u.sun), m = Math.max(0, mr), sheet = u.sheet ?? 0;
   let L = [0, 0, 0], T = [1, 1, 1];
@@ -132,6 +139,6 @@ export function skyColor(u, r, up, h = 0, sunGain = 1, blur = 0) {
   const cover = Math.max(u.closed ? 1 : u.cover ?? 0, sheet) * smooth(-0.02, 0.05, mr);
   if (cover > 0) { const s = sunT(u, 1.5, ms); L = L.map((v, i) => mix(v, 0.92 * (s[i] * (Math.max(0, ms) * 0.8 + 0.16) + u.lit[i] * u.amb[i] * smooth(-0.12, 0.3, ms) * 0.7) * 0.8, cover)); }
   if (mr < 0.05) { const s = sunT(u, h, ms), k = smooth(-0.08, 0.05, mr); L = L.map((v, i) => mix(GROUND * (s[i] * Math.max(0, ms) * 1.6 * (1 - (u.wet ?? 0)) + u.lit[i] * u.amb[i] * smooth(-0.14, 0.4, ms) + 0.003), v, k)); }
-  if (u.fog > 0) { const f = Math.exp(-u.fog * Math.min(60, 0.45 / Math.max(0.004, mr))); L = L.map((v, i) => mix(u.fogCol[i], v, f)); }
+  if (u.fog > 0) { const f = u.fogH?.[1] > 0 ? fogFrom(u, h, mr, mr < 0 ? Math.min(60, (Math.max(0, h - u.fogH[0]) + 0.1) / -mr) : 60) : Math.exp(-u.fog * Math.min(60, 0.45 / Math.max(0.004, mr))); L = L.map((v, i) => mix(u.fogCol[i], v, f)); }
   return L.map((v) => Math.max(0, v));
 }

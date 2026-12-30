@@ -43,3 +43,9 @@ test('helpers and GLSL text', () => {
   assert.ok(chap(758, 0) > 30 && Math.abs(chap(758, 1) - 1) < 0.01); assert.equal(sum(sunT(earth(0), 0, -0.3)), 0);
   assert.ok(!SKY_REFLECT_GLSL.includes('SUN_RADIUS_')); assert.ok(!/undefined|NaN/.test(SKY_REFLECT_GLSL));
 });
+test('fog in a mirror lies on the ground: thick low down, almost gone high up, no jump at the horizon', () => {
+  const grey = [0.5, 0.5, 0.5], fogged = (h, el) => { const o = { fogCol: grey, fogH: [0, 1 / 0.15] }, clear = skyColor(earth(40), dir(el, 90), up, h, 0), c = skyColor(earth(40, { ...o, fog: 3 }), dir(el, 90), up, h, 0); return (c[2] - clear[2]) / (grey[2] - clear[2]); };
+  assert.ok(fogged(0, 2) > 0.95); assert.ok(fogged(0, 60) > 0.2 && fogged(0, 60) < 0.6); assert.ok(fogged(1.5, 2) < 0.02);
+  assert.ok(Math.abs(fogged(0, 0.01) - fogged(0, -0.01)) < 0.02);
+  for (const h of [0, 1, 50]) for (const el of [-90, 0, 90]) assert.ok(Number.isFinite(fogged(h, el)));
+});

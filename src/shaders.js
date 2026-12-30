@@ -95,12 +95,14 @@ vec3 sunT(float h, float mu){
 }
 float exitT(float alt, float mu){ float r = uR + uCamH, b = r * mu, c = (uCamH - alt) * (2.*uR + uCamH + alt), q = sqrt(max(0., b*b - c)); return b > 0. ? -c / (b + q) : q - b; }
 float enterT(float alt, float mu){ float r = uR + uCamH, b = r * mu, c = (uCamH - alt) * (2.*uR + uCamH + alt), q = b*b - c; return (q < 0. || b > 0.) ? -1. : c / (sqrt(q) - b); }
-float hAt(float t, float mu){ float r = uR + uCamH; return uCamH + (2.*r*mu + t) * t / (sqrt(max(0., r*r + 2.*r*mu*t + t*t)) + r); }
-// How much light gets through the fog on t km in a direction. Fog lies on the ground, so from above you look down through a thin layer only.
-float fogT(float mu, float t){
-  if (uFogH.y <= 0.) return exp(-uWx.z * t); float a = max(0., (uCamH - uFogH.x) * uFogH.y), b = max(0., (hAt(t, mu) - uFogH.x) * uFogH.y);
+float hFrom(float h, float t, float mu){ float r = uR + h; return h + (2.*r*mu + t) * t / (sqrt(max(0., r*r + 2.*r*mu*t + t*t)) + r); }
+float hAt(float t, float mu){ return hFrom(uCamH, t, mu); }
+// How much light gets through the fog on t km in a direction, from height h. Fog lies on the ground, so from above you look down through a thin layer only.
+float fogFrom(float h, float mu, float t){
+  if (uFogH.y <= 0.) return exp(-uWx.z * t); float a = max(0., (h - uFogH.x) * uFogH.y), b = max(0., (hFrom(h, t, mu) - uFogH.x) * uFogH.y);
   return exp(-uWx.z * t * (abs(b - a) < .02 ? exp(-.5 * (a + b)) : (exp(-a) - exp(-b)) / (b - a)));
 }
+float fogT(float mu, float t){ return fogFrom(uCamH, mu, t); }
 float toGround = 0.; // 1: the way ends on the ground and starts high up, so the thick air is at its end
 vec3 march(vec3 rd, float t0, float t1, int n, out vec3 T){
   T = vec3(1.); if (uHas < .5 || t1 <= t0) return vec3(0.);

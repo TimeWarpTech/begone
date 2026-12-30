@@ -5,8 +5,9 @@ import { since } from './liveTrains.js';
 import { mat, tint } from './models.js';
 import { Q, World } from './quality.js';
 
-const CAR = 16.6, CARS = 4, LEN = CAR * CARS, TOP = 19, ACC = 1.1, BRAKE = 1.15, WAIT = 14, FLOOR = 0.62, HALF = 1.3, DOORS = [-4, 4], COLOURS = ['#1f5fae', '#c0392b', '#1e8449', '#d9822b', '#7d3c98'];
-const dirOf = (lon, lat) => { const a = lon * Math.PI / 180, b = lat * Math.PI / 180, c = Math.cos(b); return [c * Math.cos(a), Math.sin(b), c * Math.sin(a)]; };
+const CAR = 16.6, CARS = 4, LEN = CAR * CARS, TOP = 19, ACC = 1.1, BRAKE = 1.15, WAIT = 14, FLOOR = 0.62, HALF = 1.3, LOCO = 18.9, LOCO_HALF = 1.49, DOORS = [-4, 4], COLOURS = ['#1f5fae', '#c0392b', '#1e8449', '#d9822b', '#7d3c98'];
+// A freight locomotive is longer and wider than the wagons behind it (Bombardier Traxx: 18.9 m over the buffers, 2.98 m wide, 4.27 m high). Every car has its own len and half (width).
+const lengthOf = (n, goods) => n * CAR + (goods ? LOCO - CAR : 0), dirOf = (lon, lat) => { const a = lon * Math.PI / 180, b = lat * Math.PI / 180, c = Math.cos(b); return [c * Math.cos(a), Math.sin(b), c * Math.sin(a)]; };
 const dot = Vector3.Dot, look = (f, u) => { const z = f.normalizeToNew(), x = Vector3.Cross(u, z).normalize(); return Quaternion.RotationQuaternionFromAxis(x, Vector3.Cross(z, x), z); };
 
 /** One carriage as a single mesh, with holes for the windows. `open` is the side whose doors are open: 1, -1 or 0. */
@@ -33,10 +34,10 @@ function carriage(scene, paint, colour, open) {
 const GOODS = ['loco', 'box', 'box2', 'box3', 'tank', 'coal', 'van'], KINDS = { box: ['box', 'box2', 'box3'], tank: ['tank'], coal: ['coal'], mixed: ['box', 'box2', 'tank', 'coal', 'van', 'van'] }, FREIGHT = 21;
 function wagon(scene, paint, kind) {
   const parts = [], add = (m, x, y, z, c) => { m.position.set(x, y, z); parts.push(tint(m, c)); }, box = (w, h, d, x, y, z, c) => add(MeshBuilder.CreateBox('train', { width: w, height: h, depth: d }, scene), x, y, z, c), DARK = '#2a2d33', RUST = '#6b4a3a';
-  for (const z of [-5.3, 5.3]) box(1.75, 0.55, 2.6, 0, 0.38, z, '#191b1f'); for (const z of [-7.9, 7.9]) { box(0.3, 0.25, 0.8, 0, 0.8, z, DARK); if (kind !== 'loco') box(2.5, 0.2, 0.2, 0, 0.85, z * 0.985, DARK); }
-  if (kind === 'loco') { // 4.27 m from the rails to the top, like a Bombardier Traxx
-    const RED = '#b03a2e', GREY = '#b9bec2'; box(2.6, 0.5, 15.4, 0, 0.95, 0, DARK); box(2.6, 1.4, 14.6, 0, 1.9, 0, RED); box(2.62, 0.12, 14.7, 0, 2.2, 0, '#f0eee6'); box(2.5, 1.3, 14, 0, 3.25, 0, GREY); box(2.2, 0.24, 13.4, 0, 4, 0, '#8d9296'); for (const z of [-3.2, 0, 3.2]) box(1.4, 0.275, 1.8, 0, 4.2375, z, DARK);
-    for (const s of [-1, 1]) { box(2.2, 0.85, 0.08, 0, 3.2, s * 7.02, '#1b2733'); box(2.7, 0.35, 0.3, 0, 0.9, s * 7.6, RED); for (const x of [-1.27, 1.27]) { box(0.06, 0.72, 0.9, x, 3.2, s * 6.1, '#1b2733'); for (const z of [1.4, 3.4]) box(0.05, 0.75, 1.4, x, 3.2, s * z, '#777d82'); } }
+  const loco = kind === 'loco', hook = loco ? 9.05 : 7.9; for (const z of [-5.3, 5.3]) box(1.75, 0.55, 2.6, 0, 0.38, z, '#191b1f'); for (const z of [-hook, hook]) { box(0.3, 0.25, 0.8, 0, 0.8, z, DARK); if (!loco) box(2.5, 0.2, 0.2, 0, 0.85, z * 0.985, DARK); }
+  if (loco) {
+    const RED = '#b03a2e', GREY = '#b9bec2'; box(2.9, 0.5, 17.9, 0, 0.95, 0, DARK); box(2.96, 1.4, 17.4, 0, 1.9, 0, RED); box(2.98, 0.12, 17.5, 0, 2.2, 0, '#f0eee6'); box(2.86, 1.3, 16.8, 0, 3.25, 0, GREY); box(2.5, 0.24, 16.2, 0, 4, 0, '#8d9296'); for (const z of [-4, 0, 4]) box(1.6, 0.275, 2.1, 0, 4.2375, z, DARK);
+    for (const s of [-1, 1]) { box(2.5, 0.85, 0.08, 0, 3.2, s * 8.42, '#1b2733'); box(2.98, 0.35, 0.3, 0, 0.9, s * 8.9, RED); for (const x of [-1.45, 1.45]) { box(0.06, 0.72, 0.9, x, 3.2, s * 7.5, '#1b2733'); for (const z of [1.6, 4]) box(0.05, 0.75, 1.7, x, 3.2, s * z, '#777d82'); } }
   } else if (kind.startsWith('box')) { // two containers, 6 m and 9 m long
     const [a, b] = { box: ['#1f6f8b', '#b5532a'], box2: ['#2f7d4f', '#8c2f2f'], box3: ['#c9a227', '#3a5a8c'] }[kind]; box(2.4, 0.25, 15.4, 0, 0.98, 0, RUST); for (const [d, z, c] of [[6, -4.65, a], [9, 3.15, b]]) { box(2.44, 2.5, d, 0, 2.36, z, c); for (const x of [-1.24, 1.24]) for (let q = -d / 2 + 0.4; q < d / 2; q += 1.1) box(0.05, 2.2, 0.35, x, 2.36, z + q, c); }
   } else if (kind === 'tank') {
@@ -93,14 +94,14 @@ export class Trains {
     return { key, cars: Array.from({ length: n }, (_, i) => {
       const root = new TransformNode('trainCar', this.scene), put = (m) => { m.parent = root; m.isPickable = false; return m; }; root.rotationQuaternion = new Quaternion();
       const lamp = (w, h, d, x, y, z, material) => { const m = put(MeshBuilder.CreateBox('trainLight', { width: w, height: h, depth: d }, this.scene)); m.position.set(x, y, z); m.material = material; }; lamp(0.3, 0.03, 14, 0, 3.05, 0, this.white); if (!i || i === n - 1) for (const x of [-0.85, 0.85]) lamp(0.32, 0.16, 0.05, x, 0.95, i ? -8.05 : 8.05, i ? this.red : this.white);
-      return { root, lamps: root.getChildMeshes(), body: M.map((m) => { const q = put(m.clone('train')); q.setEnabled(false); return q; }), c: new Vector3(), f: new Vector3(), u: new Vector3(), q: root.rotationQuaternion, shown: -1 };
+      return { root, lamps: root.getChildMeshes(), body: M.map((m) => { const q = put(m.clone('train')); q.setEnabled(false); return q; }), c: new Vector3(), f: new Vector3(), u: new Vector3(), q: root.rotationQuaternion, shown: -1, len: CAR, half: HALF, high: 3 };
     }) };
   }
   _makeGoods(n) {
     const names = Object.keys(KINDS), kinds = KINDS[names[Math.random() * names.length | 0]]; return { key: 'g' + n, cars: Array.from({ length: n }, (_, i) => {
       const root = new TransformNode('trainCar', this.scene), body = this.goods.get(i ? kinds[Math.random() * kinds.length | 0] : 'loco').clone('wagon'), lamps = []; root.rotationQuaternion = new Quaternion(); body.parent = root; body.isPickable = false; body.setEnabled(true);
-      if (!i || i === n - 1) for (const x of [-0.85, 0.85]) { const m = MeshBuilder.CreateBox('trainLight', { width: 0.3, height: 0.2, depth: 0.05 }, this.scene); m.parent = root; m.isPickable = false; m.position.set(x, i ? 1.15 : 1.4, i ? -8 : 7.36); m.material = i ? this.red : this.white; lamps.push(m); }
-      return { root, lamps, body: [body], c: new Vector3(), f: new Vector3(), u: new Vector3(), q: root.rotationQuaternion, shown: 0 };
+      if (!i || i === n - 1) for (const x of [-0.85, 0.85]) { const m = MeshBuilder.CreateBox('trainLight', { width: 0.3, height: 0.2, depth: 0.05 }, this.scene); m.parent = root; m.isPickable = false; m.position.set(x, i ? 1.15 : 1.4, i ? -8 : 8.76); m.material = i ? this.red : this.white; lamps.push(m); }
+      return { root, lamps, body: [body], c: new Vector3(), f: new Vector3(), u: new Vector3(), q: root.rotationQuaternion, shown: 0, len: i ? CAR : LOCO, half: i ? HALF : LOCO_HALF, high: i ? 3 : 4.3 };
     }) };
   }
   /** Sends a train towards a station, from far enough away that you do not see it appear. */
@@ -124,7 +125,7 @@ export class Trains {
     const roads = new Set(l.map((s) => s.road)).size, most = tram || roads > 8 ? 9 : roads < 4 ? 1 : 2; if (this.list.filter((t) => t.outside && t.tram === tram && !t.real).length >= most) full = true;
     let st = null, near = 260; for (const q of this.rails.stations()) { if (!q.at || q.tram !== tram || this.real && !tram && !q.metro) continue; const e = Vector3.Distance(q.at.d.scale(q.at.r), me); if (e < near) { near = e; st = q; } } const first = st?.at.q; if (first && ((first.next ?? 0) > this.t || this.list.some((t) => t.stop?.h.s === first || t.halts.some((h) => h.s.road === first.road || h.name === first.halt && h.s === first)))) st = null; if (full && (!st || this.list.length > (tram ? 11 : 7))) return;
     for (let k = 0; k < (full ? 2 : 4); k++) {
-      const s = k < 2 && st ? first : l[Math.random() * l.length | 0], T = this.rails.list.get(s.T); if (!T) continue; const goods = !tram && !s.road.metro && !s.road.slow && !(k < 2 && st) && !this.list.some((t) => t.goods) && Math.random() < (this.share ?? (T.spurs ? 0.5 : 0.2)), n = tram ? 2 : s.road.metro ? CARS : s.road.slow ? 3 : goods ? (Q.lite ? 9 : 13 + (Math.random() * 3 | 0) * 3) : 6, away = tram ? 230 : goods ? 650 : 480, len = n * CAR, w = this._way(s) * (k === 1 && st ? -1 : 1), back = []; this._push(back, s, T, w > 0 ? s.b : s.a); this._push(back, s, T, w > 0 ? s.a : s.b); this._extend(back, (tram ? 300 + Math.random() * 260 : (goods ? 1000 : 900) + Math.random() * 300) + len);
+      const s = k < 2 && st ? first : l[Math.random() * l.length | 0], T = this.rails.list.get(s.T); if (!T) continue; const goods = !tram && !s.road.metro && !s.road.slow && !(k < 2 && st) && !this.list.some((t) => t.goods) && Math.random() < (this.share ?? (T.spurs ? 0.5 : 0.2)), n = tram ? 2 : s.road.metro ? CARS : s.road.slow ? 3 : goods ? (Q.lite ? 9 : 13 + (Math.random() * 3 | 0) * 3) : 6, away = tram ? 230 : goods ? 650 : 480, len = lengthOf(n, goods), w = this._way(s) * (k === 1 && st ? -1 : 1), back = []; this._push(back, s, T, w > 0 ? s.b : s.a); this._push(back, s, T, w > 0 ? s.a : s.b); this._extend(back, (tram ? 300 + Math.random() * 260 : (goods ? 1000 : 900) + Math.random() * 300) + len);
       const hid = back.findIndex((e, i) => i && !e.T.out && e.at > 60); if (hid > 0) { const to = back[hid].at + len + 20; let i = hid; while (i < back.length - 1 && back[i].at < to) i++; if (back[i].at >= to - 25) back.length = i + 1; } // it can wait inside a tunnel, where nobody sees it
       const path = this._turn(back), end = path[path.length - 1].at; if (end < len + 40) continue; const from = this._at(path, len + 2), e = path.find((q) => q.at > len + 2); if (Vector3.Distance(from, me) < (e.T.out ? away : 90) || Vector3.Distance(this._at(path, 1), me) < (e.T.out ? away : 60)) continue;
       const mid = this._at(path, len / 2); if (this.list.some((t) => t.cars.some((c) => Vector3.DistanceSquared(c.c, mid) < (tram ? 130 : 260) ** 2 && this._ahead({ path, s: 0 }, c.c, 2.2) < 400))) continue;
@@ -137,7 +138,7 @@ export class Trains {
   clear() { if (!this.list.length) return; this.list.forEach((t) => this._gone(t)); this.list = []; }
   // ---------- moving ----------
   _at(path, s) { let a = 0, b = path.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (path[m].at <= s) a = m; else b = m; } const p = path[a], q = path[b]; this._hit = q; return Vector3.Lerp(p.v, q.v, Math.min(1, Math.max(0, (s - p.at) / (q.at - p.at || 1)))); }
-  _place(t) { t.cars.forEach((c, i) => { const m = t.s - CAR * (i + 0.5), a = this._at(t.path, m + 5.3); c.out = this._hit?.T.out === true; const b = this._at(t.path, m - 5.3); c.c = a.add(b).scaleInPlace(0.5); c.f = a.subtractInPlace(b).normalize(); c.u = c.c.normalizeToNew(); c.r = Vector3.Cross(c.u, c.f).normalize(); c.q.copyFrom(look(c.f, c.u)); }); }
+  _place(t) { let end = t.s; t.cars.forEach((c) => { const m = end - c.len / 2, a = this._at(t.path, m + 5.3); end -= c.len; c.out = this._hit?.T.out === true; const b = this._at(t.path, m - 5.3); c.c = a.add(b).scaleInPlace(0.5); c.f = a.subtractInPlace(b).normalize(); c.u = c.c.normalizeToNew(); c.r = Vector3.Cross(c.u, c.f).normalize(); c.q.copyFrom(look(c.f, c.u)); }); }
   /** A point in the space of one carriage: to the right, up and forward. */
   local(c, p) { const v = p.subtract(c.c); return new Vector3(dot(v, c.r), dot(v, c.u), dot(v, c.f)); }
   world(c, x, y, z) { return c.c.add(c.r.scale(x)).addInPlace(c.u.scale(y)).addInPlace(c.f.scale(z)); }
@@ -151,8 +152,8 @@ export class Trains {
     const end = () => t.path[t.path.length - 1].at; if (end() - t.s < 900 && this.t > t.need) { if (!this._extend(t.path, 500)) t.need = this.t + 1; this._halts(t); }
     const h = t.halts.find((q) => q.at + t.len / 2 > t.s - 0.5); let room = end() - 1 - t.s, why = 'end', foe = null; if (h && (h.at + t.len / 2 - t.s < room || t.need > this.t && h.at < end())) { room = Math.min(room, h.at + t.len / 2 - t.s); why = 'halt'; } // where the track ends just after a station, it stops a little early
     // It brakes for whatever is on the track ahead.
-    for (const p of things) { const a = this._ahead(t, p, HALF + 0.1); if (a < 215 && a - 4 < room) { room = Math.max(0, a - 4); why = 'way'; } }
-    for (const o of this.list) if (o !== t) for (const c of [o.cars[0], o.cars[o.cars.length - 1]]) { if (Vector3.DistanceSquared(c.c, t.cars[0].c) > 57600) continue; const a = this._ahead(t, c.c, 1.9) - CAR / 2; if (a < 215 && a - 8 < room) { room = Math.max(0, a - 8); why = 'way'; foe = o; } }
+    for (const p of things) { const a = this._ahead(t, p, t.cars[0].half + 0.1); if (a < 215 && a - 4 < room) { room = Math.max(0, a - 4); why = 'way'; } }
+    for (const o of this.list) if (o !== t) for (const c of [o.cars[0], o.cars[o.cars.length - 1]]) { if (Vector3.DistanceSquared(c.c, t.cars[0].c) > 57600) continue; const a = this._ahead(t, c.c, 1.9) - c.len / 2; if (a < 215 && a - 8 < room) { room = Math.max(0, a - 8); why = 'way'; foe = o; } }
     let top = t.top; if (t.tram) {
       const f = t.cars[0].f, p = t.cars[0].c; for (const c of this.traffic?.list ?? []) { if (Vector3.DistanceSquared(c.c, p) > 3600) continue; const same = dot(c.f, f), a = this._ahead(t, c.c, same < -0.5 ? 0.9 : 1.9) - (Math.abs(same) > 0.6 ? c.len / 2 : 1.2); if (a > -1 && a < 60 && a - 2.5 < room) { room = Math.max(0, a - 2.5); why = 'car'; } }
       for (const m of [2, 14]) { const a = this._at(t.path, t.s + m), b = this._at(t.path, t.s + m + 9), k = dot(b.subtractInPlace(a).normalize(), f); if (k < 0.97) top = Math.min(top, k < 0.85 ? 4 : 6.5); } // slowly around the corner
@@ -206,7 +207,7 @@ export class Trains {
     wait.sort((a, b) => a[0] - b[0]); for (const [, q] of wait.slice(0, Math.max(0, room))) if (this._enter(q, now)) break; // one new train at a time
   }
   _enter(q, now) {
-    const way = this.live.way(q); if (!way) return false; const light = q.cat === 'Locomotive' || q.cat === 'On-track machines', goods = light || q.cat === 'Cargo', n = light ? 1 : goods ? (Q.lite ? 9 : 19) : Math.min(16, Math.max(2, Math.round((q.size ?? 80) / CAR))), len = n * CAR;
+    const way = this.live.way(q); if (!way) return false; const light = q.cat === 'Locomotive' || q.cat === 'On-track machines', goods = light || q.cat === 'Cargo', n = light ? 1 : goods ? (Q.lite ? 9 : 19) : Math.min(16, Math.max(2, Math.round((q.size ?? 80) / CAR))), len = lengthOf(n, goods);
     for (const { s, k, t: f } of this._spots(q, way)) {
       const T = this._netOf(s); if (!T) continue; const back = []; this._push(back, s, T, k > 0 ? s.b : s.a); this._push(back, s, T, k > 0 ? s.a : s.b); this._extend(back, len + 120); const path = this._turn(back), i = path.length - 1, head = path[i - 1].at + (path[i].at - path[i - 1].at) * (k > 0 ? f : 1 - f); if (head < len + 1 || this._meets(path)) continue;
       const mid = this._at(path, head - len / 2), tail = this._at(path, head - len); if (this.list.some((t) => t.cars.some((c) => Math.min(Vector3.Distance(c.c, mid), Vector3.Distance(c.c, tail), Vector3.Distance(c.c, this._at(path, head))) < 9))) continue;
@@ -222,7 +223,7 @@ export class Trains {
     if (t.stop) { if (q.fix.v > 0.8) t.stop.t = Math.min(t.stop.t, 1.5); t.stop.t -= dt; if (t.stop.t < 1.2 && !t.stop.shut) { t.stop.shut = true; this.on.doors(t, false); } if (t.stop.t > 0) return; t.last = t.stop.h; t.stop = null; t.left = false; }
     const run = since(f, now), goal = t.goal + run.m, err = goal - t.s; let want = Math.max(0, Math.min(t.top, run.v + err / 7)), room = P[P.length - 1].at - 1 - t.s; if (f.v < 0.5 && err < 1.5) want = 0; else if (f.v < 0.5) want = Math.min(want, Math.sqrt(2 * 0.9 * err));
     if (err > 350 && t !== this.rider && Math.min(...t.cars.map((c) => c.near ?? 0)) > 200 && room > err) { t.s = goal; t.v = f.v; return; } // after a pause
-    for (const p of things) { const a = this._ahead(t, p, HALF + 0.1); if (a < 215 && a - 4 < room) room = Math.max(0, a - 4); }
+    for (const p of things) { const a = this._ahead(t, p, t.cars[0].half + 0.1); if (a < 215 && a - 4 < room) room = Math.max(0, a - 4); }
     t.v = Math.min(Math.max(want, t.v - 1.6 * dt), t.v + 1.3 * dt, Math.sqrt(2 * 3 * Math.max(0, room))); if (want === 0 && t.v < 0.4) t.v = 0; t.s += Math.min(t.v * dt, Math.max(0, room));
     if (t.v === 0 && f.v < 0.5 && q.people && err < 6 && err > -130) { const s = this.live.stop(q); if (s?.here && !(t.last && now - f.at > 6e4 && t.last.name === s.name)) { this._at(P, t.s - t.len / 2); const h = { at: t.s - t.len / 2, name: s.name, s: this._hit.s }; t.stop = { t: 1e9, h, side: this._door(t, h) }; this.on.doors(t, true); } }
     while (P.length > 4 && P[2].at < t.s - t.len - 60) P.shift();
@@ -251,7 +252,7 @@ export class Trains {
   /** A stopped train with open doors within reach. */
   door(me) { for (const t of this.list) { if (!t.stop || t.stop.shut || t.left) continue; for (let i = 0; i < t.cars.length; i++) { const q = this.local(t.cars[i], me); if (Math.abs(q.z) < CAR / 2 + 1 && Math.abs(q.x) < 4.3 && Math.abs(q.y) < 2.5) return { t, i, z: DOORS.reduce((a, b) => (Math.abs(b - q.z) < Math.abs(a - q.z) ? b : a)) }; } } return null; }
   /** The push that keeps something `w` metres wide out of the trains, or null. */
-  push(p, w) { for (const t of this.list) for (const c of t.cars) { if (Vector3.DistanceSquared(p, c.c) > 150) continue; const q = this.local(c, p), m = HALF + 0.05 + w - Math.abs(q.x); if (m > 0 && Math.abs(q.z) < CAR / 2 + w && q.y > -1.5 && q.y < 3) return c.r.scale(q.x < 0 ? -m : m); } return null; }
+  push(p, w) { for (const t of this.list) for (const c of t.cars) { if (Vector3.DistanceSquared(p, c.c) > 190) continue; const q = this.local(c, p), m = c.half + 0.05 + w - Math.abs(q.x); if (m > 0 && Math.abs(q.z) < c.len / 2 + w && q.y > -1.5 && q.y < c.high) return c.r.scale(q.x < 0 ? -m : m); } return null; }
   /** The name of the next station on the way, if the track there is known. */
   coming(t) { if (t.real) { const s = this.live.stop(t.real), n = this.live.next(t.real); return s && !s.here ? s.name : n?.name; } return (t.stop ? t.halts.find((h) => h !== t.stop.h && h.at > t.stop.h.at) : t.halts.find((h) => h.at + t.len / 2 > t.s))?.name; }
 }

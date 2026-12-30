@@ -53,7 +53,7 @@
       <button data-go="extras">Extras</button>
       <button data-go="controls">Controls</button>
       <button data-go="settings">Options</button>
-      <button data-go="credits">Credits</button>
+      <button data-go="credits">About</button>
     </nav>
     <div id="status" role="status" hidden></div>
   </section>
@@ -104,10 +104,10 @@
     <button class="back">Back</button>
   </section>
   <section id="s-live" hidden>
-    <div class="livebar"><h2>Map</h2><span class="tabs" role="group" aria-label="Kind of map"><button data-map="earth">Earth</button><button data-map="space">Space</button></span><input id="find" type="text" list="cities" placeholder="Find a city" aria-label="Find a city" autocomplete="off"><datalist id="cities"></datalist><datalist id="skies"></datalist><span class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="mecentre">My position</button></span></div>
-    <canvas id="live" aria-label="Map"></canvas><div id="aim" hidden></div><div id="tip" hidden></div>
+    <div class="livebar"><h2>Map</h2><span class="tabs" role="group" aria-label="Kind of map"><button data-map="earth">Earth</button><button data-map="space">Space</button></span><span id="search"><input id="find" type="text" role="combobox" aria-expanded="false" aria-controls="foundlist" aria-autocomplete="list" placeholder="Search everything" aria-label="Search everything" autocomplete="off" spellcheck="false" enterkeyhint="search"><div id="found" hidden></div></span><span class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="mecentre">My position</button></span></div>
+    <div id="chart"><canvas id="live" aria-label="Map"></canvas><aside id="card" hidden><small></small><h3></h3><dl></dl><p></p></aside></div><div id="aim" hidden></div><div id="tip" hidden></div>
     <div id="sights" class="chips"></div><div id="eclipses" class="chips" hidden></div>
-    <div class="livebar"><span id="liveinfo"></span><button id="fastlive" class="main" hidden>Fast travel</button><button id="golive" hidden>Fly there</button><button id="unmark" hidden>Remove mark</button><button id="closelive">Close map</button></div>
+    <div class="livebar"><span id="liveinfo"></span><button id="fastlive" class="main" hidden>Fast travel</button><button id="inlive" hidden>Go inside</button><button id="golive" hidden>Fly there</button><button id="unmark" hidden>Remove mark</button><button id="closelive">Close map</button></div>
   </section>
   <section id="s-controls" hidden>
     <div class="paper">
@@ -147,16 +147,23 @@
     <button class="back">Back</button>
   </section>
   <section id="s-credits" hidden>
-    <div class="paper">
-    <h2>Credits</h2>
-    <p translate="no">Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0.</p>
-    <p translate="no">Elevation: Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA, NASA MESSENGER and Magellan (USGS Astrogeology).</p>
-    <p translate="no">Northern and southern lights: OVATION aurora forecast, NOAA Space Weather Prediction Center. Weather, sea waves and water temperature: Open-Meteo.com, CC BY 4.0. Clouds from space: Live Cloud Maps by Matt Eason, contains modified EUMETSAT data. Sea ice: NASA Global Imagery Browse Services (GIBS). Live planes: adsb.lol contributors (adsb.lol), ODbL. Live ships and live trains in Finland: Fintraffic / digitraffic.fi, CC BY 4.0. Dust and smog: Copernicus Atmosphere Monitoring Service, through Open-Meteo. Stars: HYG database by David Nash, CC BY-SA 4.0. Galaxies: OpenNGC by Mattia Verga, CC BY-SA 4.0.</p>
-    <p translate="no">Volcanoes: Global Volcanism Program, Smithsonian Institution (volcano.si.edu).</p>
-    <p translate="no">Milky Way: Deep Star Maps 2020, NASA's Scientific Visualization Studio, with star data from ESA/Gaia/DPAC.</p>
-    <p translate="no">Fonts: Bangers and Nunito, SIL Open Font License.</p>
-    <p translate="no">Planet maps: Solar System Scope, CC BY 4.0. Countries, seas and cities: Natural Earth.</p>
-    <p translate="no">Buildings, roads, water and parks: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p>
+    <div class="paper about">
+    <header><img src="/img/logo.webp" alt="Be Gone"><div><p class="lead">The real Earth, the real planets and the real sky, at their real size and distance. If you can see it, you can go there.</p><p id="aboutnow" class="nums"></p></div></header>
+    <h3>What is real, and what is not</h3>
+    <div class="truth">
+      <div style="--k:#8fd6a0"><h4>Measured</h4><p>The Earth from satellite photos and heights, live weather and planes, the paths of planets and moons, 10,000 stars, 10,000 galaxies and the known black holes.</p></div>
+      <div style="--k:#ffc21a"><h4>Filled in</h4><p>Where no telescope can count single stars or galaxies, they are filled in: as many, as bright and as old as astronomers find them in such places.</p></div>
+      <div style="--k:#d92f8a"><h4>Made up</h4><p>The warp drive, the crystals and the other universes. Nobody knows if there are any.</p></div>
+    </div>
+    <h3>Made with open data. Thank you</h3>
+    <div class="sources">
+      <div><h4>Earth</h4><p translate="no">Satellite photos: Sentinel-2 cloudless by EOX IT Services GmbH, s2maps.eu (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0.</p><p translate="no">Buildings, roads, water and parks: OpenFreeMap © OpenMapTiles, data from © OpenStreetMap contributors (openstreetmap.org/copyright), ODbL.</p><p translate="no">Countries, seas and cities: Natural Earth. Volcanoes: Global Volcanism Program, Smithsonian Institution (volcano.si.edu).</p></div>
+      <div><h4>Ground heights</h4><p translate="no">Terrain Tiles on AWS (Mapzen, with data from USGS, NASA SRTM, ETOPO1 and others), NASA MOLA and LOLA, NASA MESSENGER and Magellan (USGS Astrogeology).</p></div>
+      <div><h4>Weather and sea</h4><p translate="no">Weather, sea waves and water temperature: Open-Meteo.com, CC BY 4.0. Clouds from space: Live Cloud Maps by Matt Eason, contains modified EUMETSAT data. Sea ice: NASA Global Imagery Browse Services (GIBS). Dust and smog: Copernicus Atmosphere Monitoring Service, through Open-Meteo. Northern and southern lights: OVATION aurora forecast, NOAA Space Weather Prediction Center.</p></div>
+      <div><h4>Live traffic</h4><p translate="no">Planes: adsb.lol contributors (adsb.lol), ODbL. Ships, and trains in Finland: Fintraffic / digitraffic.fi, CC BY 4.0.</p></div>
+      <div><h4>Space</h4><p translate="no">Stars: HYG database by David Nash, CC BY-SA 4.0. Galaxies: OpenNGC by Mattia Verga, CC BY-SA 4.0. Milky Way: Deep Star Maps 2020, NASA's Scientific Visualization Studio, with star data from ESA/Gaia/DPAC. Planet maps: Solar System Scope, CC BY 4.0. Black holes: published measurements, among them Gaia BH27 (El-Badry and others, 2026).</p></div>
+      <div><h4>Letters</h4><p translate="no">Bangers and Nunito, SIL Open Font License.</p></div>
+    </div>
     </div>
     <button class="back">Back</button>
   </section>

@@ -32,6 +32,7 @@ export class SpaceMap {
   show(b) {
     this.sel = b; this.far.sel = null; const q = this.bodies.find((o) => o.b === b);
     if (q) { this.wide = false; this.x = q.x; this.y = q.y; this.s = clamp(Math.max(this.s, (q.small || 0) * 1.3, 2.2), 0.25, 30); }
+    else if (b.kind === 'verse') { this.wide = true; this.far.look([0, 0, 0], 1.15e11); }
     else { const l = Math.hypot(...b.p); this.wide = true; this.far.sel = b; this.far.look(b.p, b.galaxy ? b.R / 9.4607304725808e15 * 9 : b.kind === 'hole' ? 6000 : Math.max(24, Math.min(l * 0.6, 400))); }
     this.on(b);
   }

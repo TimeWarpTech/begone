@@ -10,6 +10,8 @@ export function zAt(d) {
   let lo = 0, hi = TAB.length - 1; if (d >= TAB[hi]) return Math.expm1(hi * STEP);
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (TAB[m] > d) hi = m; else lo = m; } return Math.expm1((lo + (d - TAB[lo]) / (TAB[hi] - TAB[lo])) * STEP);
 }
+/** How long the light was on its way, in years, from something that is `d` light years away today. Less than `d`, because space grew meanwhile. */
+export function lightTime(d) { const end = Math.log1p(zAt(d)), n = 200, h = end / n; let s = 0; for (let i = 0; i < n; i++) s += 1 / Math.sqrt(0.3 * Math.exp(3 * (i + 0.5) * h) + 0.7); return s * h * 13968e6; }
 // The mean warmth of the stars in a galaxy of this type: elliptical and lens, spiral, irregular.
 const WARM = [4500, 5500, 7000], cls = (t) => (t < 1.5 ? 0 : t < 5.5 ? 1 : 2);
 // Glow of a black body at T, at z over the glow at rest. A shifted black body with its (1 + z)^-5 is one at T / (1 + z), so this holds all dimming of each patch.

@@ -13,7 +13,10 @@ import { PerfCounter,
   ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration, MeshBuilder, Mesh, InstancedMesh, TransformNode, Effect,
 } from './babylon.js';
 import { SOL, AU, C } from './bodies.js';
-import { Cosmos, EDGE as EDGE_LY, LY, WARP_MAX } from './cosmos.js';
+import { Cosmos, EDGE as EDGE_LY, lightYears, LY, WARP_MAX } from './cosmos.js';
+import { Finder } from './finder.js';
+import { KINDS, plain } from './search.js';
+import { HOLE_LIST } from './universes.js';
 import { leaveMatrix } from './matrix.js';
 import { Planet, TilePool } from './planet.js';
 import { Giant, Star, Hole, DeepSky } from './space.js';
@@ -325,7 +328,7 @@ function respawn() { const b = ship.dead.body; ship.dead = null; newEntry(); $('
 // ---------- between the stars ----------
 // Out here the ship stays at zero, and the nearest star or black hole moves around it. So nothing shakes, however far you go. The axes are those of the stars.
 const OUT_LY = 0.02, BACK_LY = 0.012, AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], deep = { guest: null, body: nearStar, near: null, from: [0, 0, 0], facing: false, lens: 0, list: null, listAt: 0 };
-const cosmos = new Cosmos(scene, (p) => (sysId ? new Vector3((p[0] - deep.guest.p[0]) * LY, (p[1] - deep.guest.p[1]) * LY, (p[2] - deep.guest.p[2]) * LY).addInPlace(deep.body.pos) : new Vector3(...fromStars(p)).scaleInPlace(LY))); cosmos.load().catch((e) => console.warn('Galaxies', e));
+let finder = null; const cosmos = new Cosmos(scene, (p) => (sysId ? new Vector3((p[0] - deep.guest.p[0]) * LY, (p[1] - deep.guest.p[1]) * LY, (p[2] - deep.guest.p[2]) * LY).addInPlace(deep.body.pos) : new Vector3(...fromStars(p)).scaleInPlace(LY))); cosmos.load().then(() => finder?.forget()).catch((e) => console.warn('Galaxies', e));
 /** Where the ship is among the stars, in light years from the Sun. */
 const deepAt = () => { if (!sysId) return [0, 0, 0]; const b = deep.body.pos, g = deep.guest.p; return [g[0] + (ship.pos.x - b.x) / LY, g[1] + (ship.pos.y - b.y) / LY, g[2] + (ship.pos.z - b.z) / LY]; };
 /** From where to look at something out there: its place, and how far from it the ship stops. A galaxy is seen from above at an angle, a star from where the hull stays cool. */
@@ -345,6 +348,7 @@ function leaveSun() {
   if (!deep.told) { deep.told = true; say('Leaving the solar system', 'Everything you see from here on is a real star or galaxy at its real distance. Point at one and press Q to see what it is', 8000); }
 }
 function comeHome() {
+  cosmos.enter(null);
   const { way, spin } = turnBy(AXES, turning.axes), off = way(camAbs.subtract(ship.pos)), p = deep.guest.kind === 'sun' ? way(ship.pos.subtract(deep.body.pos)) : new Vector3(AU, 0, 0); systems[1].forEach((b) => b.setActive(false)); sysId = 0; bodies = systems[0]; bodies.forEach((b) => b.setActive(true)); sky.set(0); deep.lens = 0;
   ship.pos = p; camAbs = p.add(off); ship.vel = way(ship.vel); ship.q = spin(ship.q); camQ = spin(camQ); ship.ref = undefined; ship.skyT = clock.t; ship.body = nearest(ship.pos); if (target?.kind === 'sun') target = star(); if (ship.nav?.kind === 'sun') ship.nav = target;
 }
@@ -359,9 +363,11 @@ function deepRoom(h, fwd, up) {
   const at = deepAt(), g = n.galaxy, far = (p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]); return Math.max(h, 0.28 * LY * Math.min(far(deep.from), Math.max(far(g.p), g.R / LY * 0.3)));
 }
 const deepPlace = (h) => (h < 0.05 * LY ? ship.body.name : deep.near && deep.near.inside < 1.1 ? deep.near.galaxy.name : 'Between the galaxies');
-/** Puts the ship in front of a star, a black hole or a galaxy. */
-function deepTo(t) {
-  if (t.kind === 'sun') { comeHome(); placeNear(star(), 14); return; } const v = viewOf(t, ship.pos.subtract(t.pos)), dest = [t.p[0] + v.x / LY, t.p[1] + v.y / LY, t.p[2] + v.z / LY], n = t.galaxy ? cosmos.nearest(dest) : { thing: t }; host(n.thing);
+/** A place among the stars of a galaxy, from its middle, in metres. The game's axes are those of the stars here. */
+function among(g) { const n = new Vector3(...g.n).normalize(), side = tangent(Math.abs(n.y) < 0.9 ? UP : RIGHT, n); return side.scale(g.R * 0.42 * LY).add(n.scale(g.R * (g.t === 0 ? 0.1 : 0.009) * LY)); }
+/** Puts the ship in front of a star, a black hole or a galaxy. `inside`: among the stars of the galaxy, half way out in its disc and a little above it, with its middle ahead. */
+function deepTo(t, inside = false) {
+  if (t.kind === 'sun') { comeHome(); placeNear(star(), 14); return; } const v = inside ? among(t.galaxy) : viewOf(t, ship.pos.subtract(t.pos)), dest = [t.p[0] + v.x / LY, t.p[1] + v.y / LY, t.p[2] + v.z / LY], n = t.galaxy ? cosmos.nearest(dest) : { thing: t }; host(n.thing);
   ship.pos = Vector3.Zero(); deep.body.pos = t.galaxy ? new Vector3(...n.thing.p.map((q, i) => (q - dest[i]) * LY)) : v.scale(-1); deep.near = null; deep.from = dest; deep.list = null; const d = v.scale(-1 / v.length()); ship.q = look(d, Math.abs(d.y) > 0.98 ? RIGHT : UP); camQ = ship.q.clone(); camAbs = Vector3.Zero(); blend = 1; ship.vel.setAll(0);
   Object.assign(ship, { ref: undefined, landed: false, auto: false, nav: null, face: null, homing: false, drive: null, throttle: 0, boost: 0, hull: 1, temp: 280, sx: 0, sy: 0 });
 }
@@ -1421,10 +1427,12 @@ function skyOfDate() { const far = Math.abs(clock.t - Date.now()) > TIME_AWAY; i
 $('lucky').onclick = () => { const c = places.cities[Math.floor(Math.random() * places.cities.length)]; travel([c[0], c[1], c[2]]); };
 let pausedAt = 0;
 // ---------- the map (M) ----------
-const flatMap = new FlatMap($('live'), places, (p) => setMark(p)); const listCities = () => $('cities').replaceChildren(...places.cities.map((c) => { const o = document.createElement('option'); o.value = tr(c[0]); return o; })); listCities();
+const flatMap = new FlatMap($('live'), places, (p) => setMark(p));
 const whereAmI = () => { const p = (mode === 'ship' ? ship.pos : player.pos).subtract(home.pos), l = p.length(); if (sysId || l > home.R * 6) return null; const up = p.scale(1 / l), [lon, lat] = lonLatOf(up.x, up.y, up.z), f = mode === 'ship' ? rot(FWD, ship.q) : player.heading, north = tangent(UP, up), east = Vector3.Cross(north, up).scale(-1); return { lon, lat, up, turn: Math.atan2(dot(f, east), dot(f, north)) }; };
 function mapInfo(note) {
-  if (flatMap.space) { const b = picked?.b, here = b && (b.cosmic || !sysId); $('fastlive').hidden = $('unmark').hidden = !b; $('golive').hidden = !here || !started; $('liveinfo').textContent = note ? note : b ? `${b.name}${here ? ` · ${fmt(Math.max(0, Vector3.Distance(b.pos, mode === 'ship' ? ship.pos : player.pos) - (b.galaxy ? 0 : b.R)))} away` : ' · in the solar system'}${b.gravity && b.def.type !== 'hole' ? ` · gravity ${b.gravity.toFixed(2)} m/s²` : ''}` : thumbs('Click a planet, a star or a station, or search for one'); if (b) $('golive').textContent = 'Fly there'; flatMap.draw(); return; }
+  mapCard(); $('inlive').hidden = !(flatMap.space && picked?.b.galaxy);
+  if (flatMap.space) { const b = picked?.b, verse = b?.kind === 'verse', here = b && !verse && (b.cosmic || !sysId); $('fastlive').hidden = $('unmark').hidden = !b; $('golive').hidden = !here || !started; $('liveinfo').textContent = note ? note : b ? b.name : thumbs('Click a planet, a star or a station, or search for one'); $('fastlive').textContent = b?.galaxy ? 'See it whole' : started ? 'Fast travel' : 'Start here'; if (b) $('golive').textContent = 'Fly there'; flatMap.draw(); return; }
+  $('fastlive').textContent = started ? 'Fast travel' : 'Start here';
   $('fastlive').hidden = !mark.on;
   const me = flatMap.me; flatMap.mark = mark.on ? mark : null; $('unmark').hidden = !mark.on; $('golive').hidden = !mark.on || !started; const far = mark.on && me ? ` · ${fmt(Math.acos(clamp(dot(me.up, mark.dir), -1, 1)) * home.R)} away` : '';
   $('liveinfo').textContent = note ?? (mark.on ? `${mark.name}${far} · ${clockAt(mark.lon)} sun time` : started ? thumbs('Click the map or a city to mark where you want to go') : thumbs('Click the map or a city to choose where to start')); if (mark.on) $('golive').textContent = `Fly to ${mark.name.length > 22 ? 'the mark' : mark.name}`; flatMap.draw();
@@ -1439,18 +1447,18 @@ let picked = null; const spaceMap = new SpaceMap($('live'), cosmos, (b) => { pic
 function mapKind(kind) {
   $('tip').hidden = true; flatMap.seen = null;
   if (kind !== 'space') { flatMap.space = null; } else { picked = null; spaceMap.sel = null; spaceMap.set({ systems, craft: craft.list.filter((c) => !c.minor), me: sysId ? null : { sys: 0, pos: mode === 'ship' ? ship.pos : player.pos }, now: clock.jd, flat: fromGame, cosmos, at: deepAt() }); flatMap.space = spaceMap; spaceMap.fit(sysId); }
-  document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('sights').hidden = kind === 'space'; { const f = $('find'), t = kind === 'space' ? 'Planet, star, galaxy' : 'Find a city'; f.value = ''; f.placeholder = t; f.setAttribute('aria-label', t); f.setAttribute('list', kind === 'space' ? 'skies' : 'cities'); if (kind === 'space' && !$('skies').children.length && cosmos.ready) $('skies').append(...[...inSpace().map((b) => b.name), ...cosmos.famous()].map((n) => { const o = document.createElement('option'); o.value = tr(n); return o; })); } today.hidden = Math.abs(clock.t - Date.now()) < TIME_AWAY; if (kind === 'space') showEclipses(false); mapInfo();
+  document.querySelectorAll('[data-map]').forEach((b) => { const on = b.dataset.map === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); $('sights').hidden = kind === 'space'; finder.close(); today.hidden = Math.abs(clock.t - Date.now()) < TIME_AWAY; if (kind === 'space') showEclipses(false); mapInfo();
 }
 document.querySelectorAll('[data-map]').forEach((b) => { b.onclick = () => { if (b.dataset.map !== 'space') { flatMap.me = sysId || !started ? null : whereAmI(); if (flatMap.space && flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 7); } mapKind(b.dataset.map); }; });
-function jump(b) {
-  const first = !started; begin(); if (first) endDive(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sysId && !b.cosmic) comeHome();
+function jump(b, inside = false) {
+  const verse = b.kind === 'verse' ? b : null, first = !started; begin(); if (first) endDive(); if (warp) return; dropCar(); player.chute = false; if (ship.dead) { ship.dead = null; $('death').hidden = true; shipModel.root.setEnabled(true); } if (sysId && !b.cosmic) comeHome(); if (verse && !verse.verse) { if (sysId) comeHome(); b = home; }
   mode = 'ship'; cockpit = false; astro.root.setEnabled(false); endDrive(); Object.assign(ship, { coast: false, landed: false, auto: false, nav: null, face: null, spot: null, turbo: false, turboK: 0 });
   if (!b.cosmic && opts.set > 10 * C) setPace(1e6); // a speed for between the stars is far too much among the planets
   if (b.kind === 'sun') b = systems[0].find((q) => q.name === 'Sun');
-  if (b.cosmic) { if (!sysId) leaveSun(); deepTo(b); }
+  if (b.cosmic) { if (!sysId) leaveSun(); const other = verse ? verse.verse : b.verse ?? null; if (cosmos.verse !== other) { cosmos.enter(other); deep.near = null; } if (verse) b = cosmos.arrival(); deepTo(b, inside); }
   else if (b.body) { useAxes(b.body); const f = tangent(UP, b.dir); ship.pos = b.pos.add(b.dir.scale(1200)).subtract(f.scale(Math.min(1500, b.body.R * 0.1))); ship.ref = undefined; ship.vel.setAll(0); ship.q = look(f.subtract(b.dir.scale(0.35)).normalize(), b.dir); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, homing: false, body: b.body }); }
   else if (b.craft) { const o = b.pos.subtract(home.pos).normalize().add(tangent(UP, b.pos.subtract(home.pos).normalize())).normalize(); ship.pos = b.pos.add(o.scale(b.R * 1.8 + 40)); ship.ref = undefined; ship.vel.setAll(0); ship.q = look(o.scale(-1), UP); camQ = ship.q.clone(); blend = 1; Object.assign(ship, { hull: 1, temp: 280, throttle: 0, boost: 0, sx: 0, sy: 0, body: home }); } else placeNear(b, b.def.type === 'sun' || b.def.type === 'hole' ? 14 : b.def.ring ? 4.4 : 3);
-  newEntry(); target = b; camAbs = ship.pos.clone(); flashNow(0.9); sound.warpDown(); say(b.name, b.facts, 7000);
+  newEntry(); target = b; camAbs = ship.pos.clone(); flashNow(0.9); sound.warpDown(); if (verse) say(verse.name, verse.facts, 9000); else say(b.name, inside ? 'You are among its stars. Every one of them is a place you can fly to' : b.facts, 7000);
 }
 $('fastlive').onclick = () => { if (flatMap.space) { if (picked) jump(picked.b); } else if (mark.on) travel([mark.name, mark.lon, mark.lat]); };
 const mini = new MiniMap($('mini'), flatMap, places); flatMap.ice = () => seaIce.picture(); const radar = new SpaceRadar($('mini'), { tr, distance: fmt }); sea.air = weather.wind; sea.weather = weather;
@@ -1482,15 +1490,36 @@ function openMap() {
   if (!started) { show('live'); flatMap.rest(true); flatMap.me = null; mapKind('earth'); if (mark.on) flatMap.centre(mark.lon, mark.lat, 4); else flatMap.centre(10, 25, Math.max(1.5, Math.log2($('live').clientWidth / 256) - 0.1)); mapInfo(); return; }
   pause(); show('live'); flatMap.rest(true); if (sysId || Vector3.Distance(mode === 'ship' ? ship.pos : player.pos, home.pos) > home.R * 8) { mapKind('space'); return; } mapKind('earth'); flatMap.me = whereAmI(); if (flatMap.me && mark.on) flatMap.fit(flatMap.me, mark); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, clamp(7.5 - Math.log2(1 + Math.max(0, ship.h) / 2e5), 2, 7.5)); mapInfo();
 }
-/** Planets, moons and stations you can search for on the map of space. */
-const plain = (n) => n.normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase();
-const inSpace = () => [...systems[0], ...craft.list.filter((c) => !c.minor)];
-function findInSpace(t) {
-  const l = inSpace(), own = [...l.map((b) => b.name), ...(lang.on === 'en' ? [] : cosmos.famous())].find((n) => plain(tr(n)) === plain(t)); if (own) t = own; const q = { iss: 'space station', webb: 'webb telescope', 'james webb': 'webb telescope' }[plain(t)] ?? plain(t), names = l.map((b) => plain(b.name)), i = [(n) => n === q, (n) => n.startsWith(q)].map((f) => names.findIndex(f)), b = l[i[0]] ?? cosmos.find(q, true) ?? l[i[1]] ?? cosmos.find(q) ?? l.find((c, k) => names[k].includes(q));
-  if (!b) { mapInfo(`Nothing called “${t}” in the catalogues`); return; } $('find').value = ''; $('find').blur(); spaceMap.show(b.kind === 'sun' ? l.find((c) => c.name === 'Sun') : b);
+const NICK = { 'Space Station': ['iss', 'international space station', 'estacao espacial internacional'], 'Webb telescope': ['james webb', 'jwst'], 'Rigil Kentaurus': ['alpha centauri', 'alfa centauri'], 'Sagittarius A*': ['sgr a*', 'sgr a'], Moon: ['luna'], Polaris: ['north star', 'estrela polar'] };
+/** Everything the search knows. `order`: what comes first when several fit. */
+function everything() {
+  const l = [], C = cosmos, add = (kind, name, order, get, o = {}) => { const other = tr(name); l.push({ kind, name, names: [...new Set([name, other, ...(NICK[name] ?? []), ...(o.also ?? [])].map(plain))], order, get, far: o.far, common: o.common, spot: o.spot, what: o.what }); };
+  systems[0].forEach((b, i) => { const t = b.def.type; add(t === 'sun' ? 'star' : b.def.moonOf ? 'moon' : b.def.small ? 'small' : 'planet', b.name, i - 100, () => b); }); craft.list.filter((c) => !c.minor).forEach((b, i) => add('station', b.name, i, () => b));
+  places.cities.forEach((c, i) => add('city', c[0], i, null, { spot: c })); SIGHTS.forEach((c, i) => { if (c[1] !== null) add('sight', c[0], i, null, { spot: c }); });
+  if (!C.ready) return l; const mag = (M, d) => M + 5 * Math.log10(Math.max(0.1, d) / 32.6);
+  for (let i = 0; i < C.n; i++) { const n = C.names.stars[i], d = Math.hypot(C.sp[i * 3], C.sp[i * 3 + 1], C.sp[i * 3 + 2]), bare = /^(HIP|HD|HR|Gl|GJ|NN|Wo) ?\d/.test(n); add('star', n, mag(C.sM[i], d) + (bare ? 50 : /\d/.test(n) ? 20 : / /.test(n) ? 8 : 0), () => C.thing('star', i), { far: () => d, common: bare ? false : undefined }); }
+  const M = C.thing('milky', 0); add('galaxy', 'Milky Way', -99, () => M, { also: ['via lactea', 'our galaxy'], far: () => 26700 }); add('hole', 'Sagittarius A*', -99, () => C.holeOf(M), { far: () => 26700 }); C.holes.forEach((b, i) => add('hole', b.name, i - 50, () => b, { also: HOLE_LIST[i][5], far: () => Math.hypot(...b.p) }));
+  C.gal.forEach((g, i) => { const k = C.names.galaxies[i], d = Math.hypot(...g.p), num = `${g.id < 0 ? 'IC' : 'NGC'} ${Math.abs(g.id)}`, name = k?.[0] ?? num, also = [g.id ? num : '', k?.[1] ? `M ${k[1]}` : '', k?.[1] ? `Messier ${k[1]}` : ''].filter(Boolean), known = k && !/^(ESO|PGC|UGC|MCG|2MA)/.test(name); add('galaxy', name, mag(g.M, d) + (known ? (/^Messier/.test(name) ? 6 : 0) : 60), () => C.thing('galaxy', i), { also, far: () => d, common: known ? undefined : false }); if (known) { const t = C.thing('galaxy', i), h = C.holeOf(t); if (h) add('hole', h.name, (t.sure ? 0 : 100) + mag(g.M, d), () => h, { far: () => d }); } });
+  C.universes().forEach((u, i) => add('verse', u.name, i, () => u, { what: u.verse ? undefined : 'The real one' })); return l;
 }
-$('find').onchange = () => { const t = plain($('find').value.trim()); if (!t) return; if (flatMap.space) { findInSpace($('find').value.trim()); return; } const names = places.cities.map((q) => [plain(tr(q[0])), plain(q[0])]), c = [(n) => n === t, (n) => n.startsWith(t), (n) => n.includes(t)].map((f) => places.cities[names.findIndex((n) => n.some(f))]).find(Boolean); if (!c) { mapInfo(`No city called “${$('find').value}” on the map`); return; } $('find').value = ''; $('find').blur(); setMark({ name: c[0], lon: c[1], lat: c[2] }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(c[1], c[2], 7); }; $('choose').onclick = openMap;
+finder = new Finder($('find'), $('found'), {
+  make: everything, go: findIt,
+  about: (t) => (t.kind === 'verse' ? '' : t.spot ? (t.kind === 'city' && t.spot[3] ? `${Math.round(t.spot[3]) * 1000 >= 1e6 ? `${(t.spot[3] / 1000).toFixed(1)} million` : (t.spot[3] * 1000).toLocaleString('en')} people` : '') : t.far ? lightYears(t.far()) : t.get().def?.moonOf ?? ''),
+});
+/** Shows what was found on the map it belongs to. */
+function findIt(t) {
+  if (t.spot) { if (flatMap.space) { flatMap.me = sysId || !started ? null : whereAmI(); mapKind('earth'); } const [name, lon, lat] = t.spot; setMark({ name, lon, lat }); if (flatMap.me) flatMap.fit(flatMap.me, mark); else flatMap.centre(lon, lat, t.kind === 'sight' ? 13 : 7); return; }
+  if (!flatMap.space) mapKind('space'); const b = t.get(); spaceMap.show(b.kind === 'sun' ? star() : b);
+}
+/** What you picked on the map of space, on a card: what it is, how far, how large, how heavy, and what is special. */
+function mapCard() {
+  const c = $('card'), b = flatMap.space ? picked?.b : null; c.hidden = !b; if (!b) return; const d = b.def ?? {}, verse = b.kind === 'verse', kind = verse ? (b.verse ? 'verse' : null) : b.galaxy ? 'galaxy' : d.type === 'hole' ? 'hole' : d.type === 'sun' ? 'star' : b.craft ? 'station' : d.moonOf ? 'moon' : d.small ? 'small' : 'planet', me = mode === 'ship' ? ship.pos : player.pos;
+  const rows = [], add = (k, v) => { if (v) rows.push([k, v]); }; if (!verse) { add('Distance', b.cosmic || !sysId ? started ? fmt(Math.max(0, Vector3.Distance(b.pos, me) - (b.galaxy ? 0 : b.R))) : b.p ? lightYears(Math.hypot(...b.p)) : null : 'In the solar system'); add('Width', b.galaxy ? lightYears(b.R * 2 / LY) : fmt(b.R * 2)); if (b.mass) add('Mass', `${b.mass >= 1e9 ? `${+(b.mass / 1e9).toPrecision(2)} billion` : b.mass >= 1e6 ? `${+(b.mass / 1e6).toPrecision(2)} million` : +b.mass.toPrecision(3)} Suns`); if (b.gravity && d.type !== 'hole') add('Gravity', `${b.gravity.toFixed(2)} m/s²`); }
+  c.style.setProperty('--k', KINDS[kind ?? 'galaxy'][2]); c.querySelector('small').textContent = kind ? KINDS[kind][1] : 'Our universe'; c.querySelector('h3').textContent = b.name; c.querySelector('p').textContent = b.facts ?? ''; c.querySelector('dl').replaceChildren(...rows.flatMap(([k, v]) => { const t = document.createElement('dt'), e = document.createElement('dd'); t.textContent = k; e.textContent = v; return [t, e]; }));
+}
+$('choose').onclick = openMap;
 $('zin').onclick = () => flatMap.step(1); $('zout').onclick = () => flatMap.step(-1); $('mecentre').onclick = () => { if (flatMap.space) spaceMap.fit(sysId); else if (flatMap.me) flatMap.centre(flatMap.me.lon, flatMap.me.lat, 9); };
+$('inlive').onclick = () => { if (picked?.b.galaxy) jump(picked.b, true); };
 $('unmark').onclick = () => { if (flatMap.space) { picked = null; spaceMap.sel = null; mapInfo(); return; } mark.on = false; if (ship.nav?.mark) ship.nav = null; if (target === mark) target = byName('Moon'); mapInfo(); }; $('closelive').onclick = () => { if (started) begin(); else show('home'); };
 $('golive').onclick = () => {
   const goal = flatMap.space ? picked?.b : mark; if (!goal) return; begin(); if (ship.dead) return; if (mode === 'foot') { if (car?.on || !byShip(player.pos)) { target = goal; say(`${goal.name} marked`, 'Go to your ship, get in and press F', 5000); return; } interact(); }
@@ -1512,14 +1541,14 @@ function pause() {
   $('start').hidden = false; $('hud').hidden = true; show('pause');
 }
 $('play').onclick = $('resume').onclick = begin; $('pausemap').onclick = openMap; $('restart').onclick = () => location.reload();
-document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => show(b.dataset.go); }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { if (b.dataset.go === 'credits') $('aboutnow').textContent = `${places.cities.length.toLocaleString('en')} cities · ${systems[0].length} worlds${cosmos.ready ? ` · ${cosmos.n.toLocaleString('en')} stars · ${cosmos.g.toLocaleString('en')} galaxies · ${cosmos.holes.length + 11} measured black holes` : ''}`; show(b.dataset.go); }; }); document.querySelectorAll('.back').forEach((b) => { b.onclick = () => show(root()); });
 let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (held && !on) pause(); held = on; });
 addEventListener('keydown', (e) => { const typing = e.target === $('find'); if (!playing && started && (!$('s-live').hidden || !$('s-garage').hidden) && !$('start').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyG' && !typing || e.code === 'KeyM' && !typing) && performance.now() - pausedAt > 300) begin(); return; } if (e.code !== 'Escape' && e.code !== 'KeyP' || e.repeat) return; if (playing) pause(); else if (!$('start').hidden && performance.now() - pausedAt > 400 && !$('play').disabled) { if ($('s-' + root()).hidden) { sound.back(); show(root()); } else if (started) begin(); } });
 $('vol').value = opts.vol; $('sens').value = opts.sens; $('invert').checked = opts.invert;
 $('vol').oninput = (e) => { opts.vol = +e.target.value; keep(); }; $('sens').oninput = (e) => { opts.sens = +e.target.value; keep(); }; $('invert').onchange = (e) => { opts.invert = e.target.checked; keep(); };
 { const e = $('u-lang'); e.value = opts.lang ?? 'auto'; e.onchange = () => { opts.lang = e.value; keep(); speak(opts.lang); }; }
 // Texts that are not on the page itself: the maps, the list for the search, the dates.
-onSpeak(() => { listCities(); $('skies').replaceChildren(); listedAt = 0; $('eclipses').replaceChildren(); flatMap.art.clear(); flatMap.draw(); });
+onSpeak(() => { finder.forget(); listedAt = 0; $('eclipses').replaceChildren(); flatMap.art.clear(); flatMap.draw(); });
 for (const k of ['speed', 'dist', 'space', 'temp']) { const e = $('u-' + k); e.value = units[k]; e.onchange = () => { units[k] = e.value; opts.units = { ...units }; keep(); drawRides(); updateNav(); }; }
 const options = pages(opts, $, (what) => { if (what === 'level') setQuality(); if (what === 'look') applyLook(); if (what === 'world') applyWorld(); if (what === 'screen') applyHud(); keep(); });
 $('erase').onclick = (e) => { const b = e.currentTarget; if (!b.sure) { b.sure = true; b.textContent = 'Really erase everything?'; setTimeout(() => { b.sure = false; b.textContent = 'Erase progress'; }, 3000); return; } opts.seen = []; opts.taken = []; opts.visited = []; life.seen.clear(); crystals.forEach((c) => { c.taken = false; }); keep(); b.textContent = 'Erased'; setTimeout(() => { b.textContent = 'Erase progress'; }, 1500); };

@@ -32,7 +32,7 @@ The game is then on port 8080 (`PORT=80 docker compose up -d` for another one). 
 
 On a phone or tablet, upright or sideways: the left thumb moves, the right thumb looks around or steers, and buttons do the rest (`src/touch.js`). Added to the home screen, it fills the whole screen.
 
-Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (Earth or all of space) to search for a city, planet, star or galaxy, mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
+Anywhere: **1 to 9** picks a place from the list on the right and **J** travels there at once. **M** opens the map (Earth or all of space) to search for anything by name or by kind ("black hole", "galaxies", "other universes", also in Portuguese and Japanese, small typing mistakes are fine), mark a place, fly there or fast travel. **H** shows the keys, **T** speeds up time, **Esc** or **P** opens the menu.
 
 ## What is real
 
@@ -51,6 +51,9 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 - The ship keeps the speed of the world it leaves (`src/frame.js`). Away from everything it goes around the Sun by itself, and the autopilot matches the speed of the place it flies to. High above a planet the ground turns below you.
 - Sunlight gets weaker with distance and stronger near the Sun. The drop is softened, because eyes get used to dim light (real sunlight at Pluto is about 1,200 times weaker). Worlds hide the Sun from each other (`src/shade.js`): eclipses of the Sun and Moon happen at their real date and place, and moons throw their shadow on Jupiter. The map lists the eclipses of the next five years (`src/eclipses.js`, worked out by the game itself) and takes you to a good city at the right minute. The weather of another date is unknown, so there the sky is clear.
 - Outside the solar system there are about 10,400 real stars and 10,250 real galaxies at their real distance, with their real size, colour and brightness (`src/cosmos.js`, packed by `tools/pack-cosmos.mjs`). The nearest galaxies use measured distances, the others follow from their speed. Point at one and press Q for its name. The space map zooms out from the planets to the edge of what can be seen (`src/cosmosmap.js`).
+- You can go inside every galaxy. No catalogue lists its single stars, so they are filled in (`src/galaxyStars.js`): as many of each brightness and colour as were counted near the Sun, spread as in galaxies of that kind, with dust in the disc. The same place always has the same stars, and you can fly to each one. In the Milky Way only stars too faint to be seen from home are filled in.
+- Ten more real black holes stand where they were measured, from Gaia BH27 (422 light years, found in December 2026) to TON 618 (`src/universes.js`).
+- The map also leads to four other universes. They are made up, and the game says so.
 - Black holes stand in the middle of the large galaxies. About ten have their measured mass, the others are guessed from their galaxy. Light bends around them as it really does, and nothing comes back out.
 - Earth's ground shape and satellite photos and buildings stream in while you fly, so they **need an internet connection**. Without it the game uses a coarser built-in map.
 - Countries, seas and cities. Buildings have their real position, shape and height from OpenStreetMap, and mapped roof shapes and colours. Other colours and windows are invented, and unknown heights are guessed.

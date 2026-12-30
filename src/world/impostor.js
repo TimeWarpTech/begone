@@ -1,6 +1,6 @@
 // Impostors: things far away are drawn as one flat square with a picture taken of them before. The picture keeps only the colour, the shape
 // of the surface (normals) and the depth, never the light, so the Sun of this very moment lights it.
-import * as B from '../core/babylon.ts';
+import * as B from '#core/babylon.ts';
 
 export const GRID = 8; // views along each side of the atlas
 export const BAND = 0.15; // the change from mesh to picture takes this part of the switching distance

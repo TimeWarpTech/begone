@@ -1,5 +1,5 @@
 // Streets that pass through buildings: where the walls need an opening, and the passage between them. Runs in a worker.
-import { EXT, viaducts } from '../world/tile.js';
+import { EXT, viaducts } from '#world/tile.js';
 const HALF = { motorway: 6, trunk: 5.5, primary: 5.5, secondary: 5, tertiary: 4.3, minor: 3.3, busway: 3.3, service: 2.6, path: 1.6, rail: 2.1, transit: 2.1 }, C = 128;
 
 /** Every road and passage that may go through a wall. `unit` is metres per map unit. */

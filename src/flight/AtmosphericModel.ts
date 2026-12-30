@@ -1,7 +1,7 @@
 // The air at a place: the game's own profiles (bodies.js) read through reentry.js, live wind, the air turning with the world, turbulence.
 
-import { airAt, atmosphereVelocity, planetAir } from '../ship/reentry.ts';
-import type { AirConfig } from '../ship/types.ts';
+import { airAt, atmosphereVelocity, planetAir } from '#ship/reentry.ts';
+import type { AirConfig } from '#ship/types.ts';
 import { add, len, mul, smooth, sub, unit, vec } from './math.ts';
 import type { AirSample, Vec3, WorldDef } from './types.ts';
 

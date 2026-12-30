@@ -1,5 +1,5 @@
-import { lang, tr } from '../core/i18n.ts';
-import { mercator } from '../world/terrain.js';
+import { lang, tr } from '#core/i18n.ts';
+import { mercator } from '#world/terrain.js';
 
 const unproject = (u, v) => [u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (u) => u - Math.floor(u);

@@ -1,7 +1,7 @@
 // Types shared by the living things. Nothing here runs.
-import type { InstancedMesh, Mesh, TransformNode, Vector3 } from '../core/babylon.ts';
-import type { Triple } from '../core/types.ts';
-import type { CelestialBody } from '../types/body.ts';
+import type { InstancedMesh, Mesh, TransformNode, Vector3 } from '#core/babylon.ts';
+import type { Triple } from '#core/types.ts';
+import type { CelestialBody } from '#types/body.ts';
 import type { bodyOf } from './personShape.ts';
 
 // ---------- the person ----------

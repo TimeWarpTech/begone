@@ -1,5 +1,5 @@
 // Types shared inside src/core.
-import type { CelestialBody } from '../types/body.ts';
+import type { CelestialBody } from '#types/body.ts';
 import type { Vector3 } from './babylon.ts';
 
 export type Triple = [number, number, number];

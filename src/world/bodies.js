@@ -1,5 +1,5 @@
 import { SMALL_WORLDS } from './smallworlds.js';
-import { AIRS, coefficients, refractivity } from '../atmosphere/air.ts';
+import { AIRS, coefficients, refractivity } from '#atmosphere/air.ts';
 
 export const AU = 1.495978707e11, C = 299792458;
 const exp = (P0, H, T, M) => (h) => { const P = P0 * Math.exp(-h / H); return { T, P, rho: P * M / (8.314 * T) }; };

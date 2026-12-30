@@ -1,12 +1,12 @@
-import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from '../core/babylon.ts';
-import { AIR_TABLE_GLSL } from '../atmosphere/airTables.ts';
+import { Effect, ShaderMaterial, Material, Constants, RawTexture, Texture, Vector3, Vector2, Color3, Matrix, Engine } from '#core/babylon.ts';
+import { AIR_TABLE_GLSL } from '#atmosphere/airTables.ts';
 import { HORIZON_GLSL } from './horizon.js';
-import { SKY_REFLECT_GLSL } from '../atmosphere/skyReflect.ts';
-import { WATER_SOURCES_GLSL, WATER_DETAIL_GLSL, WATER_OPTICS_GLSL } from '../water/water.ts';
-import { airTables } from '../atmosphere/skytables.ts';
+import { SKY_REFLECT_GLSL } from '#atmosphere/skyReflect.ts';
+import { WATER_SOURCES_GLSL, WATER_DETAIL_GLSL, WATER_OPTICS_GLSL } from '#water/water.ts';
+import { airTables } from '#atmosphere/skytables.ts';
 import { starRGB } from './shade.js';
-import { driftPicture } from '../space/storms.js';
-import { CLOUD_SHADE_GLSL, CLOUD_DENSITY_GLSL, CLOUD_MARCH_MAIN, CLOUD_SHADOW_MAIN, QUAD_VERT, cloudCompositeMain } from '../atmosphere/cloudShaders.ts';
+import { driftPicture } from '#space/storms.js';
+import { CLOUD_SHADE_GLSL, CLOUD_DENSITY_GLSL, CLOUD_MARCH_MAIN, CLOUD_SHADOW_MAIN, QUAD_VERT, cloudCompositeMain } from '#atmosphere/cloudShaders.ts';
 
 export const FAR = 1e14;
 const LOGC = 2 / Math.log2(FAR + 1), F = (x) => { const s = String(x); return /[.e]/.test(s) ? s : s + '.'; };

@@ -1,6 +1,6 @@
 // Draws many pieces that share one material: the ground and the houses. The 3D library checks and sets everything again for each piece. Here it does so for the first one only, and the others get just their place and the command to draw.
 // A piece takes part when it has a `box` (its smallest and largest x, y, z) or a radius `rad` around its middle, and is only moved, never turned or scaled. It stays a normal mesh for everything else, such as shadows.
-import { Matrix, Mesh, VertexData } from '../core/babylon.ts';
+import { Matrix, Mesh, VertexData } from '#core/babylon.ts';
 
 export class Flocks {
   constructor(scene) { this.scene = scene; this.all = new Map(); this.place = Matrix.Identity(); this.drawn = 0; }

@@ -1,6 +1,6 @@
 // The bed near the shore, where the elevation data is too coarse to hold it: a beach profile and sand bars, invented.
 // Only the near sea uses it (nearSea.js); the terrain data is not touched. Pure module: runs in Node.
-import { makeNoise } from '../core/noise.ts';
+import { makeNoise } from '#core/noise.ts';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const noise = makeNoise(77);

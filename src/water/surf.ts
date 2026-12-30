@@ -8,9 +8,9 @@
 // Foam: two amounts per cell of a finer grid, white water and the lace it leaves, carried by MacCormack advection
 // (Selle et al. 2008), gathered where the water runs together.
 
-import type { Constants, RawTexture, Scene, ShaderMaterial, Texture } from '../core/babylon.ts';
-import { clamp, smooth } from '../core/math.ts';
-import type { Array4Sink, Bathymetry } from '../underwater/types.ts';
+import type { Constants, RawTexture, Scene, ShaderMaterial, Texture } from '#core/babylon.ts';
+import { clamp, smooth } from '#core/math.ts';
+import type { Array4Sink, Bathymetry } from '#underwater/types.ts';
 import type { Impact, SurfArrays, SurfOptions, SurfSource, SurfTextures, Wave } from './types.ts';
 
 /** A coarse lattice of the sea outside, asked a part at a time. */

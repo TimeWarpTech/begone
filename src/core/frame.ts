@@ -1,9 +1,9 @@
 // What the ship moves along with. Close to a world it is that world. Away from everything it keeps the speed of the world it left, and the Sun bends its path,
 // so without engines it goes around the Sun like a planet. `ship.vel` always counts from there. `ship.ref`: the world, null: on its own path, undefined: not known yet.
 
-import { moonAt, sunward, toEquator } from '../world/orbits.js';
-import { into, outOf, rateOf } from '../world/spin.js';
-import { basisOf } from '../world/turned.js';
+import { moonAt, sunward, toEquator } from '#world/orbits.js';
+import { into, outOf, rateOf } from '#world/spin.js';
+import { basisOf } from '#world/turned.js';
 import { Matrix, Quaternion, Vector3 } from './babylon.ts';
 import { clock, turning } from './clock.ts';
 import { smooth } from './math.ts';

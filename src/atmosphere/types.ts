@@ -1,8 +1,8 @@
 // Types shared inside src/atmosphere, also between each worker and the module that asks it.
 
-import type { Material, Vector3 } from '../core/babylon.ts';
-import type { Triple } from '../core/types.ts';
-import type { CelestialBody, Ground } from '../types/body.ts';
+import type { Material, Vector3 } from '#core/babylon.ts';
+import type { Triple } from '#core/types.ts';
+import type { CelestialBody, Ground } from '#types/body.ts';
 
 // ---------- the gas of a world ----------
 export interface Gas {

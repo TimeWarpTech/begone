@@ -1,7 +1,7 @@
 // Traffic lights that work. Where they stand is real (OpenStreetMap); when they change is made up, because no city gives that away.
-import { MeshBuilder, Vector3 } from '../core/babylon.ts';
-import { mat } from '../world/models.js';
-import { Q } from '../core/quality.ts';
+import { MeshBuilder, Vector3 } from '#core/babylon.ts';
+import { mat } from '#world/models.js';
+import { Q } from '#core/quality.ts';
 
 const CELL = 256, KEY = 2e6, JOIN = 34, REACH = 260, at = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL), LAMP = { red: [3.42, [1, 0.16, 0.1]], yellow: [3.1, [1, 0.66, 0.08]], green: [2.78, [0.12, 1, 0.4]] };
 export class Lights {

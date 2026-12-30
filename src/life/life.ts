@@ -6,9 +6,9 @@ import {
   type Scene,
   TransformNode,
   Vector3,
-} from '../core/babylon.ts';
-import type { Triple } from '../core/types.ts';
-import { mat, tint } from '../world/models.js';
+} from '#core/babylon.ts';
+import type { Triple } from '#core/types.ts';
+import { mat, tint } from '#world/models.js';
 import { merge } from './merge.ts';
 import type { Animal, Herd, LifeEvents, LivingWorld, Outfit, Quad, Spot, Surroundings, Template } from './types.ts';
 

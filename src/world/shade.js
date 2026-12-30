@@ -1,6 +1,6 @@
 // Sunlight: weaker far from the Sun, and hidden where a moon or a planet stands in front of it.
-import { Vector3 } from '../core/babylon.ts';
-import { turning } from '../core/clock.ts';
+import { Vector3 } from '#core/babylon.ts';
+import { turning } from '#core/clock.ts';
 import { AU } from './orbits.js';
 const SUN = 695700000, dot = Vector3.Dot, smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 let worlds = []; export const shadeWorlds = (l) => { worlds = l; };

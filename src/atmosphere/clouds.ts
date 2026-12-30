@@ -4,7 +4,7 @@
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines.js';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer.js';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
-import { asker } from '../core/ask.ts';
+import { asker } from '#core/ask.ts';
 import {
   Constants,
   type Effect,
@@ -22,12 +22,12 @@ import {
   Vector3,
   Vector4,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp } from '../core/math.ts';
-import { Q } from '../core/quality.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
-import { cloudMaterials, earthAir, earthSky, tex } from '../world/shaders.js';
+} from '#core/babylon.ts';
+import { clamp } from '#core/math.ts';
+import { Q } from '#core/quality.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
+import { cloudMaterials, earthAir, earthSky, tex } from '#world/shaders.js';
 import { liveCover, orbitBlend, shadowFrame, wrap01 } from './cloudMath.ts';
 import { CLOUD_SHADE_GLSL } from './cloudShaders.ts';
 import { dot, errorText } from './shared.ts';

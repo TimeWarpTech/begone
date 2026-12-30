@@ -10,10 +10,10 @@ import {
   type Texture,
   TransformNode,
   Vector3,
-} from '../core/babylon.ts';
-import { toTriple } from '../core/triple.ts';
-import { lerp, vec } from '../flight/math.ts';
-import { mat } from '../world/models.js';
+} from '#core/babylon.ts';
+import { toTriple } from '#core/triple.ts';
+import { lerp, vec } from '#flight/math.ts';
+import { mat } from '#world/models.js';
 import { gridMesh, liftJets, mergeParts, panelTexture } from './mesh.ts';
 import { plumeLight } from './plume.ts';
 import {

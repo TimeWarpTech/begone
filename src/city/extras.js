@@ -1,6 +1,6 @@
 // The small things of a real city, worked out in a worker: roof shapes, single trees, lamps, benches, and where each shop has its sign.
 import earcut from 'earcut';
-import { EXT, Z, tileDir } from '../world/tile.js';
+import { EXT, Z, tileDir } from '#world/tile.js';
 
 const N = 2 ** Z, RAD = Math.PI / 180, num = (s) => { const v = parseFloat(s); return Number.isFinite(v) ? v : null; }, rnd = (a, b) => { const s = Math.sin(a * 91.7 + b * 233.1) * 43758.5453; return s - Math.floor(s); };
 // The colour names every browser knows.

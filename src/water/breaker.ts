@@ -14,9 +14,9 @@ import {
   TransformNode,
   VertexBuffer,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp, smooth } from '../core/math.ts';
-import type { Bathymetry, Point, Sea } from '../underwater/types.ts';
+} from '#core/babylon.ts';
+import { clamp, smooth } from '#core/math.ts';
+import type { Bathymetry, Point, Sea } from '#underwater/types.ts';
 import type {
   BreakerEnvUpdate,
   BreakerNode,

@@ -13,8 +13,8 @@ import {
   Texture,
   TransformNode,
   Vector3,
-} from '../core/babylon.ts';
-import type { Array4Sink, Bathymetry, SeaState } from '../underwater/types.ts';
+} from '#core/babylon.ts';
+import type { Array4Sink, Bathymetry, SeaState } from '#underwater/types.ts';
 import { BREAKER_CARVE_GLSL, Breaker, defaultEnv } from './breaker.ts';
 import { floatTexture, gridMesh, setWaveUniforms, surfMirror } from './meshes.ts';
 import { makeSea, OCEAN_GLSL, packSea, prepare, sample } from './oceanWaves.ts';

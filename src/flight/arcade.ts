@@ -1,6 +1,6 @@
 // How the ship gains and loses speed in arcade flying, and the speeds at which the invented drive and the forces hand over. Pure module.
 // `craft` is a ship of fleet.js: accel, top, turn and brake are times what the Atlas does.
-import { smooth } from '../core/math.ts';
+import { smooth } from '#core/math.ts';
 import { type Reach, spaceLine } from './drive.ts';
 import { len, vec } from './math.ts';
 import type { ShipTraits, Vec3 } from './types.ts';

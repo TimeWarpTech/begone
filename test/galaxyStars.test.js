@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StarField, shape, thickness, crowd } from '../src/space/galaxyStars.js';
-import { lightTime } from '../src/space/redshift.js';
+import { StarField, shape, thickness, crowd } from '#space/galaxyStars.js';
+import { lightTime } from '#space/redshift.js';
 
 const MW = { R: 52000, n: [0, 1, 0], t: 3, M: -21.2 }, ELL = { R: 80000, n: [0, 1, 0], t: 0, M: -22 }, HOME = [26700, 60, 0];
 const fill = (g, at, key = 'a') => { const f = new StarField(); f.into(key, g); f.step(at, 99); return f; };

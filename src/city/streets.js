@@ -1,7 +1,7 @@
 // Real roads, rivers, parks, railways and runways: pictures laid on the ground in two sizes around the viewer.
-import { Constants, RawTexture, Texture, Vector3 } from '../core/babylon.ts';
-import { lonLatOf, mercator } from '../world/terrain.js';
-import { Q } from '../core/quality.ts';
+import { Constants, RawTexture, Texture, Vector3 } from '#core/babylon.ts';
+import { lonLatOf, mercator } from '#world/terrain.js';
+import { Q } from '#core/quality.ts';
 
 const LEVELS = [16, 14], TOP = [2600, 13000], SIDE = 4, MASK = 256;
 export class Streets {

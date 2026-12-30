@@ -8,8 +8,8 @@ import {
   Texture,
   Vector3,
   VertexData,
-} from '../core/babylon.ts';
-import type { Array4Sink } from '../underwater/types.ts';
+} from '#core/babylon.ts';
+import type { Array4Sink } from '#underwater/types.ts';
 import type { CarveUniforms, PackedSea, SurfArrays, SurfMirror } from './types.ts';
 
 /** A grid at the places xs by zs. Every vertex has `gap`, the size of the cells around it. */

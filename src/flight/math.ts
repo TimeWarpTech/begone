@@ -1,4 +1,4 @@
-import { clamp, smooth } from '../core/math.ts';
+import { clamp, smooth } from '#core/math.ts';
 // Vectors [x, y, z] and quaternions [x, y, z, w] in plain doubles, so positions stay exact at planet scale. Pure module.
 import type { Axis, Quat, Vec3 } from './types.ts';
 

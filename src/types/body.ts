@@ -1,5 +1,5 @@
 // What main.js expects of every world, whether it is a planet, a gas giant, a star or a black hole.
-import type { Vector3 } from '../core/babylon.ts';
+import type { Vector3 } from '#core/babylon.ts';
 
 export interface Air {
   T: number;

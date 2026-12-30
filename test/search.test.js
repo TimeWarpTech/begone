@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, kindIn, plain, search, typos } from '../src/ui/search.js';
-import { HOLE_LIST, invent, UNIVERSES } from '../src/space/universes.js';
-import { rng } from '../src/core/noise.ts';
+import { KINDS, kindIn, plain, search, typos } from '#ui/search.js';
+import { HOLE_LIST, invent, UNIVERSES } from '#space/universes.js';
+import { rng } from '#core/noise.ts';
 
 const make = (kind, l, o = {}) => l.map((n, i) => { const names = Array.isArray(n) ? n : [n]; return { name: names[0], kind, names: names.map(plain), order: i, ...o }; });
 const items = [...make('planet', ['Mercury', 'Venus', 'Mars', 'Saturn']), ...make('moon', ['Moon', 'Europa', 'Titan']), ...make('star', ['Sun', 'Sirius', 'Betelgeuse', 'Polaris']), ...make('hole', ['Sagittarius A*', 'Cygnus X-1', 'TON 618', ['Black hole of the Andromeda Galaxy', 'Buraco negro da Galáxia de Andrômeda']]),

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { faceDir, GRID } from '../src/world/terrain.js';
-import { AZ, SIZE, encodeAngle, decodeAngle, azimuthFrame, bakeHorizon, forgetHeights, horizonAngle, sunShade, HORIZON_GLSL } from '../src/world/horizon.js';
+import { faceDir, GRID } from '#world/terrain.js';
+import { AZ, SIZE, encodeAngle, decodeAngle, azimuthFrame, bakeHorizon, forgetHeights, horizonAngle, sunShade, HORIZON_GLSL } from '#world/horizon.js';
 
 const V = GRID + 1, B = GRID + 3, R = 1737400, DEG = Math.PI / 180;
 const norm = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

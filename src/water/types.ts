@@ -1,7 +1,7 @@
 // Types shared inside src/water. Nothing here runs.
-import type { Mesh, RawTexture, ShaderMaterial, Vector3 } from '../core/babylon.ts';
-import type { CelestialBody, Ground } from '../types/body.ts';
-import type { Bathymetry, BathymetryField, Point, Sea, SeaState, Vec3 } from '../underwater/types.ts';
+import type { Mesh, RawTexture, ShaderMaterial, Vector3 } from '#core/babylon.ts';
+import type { CelestialBody, Ground } from '#types/body.ts';
+import type { Bathymetry, BathymetryField, Point, Sea, SeaState, Vec3 } from '#underwater/types.ts';
 
 // ---------- the waves ----------
 export type SeaOptions = {

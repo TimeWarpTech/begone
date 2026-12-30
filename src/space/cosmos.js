@@ -1,9 +1,9 @@
 // Everything outside the solar system: real stars and galaxies at their real distances, and farther out galaxies without end.
 // Places are counted in light years from the Sun, along the axes of the stars (x to the spring point, y to the north pole of the sky).
-import { Effect, Mesh, MeshBuilder, ReflectionProbe, RenderTargetTexture, Vector3, VertexData } from '../core/babylon.ts';
-import { HEAD, shader } from '../world/shaders.js';
-import { Q } from '../core/quality.ts';
-import { rng } from '../core/noise.ts';
+import { Effect, Mesh, MeshBuilder, ReflectionProbe, RenderTargetTexture, Vector3, VertexData } from '#core/babylon.ts';
+import { HEAD, shader } from '#world/shaders.js';
+import { Q } from '#core/quality.ts';
+import { rng } from '#core/noise.ts';
 import { ARRIVAL, HOLE_LIST, invent, UNIVERSES } from './universes.js';
 import { StarField } from './galaxyStars.js';
 import { GALAXY_GLSL, galaxyShift, lightTime, starShift } from './redshift.js';

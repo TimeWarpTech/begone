@@ -4,8 +4,8 @@ import * as PBF from 'pbf';
 import { lowland } from './terrain.js';
 import { ROCKS, apron, banks, bare } from './ground.js';
 import { cutLine } from './tile.js';
-import { readPng } from '../core/png.ts';
-import { SAFARI, paper } from '../core/paper.ts';
+import { readPng } from '#core/png.ts';
+import { SAFARI, paper } from '#core/paper.ts';
 import readJpeg from 'jpeg-js/lib/decoder.js';
 let g = null;
 async function pixels(url) { const r = await fetch(url, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); const f = await r.arrayBuffer(), p = await readPng(f).catch(() => null); if (p?.width === 256 && p.height === 256) return p.data; if (SAFARI) try { const j = readJpeg(f, { useTArray: true }); if (j.width === 256 && j.height === 256) return j.data; } catch { /* another kind of picture */ } g ??= new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true }); const b = await createImageBitmap(new Blob([f]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); g.drawImage(b, 0, 0); b.close(); return g.getImageData(0, 0, 256, 256).data; }

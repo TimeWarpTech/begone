@@ -1,7 +1,7 @@
 // The round map in the corner. Forward is always up. It uses the pictures of the big map, so nothing is loaded twice.
-import { tr } from '../core/i18n.ts';
+import { tr } from '#core/i18n.ts';
 import { laid } from './map.js';
-import { mercator } from '../world/terrain.js';
+import { mercator } from '#world/terrain.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 export class MiniMap {

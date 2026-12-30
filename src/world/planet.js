@@ -1,11 +1,11 @@
-import { Mesh, Vector2, Vector3, Vector4, MeshBuilder } from '../core/babylon.ts';
+import { Mesh, Vector2, Vector3, Vector4, MeshBuilder } from '#core/babylon.ts';
 import { solid } from './solid.js';
 import { makeTerrain, forShader, GRID } from './terrain.js';
 import { propTemplates, mat } from './models.js';
-import { Q, World } from '../core/quality.ts';
+import { Q, World } from '#core/quality.ts';
 import { turned } from './turned.js';
-import { clock } from '../core/clock.ts';
-import { dustTau, marsLs, marsYear, titanCloud, titanRain, venusTurn } from '../space/storms.js';
+import { clock } from '#core/clock.ts';
+import { dustTau, marsLs, marsYear, titanCloud, titanRain, venusTurn } from '#space/storms.js';
 import { terrainMaterial, skyMaterial, setAir } from './shaders.js';
 
 const V = GRID + 1, INDEX = (() => {

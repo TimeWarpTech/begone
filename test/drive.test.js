@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fastDrive, spaceLine } from '../src/flight/drive.ts';
+import { fastDrive, spaceLine } from '#flight/drive.ts';
 
 const earth = { R: 6371000, def: { atmo: { top: 100 } } }, moon = { R: 1737400, def: {} };
 
@@ -21,7 +21,7 @@ test('boost leaves a planet fast from 500 m up', () => {
 });
 
 test('the main engines push hard, as the player is used to', async () => {
-  const { SHIP } = await import('../src/flight/config.ts');
+  const { SHIP } = await import('#flight/config.ts');
   const thrust = SHIP.engines.filter((e) => e.group === 'main').reduce((a, e) => a + e.maxThrust, 0);
   assert.ok(thrust / (SHIP.dryMass + SHIP.fuelMass) > 65, 'at least 65 m/s² with full tanks');
 });

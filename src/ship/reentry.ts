@@ -3,12 +3,12 @@
 // Approximations: Sutton-Graves stagnation heating with a mixed coefficient, Billig's correlations for the bow shock, speed thresholds in
 // place of real gas chemistry, a lumped thermal node per hull patch. It aims to behave right, not to size a heat shield.
 
-import { AIRS, GASES } from '../atmosphere/air.ts';
-import { clamp, smooth } from '../core/math.ts';
-import { add, cross, dot, len, lerp, mul, sub, vec } from '../flight/math.ts';
-import type { WorldDef } from '../flight/types.ts';
-import { JETS as BANDS, jetAt } from '../space/storms.js';
-import { rateOf } from '../world/spin.js';
+import { AIRS, GASES } from '#atmosphere/air.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { add, cross, dot, len, lerp, mul, sub, vec } from '#flight/math.ts';
+import type { WorldDef } from '#flight/types.ts';
+import { JETS as BANDS, jetAt } from '#space/storms.js';
+import { rateOf } from '#world/spin.js';
 import { at, finPoint, STATIONS, skin, wingPoint } from './shipLayout.ts';
 import type {
   AirConfig,

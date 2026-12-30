@@ -7,8 +7,8 @@
 // Colour of deep and shallow water: Morel & Prieur 1977, Maritorena et al. 1994, Lee et al. 1998.
 // Roughness of the sea by wind: Cox & Munk 1954. Wake: Kelvin's pattern of a moving point in deep water.
 
-import { clamp, smooth } from '../core/math.ts';
-import type { Point, Vec3 } from '../underwater/types.ts';
+import { clamp, smooth } from '#core/math.ts';
+import type { Point, Vec3 } from '#underwater/types.ts';
 import type { Detail, MainWave, Optics, Ring, RippleFrame, RippleSource, Stirrer } from './types.ts';
 
 export const N_WATER = 1.333;

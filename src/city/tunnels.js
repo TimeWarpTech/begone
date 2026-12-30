@@ -1,10 +1,10 @@
 // Real road, train and metro tunnels you can walk and drive through: ramps cut into the ground, walls, a roof, lamps, tracks and stations.
-import { Constants, Mesh, RawTexture, Texture, Vector3, VertexData } from '../core/babylon.ts';
-import { asker } from '../core/ask.ts';
-import { EXT, Z, tileDir } from '../world/tile.js';
-import { lonLatOf, mercator, TZ_MAX } from '../world/terrain.js';
-import { paper } from '../core/paper.ts';
-import { breath } from '../world/solid.js';
+import { Constants, Mesh, RawTexture, Texture, Vector3, VertexData } from '#core/babylon.ts';
+import { asker } from '#core/ask.ts';
+import { EXT, Z, tileDir } from '#world/tile.js';
+import { lonLatOf, mercator, TZ_MAX } from '#world/terrain.js';
+import { paper } from '#core/paper.ts';
+import { breath } from '#world/solid.js';
 
 const N = 2 ** Z, WORLD = N * EXT, HIGH = 4.8, COVER = 5.6, STEP = 8, CELL = 64, SLOPE = 0.085, PX = 1024, VIEW = 640;
 const FLOOR = [0.29, 0.3, 0.31], WALL = [0.72, 0.7, 0.64], ROOF = [0.42, 0.41, 0.39], RIM = [0.56, 0.55, 0.52], LINE = [0.9, 0.89, 0.85], LAMP = [1, 0.86, 0.6], BED = [0.3, 0.28, 0.26], STEEL = [0.66, 0.64, 0.61], TILE = [0.9, 0.9, 0.87], PAVE = [0.56, 0.55, 0.54], EDGE = [0.95, 0.76, 0.12];

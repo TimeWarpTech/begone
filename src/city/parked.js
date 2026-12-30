@@ -1,11 +1,11 @@
 // Parked cars. Where cars may park is real (OpenStreetMap: parking along streets and the shapes of car parks). Which cars stand there is made up.
-import { Vector3 } from '../core/babylon.ts';
-import { asker } from '../core/ask.ts';
-import { EXT, Z, tileDir } from '../world/tile.js';
+import { Vector3 } from '#core/babylon.ts';
+import { asker } from '#core/ask.ts';
+import { EXT, Z, tileDir } from '#world/tile.js';
 import { FLAT, KINDS, PAINT, carPicture, cell, model } from './traffic.js';
-import { fadeMaterial } from '../world/impostor.js';
-import { mat } from '../world/models.js';
-import { Q } from '../core/quality.ts';
+import { fadeMaterial } from '#world/impostor.js';
+import { mat } from '#world/models.js';
+import { Q } from '#core/quality.ts';
 
 const N = 2 ** Z, CELL = 128, KEY = 2e6, at = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL);
 

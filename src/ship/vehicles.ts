@@ -7,9 +7,9 @@ import {
   type StandardMaterial,
   TransformNode,
   Vector3,
-} from '../core/babylon.ts';
-import { clamp } from '../core/math.ts';
-import { mat } from '../world/models.js';
+} from '#core/babylon.ts';
+import { clamp } from '#core/math.ts';
+import { mat } from '#world/models.js';
 import type { Ride, RideEvent, RideInput, RideMesh, RideName, Rider, RideWorld } from './types.ts';
 
 const dot = Vector3.Dot,

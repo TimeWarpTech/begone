@@ -1,5 +1,5 @@
 // The spectral air tables of each world (see airTables.js) and the bending of light in its air. A worker computes the tables, one world at a time.
-import { Constants, RawTexture, type Scene, type ShaderMaterial, Texture } from '../core/babylon.ts';
+import { Constants, RawTexture, type Scene, type ShaderMaterial, Texture } from '#core/babylon.ts';
 import { ATLAS_SIZE, atlas, sampleT } from './airTables.ts';
 import type { AirAnswer, AirRequest, AirTables, AtmoDef } from './types.ts';
 

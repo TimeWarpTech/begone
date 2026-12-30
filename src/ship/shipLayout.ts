@@ -2,8 +2,8 @@
 // An original design that borrows ideas from real flight hardware: lifting-body flat belly with dark tiles, pale upper side,
 // reinforced carbon leading edges, double-delta wing, saddle propellant tanks, radiators, solar wings, thruster blocks.
 
-import { clamp } from '../core/math.ts';
-import { cross, dot, lerp, sub, vec } from '../flight/math.ts';
+import { clamp } from '#core/math.ts';
+import { cross, dot, lerp, sub, vec } from '#flight/math.ts';
 import type { GridData, Plate, Vec3 } from './types.ts';
 
 /** Sizes the game has to agree with. `gear`: origin height above ground with the wheels down. */

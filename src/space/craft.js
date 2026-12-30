@@ -1,10 +1,10 @@
 // Things people have put into space, at their real heights, tilts and speeds. The stations and all satellites are where they really are now (satellites.js); without internet they circle on a rough path.
-import { World } from '../core/quality.ts';
+import { World } from '#core/quality.ts';
 import { STATIONS, Satellites } from './satellites.js';
-import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from '../core/babylon.ts';
-import { mat, tint } from '../world/models.js';
-import { clock, fromStars } from '../core/clock.ts';
-import { toLocal, toWorld } from '../world/turned.js';
+import { MeshBuilder, Mesh, TransformNode, Quaternion, Vector3 } from '#core/babylon.ts';
+import { mat, tint } from '#world/models.js';
+import { clock, fromStars } from '#core/clock.ts';
+import { toLocal, toWorld } from '#world/turned.js';
 
 const GM = 3.986004418e14, RAD = Math.PI / 180;
 export const CRAFT = [

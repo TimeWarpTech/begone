@@ -1,5 +1,5 @@
 // Small things the atmosphere modules have in common. No Babylon, no DOM beyond fetch and canvas: workers and Node load it.
-import type { Triple } from '../core/types.ts';
+import type { Triple } from '#core/types.ts';
 
 /** The coarse grid of live cloud cover: every 20° of longitude and 15° of latitude, from the south. */
 export const COLS = 18,

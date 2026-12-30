@@ -1,6 +1,6 @@
 // The weather as it is right now: clouds over the whole Earth, and wind, rain, snow, fog, thunder and warmth where you are. Without live data there is none.
 
-import { asker } from '../core/ask.ts';
+import { asker } from '#core/ask.ts';
 import {
   type Color3,
   Constants,
@@ -16,14 +16,14 @@ import {
   Vector3,
   Vector4,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp, smooth } from '../core/math.ts';
-import { Q, World } from '../core/quality.ts';
-import { toTriple } from '../core/triple.ts';
-import { fmtV } from '../core/units.ts';
-import { mat } from '../world/models.js';
-import { cloudLimit, earthAir, earthSky, giveMap, puffAt } from '../world/shaders.js';
-import { lonLatOf } from '../world/terrain.js';
+} from '#core/babylon.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { Q, World } from '#core/quality.ts';
+import { toTriple } from '#core/triple.ts';
+import { fmtV } from '#core/units.ts';
+import { mat } from '#world/models.js';
+import { cloudLimit, earthAir, earthSky, giveMap, puffAt } from '#world/shaders.js';
+import { lonLatOf } from '#world/terrain.js';
 import { FOG_MOST, fogAt } from './cloudMath.ts';
 import { Clouds } from './clouds.ts';
 import { COLS, compassWord, errorText, ROWS } from './shared.ts';

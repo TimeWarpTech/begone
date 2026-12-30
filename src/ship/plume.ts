@@ -19,9 +19,9 @@ import {
   Vector3,
   Vector4,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp } from '../core/math.ts';
-import { lerp } from '../flight/math.ts';
+} from '#core/babylon.ts';
+import { clamp } from '#core/math.ts';
+import { lerp } from '#flight/math.ts';
 import type { Envelope, Plume, PlumeLook, Vec3 } from './types.ts';
 
 // ---- pure maths ----

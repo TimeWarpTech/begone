@@ -1,11 +1,11 @@
 // Road traffic: cars, vans, lorries and buses on the real streets. One-way streets, the side of the road and rush hours are real,
 // but each single car is made up: nobody gives away live traffic of the whole Earth.
-import { Mesh, MeshBuilder, Vector3, VertexData } from '../core/babylon.ts';
-import { asker } from '../core/ask.ts';
-import { mat, tint } from '../world/models.js';
-import { fadeMaterial } from '../world/impostor.js';
-import { Q, World } from '../core/quality.ts';
-import { EXT, Z, tileDir } from '../world/tile.js';
+import { Mesh, MeshBuilder, Vector3, VertexData } from '#core/babylon.ts';
+import { asker } from '#core/ask.ts';
+import { mat, tint } from '#world/models.js';
+import { fadeMaterial } from '#world/impostor.js';
+import { Q, World } from '#core/quality.ts';
+import { EXT, Z, tileDir } from '#world/tile.js';
 import { Lights } from './lights.js';
 
 const N = 2 ** Z, WORLD = N * EXT, CELL = 128, STEP = 14, KEY = 2e6, dot = Vector3.Dot, clamp = (x, a, b) => Math.min(b, Math.max(a, x));

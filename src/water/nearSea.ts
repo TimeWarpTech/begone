@@ -3,7 +3,7 @@
 // The bed comes from the real terrain, with an invented beach where the data is too coarse (coast.js). Lit, clouded and hazed as the ground is.
 // Far away the flat sea of the terrain shader goes on: near the edge the waves die out and both use the same sums for their colour.
 
-import { SKY_REFLECT_GLSL } from '../atmosphere/skyReflect.ts';
+import { SKY_REFLECT_GLSL } from '#atmosphere/skyReflect.ts';
 import {
   Constants,
   Effect,
@@ -14,12 +14,12 @@ import {
   Texture,
   TransformNode,
   Vector3,
-} from '../core/babylon.ts';
-import { Q } from '../core/quality.ts';
-import type { Bathymetry, SeaState, ShadedMesh } from '../underwater/types.ts';
-import { shapeCoast } from '../world/coast.js';
-import { ATMO, FAR, HEAD, SHADE, seaMaterials } from '../world/shaders.js';
-import { tidal, unpack } from '../world/terrain.js';
+} from '#core/babylon.ts';
+import { Q } from '#core/quality.ts';
+import type { Bathymetry, SeaState, ShadedMesh } from '#underwater/types.ts';
+import { shapeCoast } from '#world/coast.js';
+import { ATMO, FAR, HEAD, SHADE, seaMaterials } from '#world/shaders.js';
+import { tidal, unpack } from '#world/terrain.js';
 import { BREAKER_CARVE_GLSL, Breaker } from './breaker.ts';
 import { floatTexture, gridMesh, setWaveUniforms, surfMirror, tangentFrame } from './meshes.ts';
 import { spread } from './oceanScene.ts';

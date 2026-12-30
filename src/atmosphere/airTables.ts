@@ -15,9 +15,9 @@
 //   v = sqrt((h - AIR_BASE) / (top - AIR_BASE))     (fine near the ground)
 // Both are colours against the star: toRGB(star * value) / toRGB(star). Multiply by the star's colour (and daylight) outside. A is 1.
 
-import { clamp } from '../core/math.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
+import { clamp } from '#core/math.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
 import type * as airModule from './air.ts';
 import type { AirTables, AtmoDef, Medium, MediumOptions, MediumPart } from './types.ts';
 

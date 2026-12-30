@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyEnv, envColor, faceDir, changed, DISC } from '../src/atmosphere/envProbe.ts';
+import { skyEnv, envColor, faceDir, changed, DISC } from '#atmosphere/envProbe.ts';
 
 const up = [0, 1, 0], sunAt = (deg) => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180), 0];
 const earth = (deg, o = {}) => skyEnv({ up, sunDir: sunAt(deg), R: 6371, h: 0, air: [0.17, 0.25, 0.4], thick: 1, ...o });

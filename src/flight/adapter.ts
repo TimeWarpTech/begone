@@ -1,7 +1,7 @@
 // Between the game's ship object (Babylon vectors, world coordinates that move) and the simulation (doubles, counted from the body's centre).
 // The game stays the owner: what it changes from outside (travel, new axes, fast travel) is taken over at the next frame.
 
-import type { Quaternion, Vector3 } from '../core/babylon.ts';
+import type { Quaternion, Vector3 } from '#core/babylon.ts';
 import { FlightDynamics } from './FlightDynamics.ts';
 import { add, len, sub } from './math.ts';
 import type {

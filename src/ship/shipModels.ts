@@ -11,9 +11,9 @@ import {
   TransformNode,
   Vector3,
   VertexData,
-} from '../core/babylon.ts';
-import { lerp } from '../flight/math.ts';
-import { mat } from '../world/models.js';
+} from '#core/babylon.ts';
+import { lerp } from '#flight/math.ts';
+import { mat } from '#world/models.js';
 import { buildEngine } from './engines.ts';
 import { gridMesh, liftJets, mergeParts, panelTexture } from './mesh.ts';
 import { plumeLight } from './plume.ts';

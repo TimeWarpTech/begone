@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as air from '../src/atmosphere/air.ts';
-import { AIR_SUNT_GLSL, AIR_TABLE_GLSL, MS_SIZE, TRANS_SIZE, computeTables, mediumFor, sampleMS, sampleT } from '../src/atmosphere/airTables.ts';
+import * as air from '#atmosphere/air.ts';
+import { AIR_SUNT_GLSL, AIR_TABLE_GLSL, MS_SIZE, TRANS_SIZE, computeTables, mediumFor, sampleMS, sampleT } from '#atmosphere/airTables.ts';
 
 // A stub medium with three wavelengths that are red, green and blue themselves.
 const stub = (sca, abs = [0, 0, 0], albedo = 0) => ({ R: 6371, top: 100, albedo, wl: [680, 550, 440], sun: [1, 1, 1], toRGB: (s) => [s[0], s[1], s[2]], parts: [{ sca, abs, density: (h) => Math.exp(-h / 8) }] });

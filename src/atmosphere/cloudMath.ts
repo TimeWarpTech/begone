@@ -1,7 +1,7 @@
 // Pure maths of the volumetric clouds: tiling Perlin-Worley noise, and where the camera and the shadow map are in it. Only pure imports, so it runs in a worker and in Node.
-import { clamp, smooth } from '../core/math.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
 import { dot } from './shared.ts';
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;

@@ -1,4 +1,4 @@
-import { Mesh } from '../core/babylon.ts';
+import { Mesh } from '#core/babylon.ts';
 
 /** Makes one mesh out of several and throws the parts away. */
 export function merge(parts: Mesh[]): Mesh {

@@ -7,8 +7,8 @@
 // for the kind of breaker (Battjes 1974). The shape near breaking (skew, lean) is fitted by eye, not a solution of the flow.
 // Micro ripples are not here: they are water.js (detailWaves / WATER_DETAIL_GLSL), which only tilt the light.
 
-import { clamp, smooth } from '../core/math.ts';
-import type { Bathymetry, BathymetryField, Random, Sea, SeaState, SeaWave } from '../underwater/types.ts';
+import { clamp, smooth } from '#core/math.ts';
+import type { Bathymetry, BathymetryField, Random, Sea, SeaState, SeaWave } from '#underwater/types.ts';
 import type { CachedSea, OceanSea, PackedSea, Particle, SeaOptions, WaterSample, WaveBuffers } from './types.ts';
 
 const G = 9.81,

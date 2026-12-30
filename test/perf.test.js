@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { PARTS, lines, speeds } from '../src/core/perf.ts';
+import { PARTS, lines, speeds } from '#core/perf.ts';
 import { isHere, macCard, macMemory, nvidiaCard } from '../tools/machine.js';
 test('speed and slowest pictures', () => {
   const s = speeds([...Array(990).fill(10), ...Array(10).fill(50)].reverse()); assert.equal(s.fps, 100); assert.equal(s.low1, 20); assert.equal(s.low01, 20);

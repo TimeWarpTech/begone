@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hemiOctEncode, hemiOctDecode, cellDirection, cellBasis, atlasCells, fadeAt, lodPick, boundingBall } from '../src/world/impostor.js';
+import { hemiOctEncode, hemiOctDecode, cellDirection, cellBasis, atlasCells, fadeAt, lodPick, boundingBall } from '#world/impostor.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (v) => v.map((x) => x / Math.hypot(...v));
 const near = (a, b, e = 1e-9) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < e, `${a} != ${b}`));

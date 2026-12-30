@@ -1,5 +1,5 @@
 // Works out, in a worker, where single cars can stand: along the streets and in the car parks of the map.
-import { EXT, Z } from '../world/tile.js';
+import { EXT, Z } from '#world/tile.js';
 
 const N = 2 ** Z, WORLD = N * EXT, FULL = 0.78, CELL = 128, KEY = 2e6, at = (x, y) => Math.floor(x / CELL) * KEY + Math.floor(y / CELL), rnd = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const HALF = { motorway: 6, trunk: 5.5, primary: 5.5, secondary: 5, tertiary: 4.25, service: 1.8 }, YES = /^(yes|lane|street_side|on_kerb|half_on_kerb|shoulder|parallel|diagonal|perpendicular)$/;

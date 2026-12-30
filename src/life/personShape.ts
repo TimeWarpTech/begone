@@ -1,6 +1,6 @@
 // The person you play: sizes, colours and the way the limbs move. Pure module, no Babylon.
 // Lengths are shares of the body height, after the segment lengths of Drillis and Contini and mean body breadths of adults.
-import { clamp } from '../core/math.ts';
+import { clamp } from '#core/math.ts';
 import type { Build, HairStyle, Look, Pose, SavedLook, Swatch } from './types.ts';
 
 export const TALL = { min: 140, max: 210, normal: 175 }; // cm

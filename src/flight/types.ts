@@ -1,6 +1,6 @@
 // The shapes the flight modules share. Types only.
-import type { Quaternion, Vector3 } from '../core/babylon.ts';
-import type { Air, CelestialBody, Ground } from '../types/body.ts';
+import type { Quaternion, Vector3 } from '#core/babylon.ts';
+import type { Air, CelestialBody, Ground } from '#types/body.ts';
 
 // ---- vectors ----
 /** [x, y, z] in plain doubles. */

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medium, extinction, transmit, seen, snellWindow, inscatter, submersion, adapt } from '../src/underwater/optics.ts';
-import { makeField, current } from '../src/underwater/field.ts';
-import { makeReef, meshChunk, skyVisibility, sites, CHUNK } from '../src/underwater/reef.ts';
-import { School } from '../src/underwater/fish.ts';
-import { coral } from '../src/underwater/flora.ts';
+import { medium, extinction, transmit, seen, snellWindow, inscatter, submersion, adapt } from '#underwater/optics.ts';
+import { makeField, current } from '#underwater/field.ts';
+import { makeReef, meshChunk, skyVisibility, sites, CHUNK } from '#underwater/reef.ts';
+import { School } from '#underwater/fish.ts';
+import { coral } from '#underwater/flora.ts';
 
 const close = (a, b, e, m) => assert.ok(Math.abs(a - b) < e, `${m ?? ''} ${a} != ${b}`);
 

@@ -1,7 +1,7 @@
 // What the eye can still see in the sky. All light of the night counts together: the last daylight, the Moon and the cities. It becomes one number, the faintest star that shows.
-import { Vector4 } from '../core/babylon.ts';
-import { readPng } from '../core/png.ts';
-import { lonLatOf } from '../world/terrain.js';
+import { Vector4 } from '#core/babylon.ts';
+import { readPng } from '#core/png.ts';
+import { lonLatOf } from '#world/terrain.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, DEG = 180 / Math.PI;
 /** The faintest star (magnitude) for a sky that is `x` times brighter than the natural one, 22 magnitudes per square arcsecond (Schaefer). And the other way round. */

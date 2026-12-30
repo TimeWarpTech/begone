@@ -1,7 +1,7 @@
 // The shapes the ship modules share. Types only.
-import type { Mesh, Quaternion, StandardMaterial, TransformNode, Vector3 } from '../core/babylon.ts';
-import type { Vec3 } from '../flight/types.ts';
-import type { Air, Ground } from '../types/body.ts';
+import type { Mesh, Quaternion, StandardMaterial, TransformNode, Vector3 } from '#core/babylon.ts';
+import type { Vec3 } from '#flight/types.ts';
+import type { Air, Ground } from '#types/body.ts';
 
 export type { Vec3 };
 

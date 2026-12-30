@@ -1,6 +1,6 @@
 // Railway stations: which buildings are halls that trains run into, the pillars that carry them, and the real platforms. Runs in a worker.
 import earcut from 'earcut';
-import { EXT, tileDir, viaducts } from '../world/tile.js';
+import { EXT, tileDir, viaducts } from '#world/tile.js';
 
 const C = 128, HIGH = 0.55; // metres: the usual height of platforms in Europe. The map does not say how high each one is.
 const inRing = (r, x, y) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > y !== r[j].y > y && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) hit = !hit; return hit; };

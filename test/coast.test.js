@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nearshore, shapeCoast, shoreDistance } from '../src/world/coast.js';
+import { nearshore, shapeCoast, shoreDistance } from '#world/coast.js';
 
 test('distance to land', () => {
   const n = 9, d = new Float32Array(n * n).fill(5); for (let j = 0; j < n; j++) d[j * n] = -2;

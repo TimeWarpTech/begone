@@ -2,9 +2,9 @@
 // SKY_REFLECT_GLSL goes right after ATMO (shaders.js): it uses its uniforms, chap, sunT, airMS, fogFrom, cloudCover, puff and nz.
 // The air is one scattering step through the whole column, with the same phase functions and sunlight as march().
 
-import { smooth } from '../core/math.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
+import { smooth } from '#core/math.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
 import { dot, mix } from './shared.ts';
 
 export const SHADOW = 0.85,

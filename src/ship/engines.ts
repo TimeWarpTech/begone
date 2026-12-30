@@ -9,10 +9,10 @@ import {
   TransformNode,
   Vector3,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp, smooth } from '../core/math.ts';
-import { vec } from '../flight/math.ts';
-import { applyClass } from '../world/materials.js';
+} from '#core/babylon.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { vec } from '#flight/math.ts';
+import { applyClass } from '#world/materials.js';
 import { mergeParts } from './mesh.ts';
 import { createPlume } from './plume.ts';
 import type { EngineHandle, Plume, PlumeLook, Vec3 } from './types.ts';

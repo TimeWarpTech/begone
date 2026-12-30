@@ -1,7 +1,7 @@
 // The game's side of the flight model: what the keys ask, taking off, the autoland, parking, and the hand-over with the invented drives.
 // It works on the game's `ship` object through adapter.js. Pure module.
 
-import type { Vector3 } from '../core/babylon.ts';
+import type { Vector3 } from '#core/babylon.ts';
 import { arr, attach, fromGame } from './adapter.ts';
 import { SHIP } from './config.ts';
 import { fromKeys } from './FlightController.ts';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WAVELENGTHS, starSpectrum, toRGB, starColor, GASES, AIRS, coefficients, refractivity, layerDensity } from '../src/atmosphere/air.ts';
+import { WAVELENGTHS, starSpectrum, toRGB, starColor, GASES, AIRS, coefficients, refractivity, layerDensity } from '#atmosphere/air.ts';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a / b - 1) <= tol, `${what}: ${a} vs ${b}`);
 const PLANETS = ['Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];

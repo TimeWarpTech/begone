@@ -2,7 +2,7 @@
 // Every ship stands equally high on its gear (DIM.gear), so that landing, boarding and the walls of a city work the same for all.
 // accel, top, turn, brake: times what the Atlas does. armour: how much damage it takes, less is tougher.
 // eye: the pilot's eyes. chase: the camera behind. wheels: where legs stand in the way of someone walking, [x, z, radius].
-import type { ShipTraits } from '../flight/types.ts';
+import type { ShipTraits } from '#flight/types.ts';
 import { DIM, WHEELS } from './shipLayout.ts';
 import type { Leg, Vec3 } from './types.ts';
 

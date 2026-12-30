@@ -1,8 +1,8 @@
 // Under the sea near the coast: the underwater world of src/underwater, over the real bed.
 // It draws the whole picture while a diving ship is under water, seen from its nose. Deeper than REEF, and elsewhere, ocean.js draws as before.
-import { type Engine, Vector3 } from '../core/babylon.ts';
-import { Q } from '../core/quality.ts';
-import { Underwater } from '../underwater/underwater.ts';
+import { type Engine, Vector3 } from '#core/babylon.ts';
+import { Q } from '#core/quality.ts';
+import { Underwater } from '#underwater/underwater.ts';
 import { tangentFrame } from './meshes.ts';
 import type { NearSea } from './nearSea.ts';
 import type { Ocean } from './ocean.ts';

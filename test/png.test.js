@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { readPng } from '../src/core/png.ts';
+import { readPng } from '#core/png.ts';
 
 const chunk = (name, data) => {
   const out = Buffer.alloc(12 + data.length);

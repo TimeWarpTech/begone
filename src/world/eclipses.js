@@ -1,5 +1,5 @@
 // The coming eclipses, worked out from the real orbits, and for each one a good city to see it from.
-import { jdAt, spinAt } from '../core/clock.ts';
+import { jdAt, spinAt } from '#core/clock.ts';
 import { moonAt, sunward, toEquator } from './orbits.js';
 const SUN = 695700000, MOON = 1737400, EARTH = 6371000, RAD = Math.PI / 180, MIN = 60000, HOUR = 60 * MIN;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(...a), sub = (a, b) => a.map((v, i) => v - b[i]), scale = (a, k) => a.map((v) => v * k);

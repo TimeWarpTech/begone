@@ -1,15 +1,15 @@
 // Real buildings from OpenStreetMap, loaded around you while you are low over the Earth.
-import { Vector3 } from '../core/babylon.ts';
-import { breath, solid } from '../world/solid.js';
-import { Q, World } from '../core/quality.ts';
-import { cityMaterial } from '../world/shaders.js';
-import { put } from '../world/planet.js';
+import { Vector3 } from '#core/babylon.ts';
+import { breath, solid } from '#world/solid.js';
+import { Q, World } from '#core/quality.ts';
+import { cityMaterial } from '#world/shaders.js';
+import { put } from '#world/planet.js';
 import { Detail } from './detail.js';
 import { gateAt, gateGrid } from './gates.js';
 import { HIGH, deckHeight, onPlatform } from './station.js';
-import { CLEAR } from '../world/landmarks.js';
-import { lonLatOf, mercator } from '../world/terrain.js';
-import { Z, EXT, tileDir } from '../world/tile.js';
+import { CLEAR } from '#world/landmarks.js';
+import { lonLatOf, mercator } from '#world/terrain.js';
+import { Z, EXT, tileDir } from '#world/tile.js';
 
 const SOURCE = 'https://tiles.openfreemap.org/planet', N = 2 ** Z, CELL = 128, CELLS = EXT / CELL, NEAR = 1, WIDE = 2;
 export class City {

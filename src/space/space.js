@@ -1,11 +1,11 @@
-import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Vector4, Quaternion, ReflectionProbe, RenderTargetTexture, Texture } from '../core/babylon.ts';
-import { Q, World } from '../core/quality.ts';
-import { shader, giantMaterial, setAir, tex } from '../world/shaders.js';
-import { starRGB } from '../world/shade.js';
-import { bent } from '../atmosphere/skytables.ts';
-import { basisOf, turned, toWorld } from '../world/turned.js';
-import { rateOf } from '../world/spin.js';
-import { clock } from '../core/clock.ts';
+import { Constants, MeshBuilder, Mesh, VertexData, Vector3, Vector2, Vector4, Quaternion, ReflectionProbe, RenderTargetTexture, Texture } from '#core/babylon.ts';
+import { Q, World } from '#core/quality.ts';
+import { shader, giantMaterial, setAir, tex } from '#world/shaders.js';
+import { starRGB } from '#world/shade.js';
+import { bent } from '#atmosphere/skytables.ts';
+import { basisOf, turned, toWorld } from '#world/turned.js';
+import { rateOf } from '#world/spin.js';
+import { clock } from '#core/clock.ts';
 import { stormsAt } from './storms.js';
 import { archesAt, cycleAt, flareAt, placeOf, spotsAt } from './sun.js';
 

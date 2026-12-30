@@ -1,5 +1,5 @@
 // The real trains of Finland, where they are right now: GPS, timetable and length from Fintraffic / digitraffic.fi (CC BY 4.0). No other country gives this away so freely yet.
-import { lonLatOf } from '../world/terrain.js';
+import { lonLatOf } from '#world/terrain.js';
 
 const API = 'https://rata.digitraffic.fi/api/v1/', EVERY = 5, KIND = { IC: 'InterCity', S: 'Pendolino', PYO: 'Night train', HL: 'Commuter train', HV: 'Commuter train', T: 'Freight train' };
 const get = (u) => fetch(API + u, { signal: AbortSignal.timeout(12000) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));

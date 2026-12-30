@@ -1,9 +1,9 @@
 // Small environment cube for shiny things (ship, glass, visor, vehicles). It is painted from a few colours, the scene is never drawn again.
-import * as B from '../core/babylon.ts'; // a namespace, so the pure functions also load in Node
+import * as B from '#core/babylon.ts'; // a namespace, so the pure functions also load in Node
 
-import { clamp, smooth } from '../core/math.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
 import { dot, mix } from './shared.ts';
 
 export const SIZE = 32,

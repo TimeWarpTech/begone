@@ -1,9 +1,9 @@
 // Light of a star and the gas it crosses. Pure module: no Babylon, no DOM, runs in workers and in Node.
 // Wavelengths are in nm, cross sections in m2 per molecule, coefficients per km.
 
-import { clamp } from '../core/math.ts';
-import { toTriple } from '../core/triple.ts';
-import type { Triple } from '../core/types.ts';
+import { clamp } from '#core/math.ts';
+import { toTriple } from '#core/triple.ts';
+import type { Triple } from '#core/types.ts';
 import type { AbsorberLayer, Gas, PlanetAtmosphere } from './types.ts';
 
 export const WAVELENGTHS = Array.from({ length: 36 }, (_, i) => 380 + 10 * i);

@@ -2,7 +2,7 @@
 // Metro networks are too big for that: they are built one map square at a time.
 import { VectorTile } from '@mapbox/vector-tile';
 import * as PBF from 'pbf';
-import { EXT, Z, cutLine, viaducts } from '../world/tile.js';
+import { EXT, Z, cutLine, viaducts } from '#world/tile.js';
 const Reader = PBF.PbfReader ?? PBF.default, N = 2 ** Z, WIDE = { motorway: 12, trunk: 11, primary: 11, secondary: 10, tertiary: 8.5, minor: 6.5, busway: 6.5, service: 5 }, RAILS = { rail: 5.2, transit: 4.8 }, MOST = 24, MOST_RAIL = 64, KNOTS = 260, STOPS = /^(subway|station|halt|light_rail|tram_stop)$/, cache = new Map();
 
 /** The roads of one square, in units counted over the whole world. */

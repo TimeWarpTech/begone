@@ -1,7 +1,7 @@
-import { Vector3, MeshBuilder, Quaternion } from '../core/babylon.ts';
-import { shader } from '../world/shaders.js';
-import { mat } from '../world/models.js';
-import { fromStars } from '../core/clock.ts';
+import { Vector3, MeshBuilder, Quaternion } from '#core/babylon.ts';
+import { shader } from '#world/shaders.js';
+import { mat } from '#world/models.js';
+import { fromStars } from '#core/clock.ts';
 
 const dot = Vector3.Dot, rnd = (a, b) => a + Math.random() * (b - a);
 const side = (up) => { const v = new Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), t = v.subtract(up.scale(dot(v, up))); return t.lengthSquared() < 1e-6 ? side(up) : t.normalize(); };

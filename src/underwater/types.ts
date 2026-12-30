@@ -1,5 +1,5 @@
 // Types shared by the underwater world. Nothing here runs.
-import type { Mesh, ShaderMaterial } from '../core/babylon.ts';
+import type { Mesh, ShaderMaterial } from '#core/babylon.ts';
 
 export type Vec3 = [number, number, number];
 export type Point = { x: number; y: number; z: number };

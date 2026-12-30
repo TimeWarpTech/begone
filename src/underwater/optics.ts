@@ -1,6 +1,6 @@
 // The liquid as a volume: what it is and what it does to light. Pure module. Lengths in metres, coefficients per metre,
 // colours linear [red, green, blue] at 680, 550, 440 nm (as water.js and air.js).
-import { pureWater, snell, waterOptics } from '../water/water.ts';
+import { pureWater, snell, waterOptics } from '#water/water.ts';
 import type { Medium, MediumOptics, Rgb, Submersion } from './types.ts';
 
 const G = 9.81;

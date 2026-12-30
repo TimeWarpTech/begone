@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { N_WATER, snell, fresnel, apparentDepth, pureWater, waterOptics, shallowReflectance, sourceWave, Ripples, detailWaves, packDetail, meanSquareSlope } from '../src/water/water.ts';
+import { N_WATER, snell, fresnel, apparentDepth, pureWater, waterOptics, shallowReflectance, sourceWave, Ripples, detailWaves, packDetail, meanSquareSlope } from '#water/water.ts';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
 const deg = Math.PI / 180;

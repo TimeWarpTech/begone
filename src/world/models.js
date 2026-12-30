@@ -1,4 +1,4 @@
-import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '../core/babylon.ts';
+import { MeshBuilder, Mesh, VertexData, Color3, StandardMaterial, TransformNode, Vector3, VertexBuffer } from '#core/babylon.ts';
 
 export function mat(scene, name, color, o = {}) {
   const m = new StandardMaterial(name, scene);

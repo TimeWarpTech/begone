@@ -1,5 +1,5 @@
 // Turns NASA's daily picture of the sea ice into plain numbers: 0 = open water, 255 = the sea is fully covered.
-import { type Picture, readPng } from '../core/png.ts';
+import { type Picture, readPng } from '#core/png.ts';
 import { download, errorText, pixelsOf } from './shared.ts';
 import type { ByteMap, IceRequest } from './types.ts';
 

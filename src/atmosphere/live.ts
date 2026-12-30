@@ -1,13 +1,13 @@
 // The sky and the sea as they are right now: the aurora forecast of NOAA and the wave forecast of Open-Meteo.
 
-import { asker } from '../core/ask.ts';
-import { Constants, RawTexture, type Scene, type ShaderMaterial, Texture, Vector3 } from '../core/babylon.ts';
-import { World } from '../core/quality.ts';
-import type { Triple } from '../core/types.ts';
-import { degC, fmtV, tall } from '../core/units.ts';
-import { detailWaves, MAX_DETAIL, packDetail, Ripples, waterOptics, windFromWaves } from '../water/water.ts';
-import { lonLatOf, unpack } from '../world/terrain.js';
-import { Tide, together } from '../world/tide.js';
+import { asker } from '#core/ask.ts';
+import { Constants, RawTexture, type Scene, type ShaderMaterial, Texture, Vector3 } from '#core/babylon.ts';
+import { World } from '#core/quality.ts';
+import type { Triple } from '#core/types.ts';
+import { degC, fmtV, tall } from '#core/units.ts';
+import { detailWaves, MAX_DETAIL, packDetail, Ripples, waterOptics, windFromWaves } from '#water/water.ts';
+import { lonLatOf, unpack } from '#world/terrain.js';
+import { Tide, together } from '#world/tide.js';
 import { compassWord } from './shared.ts';
 import type { ByteMap, IceRequest, SeaGround, SeaHome } from './types.ts';
 

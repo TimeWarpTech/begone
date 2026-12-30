@@ -1,10 +1,10 @@
 // The person you play, built in code from personShape.js: a slim space suit, hands and face with skin, hair, a clear helmet and a jet pack.
-import { type Material, Mesh, MeshBuilder, type Scene, TransformNode, Vector3, VertexData } from '../core/babylon.ts';
-import { smooth } from '../core/math.ts';
-import type { Triple } from '../core/types.ts';
-import { lerp } from '../flight/math.ts';
-import { grid } from '../ship/shipLayout.ts';
-import { mat } from '../world/models.js';
+import { type Material, Mesh, MeshBuilder, type Scene, TransformNode, Vector3, VertexData } from '#core/babylon.ts';
+import { smooth } from '#core/math.ts';
+import type { Triple } from '#core/types.ts';
+import { lerp } from '#flight/math.ts';
+import { grid } from '#ship/shipLayout.ts';
+import { mat } from '#world/models.js';
 import { merge } from './merge.ts';
 import { BUILDS, bodyOf, gait, HAIR_COLOURS, HAIRS, lookOf, reach, SKINS } from './personShape.ts';
 import type { Person, Pose, SavedLook } from './types.ts';

@@ -1,6 +1,6 @@
 import { makeTerrain, faceDir, forShader, tidal, GRID } from './terrain.js';
-import { rng } from '../core/noise.ts';
-import { buildCity } from '../city/cityBuild.js';
+import { rng } from '#core/noise.ts';
+import { buildCity } from '#city/cityBuild.js';
 import { bakeHorizon, forgetHeights } from './horizon.js';
 
 const worlds = new Map();

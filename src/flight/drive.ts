@@ -1,5 +1,5 @@
 // When the ship flies by forces and when by the invented fast drive. Real engines would take days between the planets. Pure module.
-import type { CelestialBody } from '../types/body.ts';
+import type { CelestialBody } from '#types/body.ts';
 import type { WorldDef } from './types.ts';
 
 /** A world as far as the reach of its air goes. */

@@ -23,9 +23,9 @@ import {
   Vector4,
   VertexBuffer,
   VertexData,
-} from '../core/babylon.ts';
-import { clamp, smooth } from '../core/math.ts';
-import { vec } from '../flight/math.ts';
+} from '#core/babylon.ts';
+import { clamp, smooth } from '#core/math.ts';
+import { vec } from '#flight/math.ts';
 import { NOISE as VALUE_NOISE } from './plume.ts';
 import {
   adaptExposure,

@@ -27,6 +27,8 @@ export type Volcano = {
   C?: Vector3;
 };
 /** What the game does for them: load the ground, tell of one close by, shake. */
+/** What a volcano needs of the Earth. */
+type Ground = Pick<Planet, 'R' | 'pos'> & { ground(dir: Vector3): { r: number } };
 type Hooks = { load(dir: Vector3): Promise<unknown>; near(v: Volcano): void; rumble(strength: number): void };
 /** A rock thrown out: how long it has flown, its speed, place and size. */
 type Bomb = { t: number; v: Vector3 | null; p: Vector3 | null; s?: number };
@@ -42,7 +44,7 @@ const PUFFS = 110,
   ACTIVE = 2020;
 export class Volcanoes {
   scene: Scene;
-  earth: Planet;
+  earth: Ground;
   on: Hooks;
   now: Volcano | null = null;
   told = new Set<Volcano>();
@@ -61,7 +63,7 @@ export class Volcanoes {
   rumble: number;
   /** Places the lava covers, and how wide it is there. */
   points: [Vector3, number][] = [];
-  constructor(scene: Scene, earth: Planet, list: VolcanoRow[], on: Hooks) {
+  constructor(scene: Scene, earth: Ground, list: VolcanoRow[], on: Hooks) {
     this.scene = scene;
     this.earth = earth;
     this.on = on;
@@ -116,7 +118,7 @@ export class Volcanoes {
   async _light(v: Volcano) {
     this.now = v;
     await this.on.load(v.dir);
-    if (this.now !== v) return;
+    if (this.now !== v || this.lava) return; // switched off and on while loading: another call draws it
     const R = this.earth.R,
       up = v.dir,
       e = new Vector3(-up.z, 0, up.x).normalize(),
@@ -209,6 +211,7 @@ export class Volcanoes {
     q.uvs = uv;
     q.indices = idx;
     q.applyToMesh(m);
+    this.lava = m; // kept, so that it is moved with the world and cleared
     m.material = this.lavaMat;
     m.isPickable = false;
     this.smoke.setEnabled(true);

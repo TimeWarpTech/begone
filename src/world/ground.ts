@@ -256,8 +256,9 @@ export function banks(h: Float32Array, W: number, m: number, lines: Track[]) {
   const calm = new Float32Array(W * W);
   for (let o = 0; o < h.length; o++) {
     if (far[o] > FOOT) continue;
-    const c = 1 - step(BED, FOOT, far[o]),
-      was = h[o];
+    const c = 1 - step(BED, FOOT, far[o]);
+    calm[o] = c;
+    const was = h[o];
     if (was > 1.6) h[o] = Math.max(1.6, was + Math.max(-MOST, Math.min(MOST, sum[o] / all[o] - was)) * c);
   }
   under(h, W, m, span, A, foot, calm);

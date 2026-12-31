@@ -15,7 +15,7 @@ export default {
   'Fuel {0}%': '燃料 {0}%',
   'Press U to hover again': 'Uでふたたびホバー',
   'E to get out, Space to take off, C to dive': 'Eで降りる、スペースで離陸、Cで潜る',
-  'C to dive, Space to come up': 'Cで潜る、スペースで浮上',
+  'Shift to dive, Space to come up': 'Shiftで潜る、スペースで浮上',
   Swim: '泳ぐ',
   'Click or press E to get out, Space to take off': 'クリックかEで降りる、スペースで離陸',
   Loading: '読み込み中',

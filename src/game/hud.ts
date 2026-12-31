@@ -525,7 +525,7 @@ export function updateHud() {
                   : byShip(player.pos)
                     ? 'Click or press E to board'
                     : player.swim
-                      ? 'C to dive, Space to come up'
+                      ? 'Shift to dive, Space to come up'
                       : stopHere()
                         ? must(state.stopNow).below
                           ? `E to go ${must(state.stopNow).s.out ? 'down' : 'up'} to the street`
@@ -568,7 +568,7 @@ export function updateHud() {
           hover: 'Space Up,C Down,W S Move,A D Turn',
         }[car.T.kind] + ',E Get out,G Vehicles,H Keys'
       : player.swim
-        ? 'WASD Swim,C Down,Space Up,G Vehicles,M Map,T Time,H Keys'
+        ? 'WASD Swim,Shift Down,Space Up,G Vehicles,M Map,T Time,H Keys'
         : 'WASD Walk,Shift Run,Space Jump,G Vehicles,M Map,T Time,H Keys';
   if (set !== helpFor) {
     helpFor = set;

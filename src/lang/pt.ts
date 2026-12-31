@@ -16,7 +16,7 @@ export default {
   'Fuel {0}%': 'Combustível {0}%',
   'Press U to hover again': 'Pressione U para pairar de novo',
   'E to get out, Space to take off, C to dive': 'E para sair, Espaço para decolar, C para mergulhar',
-  'C to dive, Space to come up': 'C para mergulhar, Espaço para subir',
+  'Shift to dive, Space to come up': 'Shift para mergulhar, Espaço para subir',
   Swim: 'Nadar',
   'Click or press E to get out, Space to take off': 'Clique ou pressione E para sair, Espaço para decolar',
   Loading: 'Carregando',

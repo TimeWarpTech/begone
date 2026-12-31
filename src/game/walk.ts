@@ -158,13 +158,13 @@ export function updatePlayer(dt: number) {
     floor = g.r - (g.liquid ? astro.size.H * 0.78 : 0);
   const before = r;
   r += player.vr * dt;
-  // In the sea you can go under: C down, Space up.
+  // In the sea you can go under: Shift (or C) down, Space up.
   const dive =
     P === home && g.liquid
       ? diveStep(
           { r: player.deep > 0 ? before : r, speed: player.sink },
           { float: floor, bed: g.r - diving.depth(up) },
-          { down: key('KeyC') > 0, up: key('Space') > 0 },
+          { down: key('ShiftLeft', 'ShiftRight', 'KeyC') > 0, up: key('Space') > 0 },
           dt,
         )
       : null;

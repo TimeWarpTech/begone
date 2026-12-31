@@ -13,7 +13,8 @@ import { pickSpot } from '#game/hud.ts';
 import { state } from '#game/state.ts';
 import { $, must } from '#game/util.ts';
 import type { SavedLook } from '#life/types.ts';
-import { WARP_MAX } from '#space/cosmos.ts';
+import { LY, WARP_MAX } from '#space/cosmos.ts';
+import { C } from '#world/bodies.ts';
 
 export let opts: {
   gfx?: (Partial<import('#core/quality.ts').Quality> & Record<string, unknown>) | undefined;
@@ -102,6 +103,14 @@ export const setPace = (v: number) => {
   clearTimeout(paceHeld.save);
   paceHeld.save = setTimeout(keep, 800);
 };
+let homePace = 0;
+/** In arcade the set speed caps the ship, and one for the planets would stand still between the stars. So out there it is a light year a second, and back home yours again. */
+export function starPace(out: boolean) {
+  if (out && opts.flight !== 'sim' && opts.set <= 10 * C) {
+    homePace = opts.set;
+    setPace(LY);
+  } else if (!out && opts.set > 10 * C) setPace(homePace || 1e6);
+}
 function pace(by: number) {
   if (!by) {
     if (paceHeld.by && paceHeld.t > 0.35) setPace(twoDigits(opts.set));

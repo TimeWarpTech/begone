@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arcadeBrake, arcadeSpeeds, arcadeStep, blendSet, handover } from '#flight/arcade.ts';
+import { arcadeBrake, arcadeSpeeds, arcadeStep, blendSet, capSet, handover, warpSpeed } from '#flight/arcade.ts';
 import { spaceLine } from '#flight/drive.ts';
 import type { Vec3 } from '#flight/types.ts';
 import { FLEET, shipOf } from '#ship/fleet.ts';
@@ -66,4 +66,20 @@ test('the handover is gentle near the ground and never above the heat limit', ()
   assert.equal(handover(0), 250);
   assert.ok(handover(1e5) > 5000);
   assert.equal(handover(1e5, 1000), 600);
+});
+test('the set speed caps the ship, and never speeds it up near a world', () => {
+  assert.equal(capSet(1e4, 1e6), 1e4);
+  assert.equal(capSet(1e8, 1e6), 1e6);
+  assert.equal(capSet(1e4, 0), 1e4);
+});
+test('warp gets away from every world in seconds, but not in an instant', () => {
+  for (const craft of FLEET) {
+    let h = 3e5,
+      t = 0;
+    while (h < 1.5e11 && t < 60) {
+      h += warpSpeed(h, craft) / 60;
+      t += 1 / 60;
+    }
+    assert.ok(t > 4 && t < 16, `${craft.id} ${t}`);
+  }
 });

@@ -6,7 +6,7 @@ import { clamp } from '#core/math.ts';
 import { smooth } from '#core/noise.ts';
 import type { Triple } from '#core/types.ts';
 import { fmt } from '#core/units.ts';
-import { arcadeSpeeds, arcadeStep, blendSet, handover } from '#flight/arcade.ts';
+import { arcadeSpeeds, arcadeStep, blendSet, capSet, handover, warpSpeed } from '#flight/arcade.ts';
 import { configOf } from '#flight/config.ts';
 import { fastDrive, spaceLine } from '#flight/drive.ts';
 import { GEAR, restOn, ship } from '#game/actors.ts';
@@ -313,23 +313,25 @@ export function updateShip(dt: number, active: boolean) {
           : state.sysId
             ? Math.min(top0, room * (1.1 * (1 + ship.turboK) + 2.2 * ramp))
             : Math.max(130, room * 1.1, off ? 9000 : 0) * (1 + 3 * ship.turboK) + room * 9 * ramp;
-  // In open space it keeps the speed you set, wherever it is. In the air and near the ground it stays automatic, and so does the autopilot, which has to arrive.
+  // In open space it keeps the speed you set; in arcade it still slows down near a world. Warp finds its own speed. In the air and near the ground it stays automatic, and so does the autopilot, which has to arrive.
   const own =
-    opts.pace === 'manual' && !ship.nav && !wet && !rock && (state.sysId || ship.h > spaceLine(body) * 0.8)
+    opts.pace === 'manual' && !ship.nav && !lit && !wet && !rock && (state.sysId || ship.h > spaceLine(body) * 0.8)
       ? Math.min(
           state.sysId ? WARP_MAX : OUT_LY * LY * 4,
-          opts.set * (1 + (2 * ship.boost + 7 * ship.turboK) * state.craftNow.top) * (lit ? 100 : 1),
+          opts.set * (1 + (2 * ship.boost + 7 * ship.turboK) * state.craftNow.top),
         )
       : 0;
   ship.own = own > 0;
+  const auto = cruise + (fast - cruise) * ship.boost,
+    climb0 = clamp(18 + room * 0.15, 18, limit * 0.5);
   let aim = fwd
     .scale(
       ship.throttle *
-        Math.min(limit, state.sysId && own ? own : blendSet(cruise + (fast - cruise) * ship.boost, own, ship.h, body)),
+        Math.min(limit, arcade() ? capSet(auto, own) : state.sysId && own ? own : blendSet(auto, own, ship.h, body)),
     )
     .add(
       (ship.alt < body.R * 0.3 ? up : rot(UP, ship.q)).scale(
-        lift * (own ? Math.min(own * 0.5, limit * 0.5) : clamp(18 + room * 0.15, 18, limit * 0.5)),
+        lift * (own ? Math.min(own * 0.5, arcade() ? climb0 : limit * 0.5) : climb0),
       ),
     );
   if (ship.auto && !arcade() && body.landable && ship.alt - GEAR < 60 && !(ship.dig && body === home)) {
@@ -450,7 +452,7 @@ export function updateShip(dt: number, active: boolean) {
     if (dot(rot(FWD, ship.q), d) > 0.9999) ship.face = null;
   }
   if (lit && !ship.nav) {
-    aim = fwd.scale(Math.min(limit, own || fast) * Math.max(ramp, 0.05));
+    aim = fwd.scale(Math.min(limit, state.sysId ? fast : warpSpeed(room, state.craftNow)) * Math.max(ramp, 0.05));
     if (ship.h < body.R * (({ sun: 2.2, hole: 6 } as Record<string, number>)[type] ?? 1.4) && dot(fwd, up) < -0.2) {
       endDrive(`Dropped out of warp near ${the(body)}`);
       ship.throttle = 0.3;

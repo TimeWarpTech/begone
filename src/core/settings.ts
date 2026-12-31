@@ -654,7 +654,7 @@ export function pages(opts: Options, $: (id: string) => HTMLElement, on: (what: 
   const pace: Row<string> = [
     'pace',
     'Speed in space',
-    'Manual keeps the speed you set, everywhere in space. Change it with + and -, or with the mouse wheel. Automatic goes faster the farther you are from everything.',
+    'Manual goes no faster than the speed you set. Change it with + and -, or with the mouse wheel. In arcade it also slows down near a world. Automatic goes faster the farther you are from everything.',
     '',
   ];
   pick(

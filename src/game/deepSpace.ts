@@ -9,7 +9,7 @@ import { turnBy } from '#game/celestial.ts';
 import { placeNear } from '#game/death.ts';
 import { frame } from '#game/frame.ts';
 import { updateNav } from '#game/hud.ts';
-import { sound } from '#game/input.ts';
+import { sound, starPace } from '#game/input.ts';
 import { say } from '#game/messages.ts';
 import { camera, camTurn, scene } from '#game/render.ts';
 import { endDrive } from '#game/shipDrive.ts';
@@ -108,6 +108,7 @@ export function leaveSun() {
     b.setActive(false);
   });
   state.sysId = 1;
+  starPace(true);
   deep.guest = null;
   deep.body = nearStar;
   const sun = cosmos.thing('sun', 0);
@@ -147,6 +148,7 @@ export function comeHome() {
     b.setActive(false);
   });
   state.sysId = 0;
+  starPace(false);
   state.bodies = systems[0];
   state.bodies.forEach((b) => {
     b.setActive(true);

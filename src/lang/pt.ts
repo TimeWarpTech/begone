@@ -1057,8 +1057,8 @@ export default {
   Manual: 'Manual',
   'Set to': 'Definida',
   'Speed in space': 'Velocidade no espaço',
-  'Manual keeps the speed you set, everywhere in space. Change it with + and -, or with the mouse wheel. Automatic goes faster the farther you are from everything.':
-    'Manual mantém a velocidade que você definiu em todo o espaço. Mude com + e -, ou com a roda do mouse. Automático vai mais rápido quanto mais longe você está de tudo.',
+  'Manual goes no faster than the speed you set. Change it with + and -, or with the mouse wheel. In arcade it also slows down near a world. Automatic goes faster the farther you are from everything.':
+    'Manual não passa da velocidade que você definiu. Mude com + e -, ou com a roda do mouse. No arcade, também desacelera perto de um mundo. Automático vai mais rápido quanto mais longe você está de tudo.',
   'Set your speed in space. Hold for much more': 'Definir a velocidade no espaço. Segure para mudar muito mais',
   'key:+ / -, wheel': '+ / -, roda',
   'barred spiral': 'espiral barrada',

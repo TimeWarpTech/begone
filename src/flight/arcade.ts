@@ -43,5 +43,12 @@ export const arcadeBrake = (speed: number, dt: number, craft: Craft) => {
 /** From the automatic speed near a world to the speed the pilot has set in open space, without a jump. */
 export const blendSet = (base: number, own: number, h: number, body: Reach) =>
   own ? base * (own / base) ** smooth(0.8, 2, h / spaceLine(body)) : base;
+/** In arcade the set speed is the most the ship does: near a world it goes no faster than the automatic speed there. `own` 0: nothing set. */
+export const capSet = (base: number, own: number) => (own ? Math.min(base, own) : base);
+/**
+ * Speed of a warp without a destination, among the planets. It grows with the distance to the nearest world and never with the set speed,
+ * so it always gets away, and the pilot has seconds, not frames, to steer or stop: about 10 s to the planets, and it slows down by itself towards one.
+ */
+export const warpSpeed = (room: number, craft: Pick<ShipTraits, 'top'>) => Math.max(1e5, room * 1.6 * craft.top);
 /** Fastest speed at which the forces take over from the invented drive at height h: above it, that drive slows down first. */
 export const handover = (h: number, limit = Infinity) => Math.min(250 + Math.max(0, h) * 0.05, 0.6 * limit);

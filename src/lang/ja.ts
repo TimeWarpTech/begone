@@ -1045,8 +1045,8 @@ export default {
   Manual: '手動',
   'Set to': '設定',
   'Speed in space': '宇宙での速度',
-  'Manual keeps the speed you set, everywhere in space. Change it with + and -, or with the mouse wheel. Automatic goes faster the farther you are from everything.':
-    '手動では、宇宙のどこでも設定した速度を保ちます。＋と－、またはマウスホイールで変えられます。自動では、周りに何もないほど速くなります。',
+  'Manual goes no faster than the speed you set. Change it with + and -, or with the mouse wheel. In arcade it also slows down near a world. Automatic goes faster the farther you are from everything.':
+    '手動では、設定した速度より速くなりません。＋と－、またはマウスホイールで変えられます。アーケードでは、天体の近くで自動的に減速もします。自動では、周りに何もないほど速くなります。',
   'Set your speed in space. Hold for much more': '宇宙での速度を設定。長押しで大きく変わる',
   'key:+ / -, wheel': '+ / -、ホイール',
   'barred spiral': '棒渦巻',

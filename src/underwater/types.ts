@@ -62,6 +62,12 @@ export type Reef = {
   floor: FloorHeight | null;
   sandY: FloorHeight;
   sdf: Sdf;
+  /** The same distance for one vertical line: much cheaper for many heights over one place. */
+  column: (x: number, z: number) => (y: number) => number;
+  /** No rock stands near this place. */
+  bare: (x: number, z: number) => boolean;
+  /** About the same distance without the small bumps, for light. */
+  rough: Sdf;
   structure: (i: number, j: number) => Structure | null;
   top: number;
   noise: Sdf;

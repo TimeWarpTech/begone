@@ -6,7 +6,7 @@ import { byShip, crystalId, facing, GEAR, player, ship, shipLocal, underBelly, u
 import { crystals } from '#game/crystals.ts';
 import { keep, key, opts, pressed, sound } from '#game/input.ts';
 import { fmtP, say, the } from '#game/messages.ts';
-import { arcade, diving, pilot } from '#game/rig.ts';
+import { arcade, diving, pilot, reef } from '#game/rig.ts';
 import { endDrive } from '#game/shipDrive.ts';
 import { astro } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
@@ -163,7 +163,7 @@ export function updatePlayer(dt: number) {
     P === home && g.liquid
       ? diveStep(
           { r: player.deep > 0 ? before : r, speed: player.sink },
-          { float: floor, bed: g.r - diving.depth(up) },
+          { float: floor, bed: bedUnder(P, up, g.r, before) },
           { down: key('ShiftLeft', 'ShiftRight', 'KeyC') > 0, up: key('Space') > 0 },
           dt,
         )
@@ -207,6 +207,11 @@ export function updatePlayer(dt: number) {
     j.scaling.y = 0.7 + Math.random() * 0.6;
   });
   gather(P);
+}
+/** The floor of the sea under someone in the water, from the centre of the world: the reef where it is drawn, else the map. */
+function bedUnder(P: Body, up: Vector3, top: number, feet: number) {
+  const on = reef.standAt(up, feet - P.R + 0.4);
+  return on === null ? top - diving.depth(up) : Math.min(top, P.R + on);
 }
 export function gather(P: Body) {
   for (const c of crystals)

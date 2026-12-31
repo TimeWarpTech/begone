@@ -6,7 +6,7 @@ import { player, ship } from '#game/actors.ts';
 import type { Here } from '#game/here.ts';
 import type { Lighting } from '#game/lighting.ts';
 import { ambient, camera, sunLight, torch } from '#game/render.ts';
-import { bore, DRYEYE, diving, ocean, weather } from '#game/rig.ts';
+import { bore, DRYEYE, diving, ocean, reef, weather } from '#game/rig.ts';
 import { state } from '#game/state.ts';
 import { dot, FWD, RIGHT, rot, UP } from '#game/util.ts';
 import { home, nearSea } from '#game/worlds.ts';
@@ -15,8 +15,13 @@ import { light as seaLight, WET } from '#water/ocean.ts';
 import { inside as earthInside } from '#world/deep.ts';
 
 export function underWater(dt: number, here: Here, lit: Lighting) {
-  const { focus, body, up, mu, sunDir, open, seen } = here,
+  const { focus, body, up, mu, sunDir, open, seen, amb } = here,
     { dull, lamp, nose } = lit;
+  // As the ground shader lights the sea: before the water takes its part.
+  const sunlight = new Vector3(sunLight.diffuse.r, sunLight.diffuse.g, sunLight.diffuse.b).scaleInPlace(
+      sunLight.intensity * 1.45,
+    ),
+    skylight = new Vector3(...amb).scaleInPlace(smooth(-0.14, 0.4, mu)).addInPlaceFromFloats(0.0025, 0.003, 0.0045);
   // Under water: only what is in the water is drawn, and the light of the Sun fades with depth.
   {
     const onFoot = state.mode === 'foot',
@@ -103,13 +108,15 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
       state.playing || !state.started ? dt : 0,
       state.camAbs,
       focus,
-      body === home && !state.sysId && !wetEye && !rocky,
+      body === home && !state.sysId && !rocky,
       {
         sun: seen,
         sunColor: [sunLight.diffuse.r * s, sunLight.diffuse.g * s, sunLight.diffuse.b * s],
         skyTop: [sky2.r * 0.25, sky2.g * 0.45, sky2.b * 0.9],
         skyHorizon: [sky2.r * 0.7, sky2.g * 0.85, sky2.b * 1.1],
       },
+      wetEye,
     );
+    reef.update(dt, state.camAbs, focus, wetEye, { sun: seen, sunlight, sky: skylight });
   }
 }

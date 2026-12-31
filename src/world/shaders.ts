@@ -94,6 +94,8 @@ vec4 globe(sampler2D s, vec3 d){ vec2 u = lonlat(d), a = dFdx(u), b = dFdy(u); a
 vec3 lin(vec3 c){ return c * c * (c * .305 + .682) + c * .0125; }
 float dith(){ return (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 160.; }
 `;
+/** Depth for the vertex shader, before the exact one of the fragment shader. */
+export const LOG_Z = `gl_Position.z = log2(max(1e-6, vFD)) * ${F(LOGC)};`;
 export const DEPTH = `gl_FragDepthEXT = log2(vFD) * ${F(LOGC / 2)};`;
 const depthAt = (m: string) => `gl_FragDepthEXT = log2(1. + max(.1, ${m})) * ${F(LOGC / 2)};`;
 
@@ -277,7 +279,7 @@ ${WATER_SOURCES_GLSL}
 void main(){ vec4 w = world * vec4(position,1.);
 #ifdef EARTH
   vTop = color.a; vFlat = 0.; if (color.a <= 0.) { vTop = uTide.x; if (color.g > 1.5) vTop = max(vTop, mix(uTide.y, uTide.z, color.g - 2.)); vFlat = vTop - uTide.x; w.xyz += normalize(w.xyz - uCenter) * vTop;
-    if (color.g <= 1.5 && uNear.w > 0. && distance(w.xyz, uNear.xyz) < uNear.w) w.xyz -= normalize(w.xyz - uCenter) * clamp(-color.a, 2., 8.); } // the tide, mud flats that rise out of it, and the bed under the near sea
+    if (color.g <= 1.5 && uNear.w > 0. && distance(w.xyz, uNear.xyz) < uNear.w) w.xyz -= normalize(w.xyz - uCenter) * (color.a > -.9 ? 2. : 45.); } // the tide, mud flats that rise out of it, and the ground under the near sea: deep under the real floor of reefWorld.ts, which shows through the water
   vSea = 0.; float hi = uWA.x + uWA.y + uWA.z + uWA.w; if (hi > 0. && color.a < 0.) { float f = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); vSea = clamp((-color.a - 1.) / (hi * 2. + 1.), 0., 1.);
     if (f > 0.) w.xyz += normal * f * dot(uWA, sin(vec4(dot(uW0.xyz, w.xyz) + uW0.w, dot(uW1.xyz, w.xyz) + uW1.w, dot(uW2.xyz, w.xyz) + uW2.w, dot(uW3.xyz, w.xyz) + uW3.w))); }
   if (color.a < -1. && uRipCount > 0.) { float f = clamp(-color.a - 1., 0., 1.) * smoothstep(700., 250., distance(w.xyz, uCam)); if (f > 0.) w.xyz += normal * f * waterSources(w.xyz, 0.).x; }
@@ -371,9 +373,9 @@ void main(){
   vec3 rel = vW - uCam; float tm = length(rel), t = tm * .001; vec3 rd = rel / tm;
   vec3 up = normalize(vW - uCenter), n = normalize(vN); float h = max(0., vC.a) * .001, slope = 1. - dot(n, up);
 #if defined(EARTH) && !defined(MID) && !defined(HIGH)
-  // The bed under the near sea (the data says -1 m along many coasts): the water in front hides it, so it gets no more than plain wet sand (a deep trough at the shore may show a little of it).
+  // The ground far under the near sea (the data says -1 m along many coasts): the water or the real floor hides it, so it gets no more than plain wet sand at the shore, where a deep trough may show a little of it, and further down the colour of deep water.
   if (uLiquid > .5 && uNear.w > 0. && vC.a < -.9 && distance(vW, uNear.xyz) < uNear.w) {
-    float high = dot(up, uSun); gl_FragColor = vec4(vec3(.20, .17, .12) * (sunT(0., high) * max(0., high) * 1.2 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, high) + .003), 1.);
+    float high = dot(up, uSun); gl_FragColor = vec4(mix(vec3(.20, .17, .12), vec3(.012, .06, .08), smoothstep(3., 9., dot(uNear.xyz - vW, up))) * (sunT(0., high) * max(0., high) * 1.2 * (1. - uWx.y) + uLit * uAmb * smoothstep(-.14, .4, high) + .003), 1.);
 #ifndef FARTILE
     ${DEPTH}
 #endif
@@ -1599,6 +1601,7 @@ export function seaMaterials(scene: Scene, def: BodyDef) {
         'uRain',
         'uWaterK',
         'uWaterDeep',
+        'uSee',
       ],
       [
         'uAirTab',
@@ -1630,9 +1633,14 @@ export function seaMaterials(scene: Scene, def: BodyDef) {
     m.setFloat('uRipCount', 0);
     m.setFloat('uDSteep', 0);
     m.setFloat('uRain', 0);
+    m.setFloat('uSee', 0);
     return m;
   };
-  return { water: make('nearsea', ['position', 'gap']), sand: make('nearsand', ['position'], { blend: 'mix' }) };
+  // The water lets the floor be seen, so it is drawn after all solid things. It still hides what lies behind it from the layers drawn later.
+  const water = make('nearsea', ['position', 'gap'], { blend: 'pre' });
+  water.disableDepthWrite = false;
+  water.forceDepthWrite = true;
+  return { water, sand: make('nearsand', ['position'], { blend: 'mix' }) };
 }
 export function cityMaterial(scene: Scene, def: BodyDef, far?: boolean) {
   const m = shader(

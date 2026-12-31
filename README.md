@@ -38,6 +38,7 @@ Anywhere: **1 to 9** picks a place from the list on the right and **J** travels 
 
 - Planet sizes, distances and air.
 - The ship can dive in the sea (`src/water/ocean.js`). The sea floor has its real depth, light fades as it does in clear sea water, and pressure and warmth follow the depth. Small bumps and the look of the floor are invented.
+- Near the coast, down to 42 m, sand, rocks, corals and weed stand on the real sea floor in the world itself (`src/water/reefWorld.ts`): you see them through clear water from above, bent by the waves, and the same ones when you dive. They are invented, but always the same at the same place. `?noreef` leaves them out, and so does the quality Low.
 - With the digger on (N) the ship can go through the Earth and come out on the other side (`src/world/deep.js`). Layers, pressure, gravity and density come from the PREM model, temperatures are estimates. The digger and its shield are invented: no real machine can do this.
 - Gravity: each world has its real pull, and it gets weaker with height. You, the vehicles and the ship with its engines off all fall by it, with air drag, and orbits work. While its engines run, the ship holds itself up.
 - Planets, dwarf planets, asteroids, Halley's comet and moons stand where they really are at this moment, on their real tilted orbits (`src/world/orbits.js`, checked against JPL Horizons: planets within 0.2°, our Moon within 0.04°, other moons within about 0.5°, Phobos 1°, Miranda 2.5°). Far planets shine as points of light with their real brightness.

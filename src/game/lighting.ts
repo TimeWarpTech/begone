@@ -31,7 +31,7 @@ export function lightScene(dt: number, here: Here) {
   const inside = state.mode === 'foot' && body === home ? tunnels.at(up, r + 0.5) : null,
     dark = inside
       ? !inside.open && r < inside.g - 2
-      : state.mode === 'foot' && body === home && r < home.ground(up).r - 3;
+      : state.mode === 'foot' && body === home && !(player.deep > 0) && r < home.ground(up).r - 3; // under water the sea itself takes the light
   shade += ((dark ? 1 : 0) - shade) * ease(5, dt);
   sunLight.intensity *= 1 - shade;
   ambient.direction = up;

@@ -27,6 +27,7 @@ import { detailWaves, MAX_DETAIL, packDetail } from '#water/water.ts';
 import { FIELD_UNIFORMS, makeField, packField } from './field.ts';
 import { School, SPECIES } from './fish.ts';
 import { coral, fishShape, random } from './flora.ts';
+import { type Growth, grow, KINDS, VARIANTS } from './growth.ts';
 import { adapt, downwelling, extinction, medium as makeMedium, submersion } from './optics.ts';
 import { CHUNK, makeReef, meshChunk, sites, skyVisibility } from './reef.ts';
 import * as S from './shaders.ts';
@@ -40,14 +41,12 @@ import type {
   Fish,
   FloorHeight,
   Medium,
-  PlantKind,
   Point,
   Reef,
   Sea,
   SeaState,
   ShadedMesh,
   ShapeGeometry,
-  Site,
   Submersion,
   UwMesh,
   Vec3,
@@ -124,95 +123,6 @@ names('uwSurface', { v: S.SURFACE_VERT, f: S.SURFACE_FRAG });
 names('uwParticle', { v: S.PARTICLE_VERT, f: S.PARTICLE_FRAG });
 const OCEAN_U = ['uOwA', 'uOwB', 'uOwDir', 'uOwGamma', 'uOwGrid', 'uOwRef'];
 
-// ---------- what grows ----------
-const PIGMENTS = [
-  [0.36, 0.2, 0.07],
-  [0.55, 0.3, 0.1],
-  [0.12, 0.26, 0.09],
-  [0.4, 0.12, 0.28],
-  [0.1, 0.18, 0.4],
-  [0.55, 0.45, 0.14],
-  [0.45, 0.08, 0.05],
-];
-const KINDS: Record<PlantKind, { flex: boolean; far: number }> = {
-  branch: { flex: false, far: 40 },
-  brain: { flex: false, far: 45 },
-  table: { flex: false, far: 55 },
-  crust: { flex: false, far: 24 },
-  fan: { flex: true, far: 36 },
-  kelp: { flex: true, far: 50 },
-  anemone: { flex: true, far: 24 },
-  rubble: { flex: false, far: 22 },
-};
-const VARIANTS = 3;
-
-/** Which thing grows at a site, if any. */
-function choose(reef: Reef, s: Site): [PlantKind, number] | null {
-  const { r, r2, ny, sand } = s,
-    patch = reef.noise(s.x * 0.13, 0, s.z * 0.13);
-  // corals with algae in them and kelp need light: deeper there are only fans and crusts, few and far between
-  if (s.y < -60)
-    return r > 0.12 || sand > 0.6 ? null : ny > 0.25 && r < 0.04 ? ['fan', 0.4 + 0.8 * r2] : ['crust', 0.3 + 0.6 * r2];
-  if (sand > 0.6) {
-    if (patch > 0.35 && r < 0.28) return ['kelp', 0.7 + 0.6 * r2];
-    return r < 0.035 ? ['rubble', 0.3 + r2] : r < 0.037 ? ['brain', 0.6 + 0.5 * r2] : null;
-  }
-  if (s.sky < 0.12) return r < 0.12 ? ['crust', 0.35 + 0.4 * r2] : null;
-  if (ny > 0.7)
-    return r < 0.2
-      ? ['branch', 0.45 + 0.9 * r2 * r2]
-      : r < 0.29
-        ? ['brain', 0.4 + 1.1 * r2 * r2]
-        : r < 0.34 && s.y < -3
-          ? ['table', 0.5 + 0.8 * r2]
-          : r < 0.38
-            ? ['anemone', 0.6 + 0.8 * r2]
-            : r < 0.55
-              ? ['crust', 0.35 + 0.5 * r2]
-              : r < 0.6
-                ? ['rubble', 0.3 + 0.6 * r2]
-                : null;
-  if (ny > 0.25)
-    return r < 0.14
-      ? ['fan', 0.45 + 0.8 * r2]
-      : r < 0.34
-        ? ['branch', 0.3 + 0.7 * r2]
-        : r < 0.6
-          ? ['crust', 0.35 + 0.5 * r2]
-          : null;
-  return r < 0.09 ? ['fan', 0.4 + 0.6 * r2] : r < 0.4 ? ['crust', 0.35 + 0.5 * r2] : null;
-}
-const UP = new Vector3(0, 1, 0);
-function placement(kind: PlantKind, s: Site, size: number): number[] {
-  const n = new Vector3(s.nx, s.ny, s.nz),
-    lean = kind === 'crust' || kind === 'rubble' ? 0 : kind === 'kelp' ? 1 : kind === 'fan' ? 0.55 : 0.4;
-  const y = Vector3.Lerp(n, UP, lean).normalize(),
-    x = Vector3.Cross(y, Math.abs(y.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1)).normalize(),
-    z = Vector3.Cross(x, y);
-  const a = s.r2 * 43,
-    c = Math.cos(a) * size,
-    d = Math.sin(a) * size,
-    sink = (kind === 'table' || kind === 'branch' ? 0.07 : kind === 'crust' ? 0.08 : 0.04) * size;
-  return [
-    x.x * c + z.x * d,
-    x.y * c + z.y * d,
-    x.z * c + z.z * d,
-    0,
-    y.x * size,
-    y.y * size,
-    y.z * size,
-    0,
-    z.x * c - x.x * d,
-    z.y * c - x.y * d,
-    z.z * c - x.z * d,
-    0,
-    s.x - n.x * sink,
-    s.y - n.y * sink,
-    s.z - n.z * sink,
-    1,
-  ];
-}
-
 const vec3 = ([x, y, z]: readonly number[]) => new Vector3(x, y, z);
 
 type QualityLevel = keyof typeof LEVELS;
@@ -249,7 +159,6 @@ type SolidMaterials = [ShaderMaterial, ShaderMaterial];
 type PlantMesh = UwMesh<{ count: number }>;
 type FishMesh = UwMesh<{ fish: Fish[]; matrix: Float32Array; data: Float32Array }>;
 type JellyMesh = UwMesh<{ matrix: Float32Array }>;
-type Growth = { m: number[]; d: number[] };
 type Chunk = { mesh: UwMesh; step: number; grown: Record<string, Growth[]>; x: number; z: number };
 type Jelly = { home: Vec3; size: number; phase: number; hue: number };
 type SiltParticle = { p: Vec3; v: Vec3; s: number };
@@ -835,37 +744,7 @@ export class Underwater {
       if (budget-- <= 0) break;
       const geo = meshChunk(this.reef, w.x, w.z, step),
         mesh = this._mesh(`reef${key}`, geo, this._solid('reef'), {});
-      const grown: Record<string, Growth[]> = {};
-      for (const s of sites(this.reef, geo, w.x, w.z, 0.5)) {
-        const c = choose(this.reef, s);
-        if (!c) continue;
-        const [kind, size] = c,
-          v = Math.floor(s.r * 997) % VARIANTS;
-        const pig =
-          PIGMENTS[
-            Math.floor((this.reef.noise(s.x * 0.45, s.y * 0.45, s.z * 0.45) * 1.6 + 1.6 + s.r2 * 0.9) * 2.3) %
-              PIGMENTS.length
-          ];
-        const tint =
-          kind === 'kelp'
-            ? [0.16, 0.2, 0.04]
-            : kind === 'rubble'
-              ? [0.3, 0.26, 0.2]
-              : kind === 'anemone'
-                ? s.r2 < 0.5
-                  ? [0.5, 0.18, 0.22]
-                  : [0.2, 0.4, 0.2]
-                : pig;
-        const health =
-          kind === 'kelp' || kind === 'rubble' || kind === 'anemone'
-            ? 0
-            : Math.max(0.001, Math.min(1, this.reef.noise(s.x * 0.08, 2, s.z * 0.08) + s.r2 * 0.2));
-        grown[kind + v] ??= [];
-        grown[kind + v].push({
-          m: placement(kind, s, size),
-          d: [...tint, Math.round(s.sky * 15) + health * 0.99],
-        }); // whole part: how much sky it sees
-      }
+      const grown = grow(this.reef, sites(this.reef, geo, w.x, w.z, 0.5));
       have?.mesh.dispose();
       this.chunks.set(key, { mesh, step, grown, x: (w.x + 0.5) * CHUNK, z: (w.z + 0.5) * CHUNK });
       this.shown = '';

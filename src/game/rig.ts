@@ -14,6 +14,7 @@ import { state } from '#game/state.ts';
 import { city, home, nearSea, sea } from '#game/worlds.ts';
 import { Dive } from '#water/dive.ts';
 import { BOTH, Ocean } from '#water/ocean.ts';
+import { ReefWorld } from '#water/reefWorld.ts';
 import { Bore } from '#world/deep.ts';
 import { mat } from '#world/models.ts';
 import { shader } from '#world/shaders.ts';
@@ -32,6 +33,7 @@ export let bore: Bore;
 export let ocean: Ocean;
 export let DRYEYE: number;
 export let diving: Dive;
+export let reef: ReefWorld;
 export let weather: Weather;
 export let dust: {
   m: Mesh;
@@ -71,10 +73,13 @@ export function initRig() {
   bore = new Bore(scene);
   ocean = new Ocean(scene, home, sea as ConstructorParameters<typeof Ocean>[2]);
   DRYEYE = camera.layerMask;
-  // Diving near the coast shows the reef (dive.js). ?noreef keeps the plain sea floor.
+  // The floor near the coast stands in the world itself, seen from above and from below (reefWorld.ts). ?noreef keeps the plain sea floor.
   ocean.near = nearSea;
   diving = new Dive(engine, home, ocean, nearSea);
-  diving.off = new URLSearchParams(location.search).has('noreef');
+  // The old dive with a scene of its own, which still has the fish: only with ?olddive.
+  diving.off = !new URLSearchParams(location.search).has('olddive');
+  ocean.reef = reef = new ReefWorld(scene, home, nearSea);
+  reef.off = new URLSearchParams(location.search).has('noreef');
   weather = new Weather(scene, home as ConstructorParameters<typeof Weather>[1], {
     thunder: (m: number) => sound.thunder(m),
     noise: (r: number, w: number) => sound.weather(r, w),

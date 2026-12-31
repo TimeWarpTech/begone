@@ -4,6 +4,7 @@ import type { ShadedMesh } from '#underwater/types.ts';
 import { DEPTH, HEAD, shader, VERT } from '#world/shaders.ts';
 import { unpack } from '#world/terrain.ts';
 import type { NearSea } from './nearSea.ts';
+import type { ReefWorld } from './reefWorld.ts';
 import type { FloorJob, Lamp, LiveSea, SeaGround, SeaWorld, SunLight } from './types.ts';
 
 /** Things with this mark are drawn while the camera is under water; all the rest is left out. */
@@ -43,7 +44,8 @@ export const warmth = (deep: number, top: number) => {
 const FADE = [0.33, 0.068, 0.028];
 export const light = (deep: number) => FADE.map((k) => Math.exp(-k * Math.max(0, deep)));
 
-const SEA = `uniform vec3 uUp, uSunL, uLampP, uLampD, uSunD; uniform float uDeep, uLampOn;
+/** The liquid seen from inside. uSunL: daylight at the surface, uDeep: depth of the eye. */
+export const SEA = `uniform vec3 uUp, uSunL, uLampP, uLampD, uSunD; uniform float uDeep, uLampOn;
 const vec3 K = vec3(${FADE.join()}), C = vec3(.41, .105, .062), B = vec3(.0012, .0052, .0085);
 // The light water sends to you along a line, and what is left of the thing behind it.
 vec3 glow(float t, float mu){ vec3 a = C - K * mu; return uSunL * B * exp(-K * uDeep) * (1. - exp(-a * t)) / a; }
@@ -100,6 +102,8 @@ export class Ocean {
   declare index: number[];
   /** Set by the game: the sea near you, which invents the bed along the coast. */
   declare near: NearSea | undefined;
+  /** Set by the game: the sand and rock drawn near you. */
+  declare reef: ReefWorld | undefined;
   declare deep: number;
   constructor(scene: Scene, home: SeaWorld, sea: LiveSea) {
     Object.assign(this, { scene, home, sea, under: false, job: null, at: null });
@@ -138,7 +142,7 @@ export class Ocean {
       e = 6 / R,
       t = Vector3.Cross(d, Math.abs(d.y) < 0.9 ? Vector3.UpReadOnly : Vector3.RightReadOnly).normalize(),
       b = Vector3.Cross(t, d),
-      h = (p: Vector3) => -Math.max(0.5, this.depth(p.normalize())),
+      h = (p: Vector3) => this.reef?.sandAt(p.normalize()) ?? -Math.max(0.5, this.depth(p)),
       h0 = h(d.clone());
     const n = d
       .subtract(t.scale((h(d.add(t.scale(e))) - h0) / 6))
@@ -222,10 +226,10 @@ export class Ocean {
       if (this.job) this._build();
     }
     const wrap = (p: Vector3) => new Vector3(p.x % 1024, p.y % 1024, p.z % 1024); // so the pattern stays in place when the drawing's origin moves
-    this.bed.setEnabled(!!this.at && high < 420 && moved < 1500);
+    this.bed.setEnabled(!!this.at && high < 420 && moved < 1500 && !(this.reef?.on && this.reef.reach > 60));
     if (this.at) this.bed.position = this.at.o.add(this.home.pos).subtractInPlace(focus);
     this.water.position = cam.subtract(focus);
-    for (const m of [this.water.material, this.bed.material]) {
+    for (const m of [this.water.material, this.bed.material, ...(this.reef?.materials ?? [])]) {
       m.setVector3('uUp', d);
       m.setVector3('uSunL', sun.light);
       m.setVector3('uLampP', lamp.pos);

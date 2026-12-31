@@ -130,7 +130,7 @@ vec3 hazed(vec3 col, vec3 rd, float t){
 Effect.ShadersStore.nearseaFragmentShader = `#extension GL_OES_standard_derivatives : enable
 ${LIGHT}
 varying vec3 vP, vN; varying vec4 vS;
-uniform vec3 uLiquidCol; uniform sampler2D uMap, uS0, uS1, uS2, uS3, uS4; uniform vec4 uI0, uI1, uI2, uI3, uI4; uniform float uFoam2;
+uniform vec3 uLiquidCol; uniform sampler2D uMap, uS0, uS1, uS2, uS3, uS4; uniform vec4 uI0, uI1, uI2, uI3, uI4; uniform float uFoam2, uSee; // uSee: how far round the eye the real floor stands under the water, m
 ${WATER_SOURCES_GLSL}${WATER_DETAIL_GLSL}${WATER_OPTICS_GLSL}
 // Sunlight gathered and spread by the ripples overhead: a moving, uneven net of bright lines on the bed.
 float caustic(vec2 p, float depth, float foot){
@@ -168,8 +168,10 @@ void main(){
   vec3 wave = normalize(uAx * vN.x + uAy * vN.y + uAz * vN.z), n = normalize(wave - slope + up * 1e-4);
   if (dot(n, rd) > -.03) n = normalize(n - rd * (dot(n, rd) + .03));
   // Looking into shallow water: the sand under it, where the bent ray meets it.
+  // Where the real floor is there, the water only covers it with what it mirrors and carries. The floor brings the colour of the water over it along (reefShaders.ts).
+  float see = uSee > 1. ? smoothstep(uSee, uSee * .72, away) * smoothstep(.45, 1.3, depth) * smoothstep(34., 26., depth) : 0.;
   alb = seaC; float clear = smoothstep(14., 1.5, depth);
-  if (clear > 0.) {
+  if (clear > 0. && see < 1.) {
     vec3 path = waterToFloor(rd, n, up, depth); vec2 at = p + toLocal(path).xz;
     vec3 bed = sandColor(at, footp) * (.62 + .25 * smoothstep(0., 1.5, depth)) * (.9 + .25 * surfNoise((at + uPat) * .25));
     bed = mix(bed, bed * .45, smoothstep(.55, .75, surfNoise((at + uPat) * .06 + 3.)) * smoothstep(3., 6., depth)); // weed on the deeper bed
@@ -178,13 +180,14 @@ void main(){
   }
   vec3 direct, amb; lightHere(up, t, direct, amb);
   float ndl = max(0., dot(n, uSun));
-  vec3 col = alb * (direct * ndl * 1.6 + amb * (.65 + .35 * dot(n, up)));
+  float fr = .02 + .98 * pow(1. - max(0., dot(n, -rd)), 5.), mir = mix(min(.75, fr), fr, see), a = 1. - see * (1. - mir);
+  vec3 col = alb * (direct * ndl * 1.6 + amb * (.65 + .35 * dot(n, up))) * (1. - see); // times a, as all of col from here on
   // Thin water at the crests lets the light through, turquoise, most against the sun.
   float crest = smoothstep(.15, .7, vP.y / max(.35, vS.y)) * smoothstep(.01, .2, 1. - dot(wave, up)) * (1. - w);
   col += vec3(.012, .12, .10) * crest * (.35 + 1.2 * pow(max(0., dot(rd, normalize(uSun - up * mu))), 3.)) * direct;
-  float fr = .02 + .98 * pow(1. - max(0., dot(n, -rd)), 5.); vec3 hv = normalize(uSun - rd); float rough = mix(70., 420., smoothstep(6000., 150., tm)); rough /= 1. + lost * rough * .5;
+  vec3 hv = normalize(uSun - rd); float rough = mix(70., 420., smoothstep(6000., 150., tm)); rough /= 1. + lost * rough * .5;
   float gl = pow(max(0., dot(n, hv)), rough); vec3 rr = reflect(rd, n); rr = normalize(rr + up * max(0., .03 - dot(rr, up)));
-  col = mix(col, skyMirror(rr, up, 0., 0., .02), min(.75, fr)) + direct * gl * rough * .004;
+  col = mix(col, skyMirror(rr, up, 0., 0., .02), mir) + direct * gl * rough * .004;
   if (uMoon.w > 0.) col += vec3(.7, .8, 1.) * uMoon.w * 3. * pow(max(0., dot(n, normalize(uMoon.xyz - rd))), 160.) * (1. - uWx.y * .9);
   // Foam: what the surf carries, and past its window the waves' own word for where they break, ragged and thin.
   vec2 q = p + uPat;
@@ -193,8 +196,9 @@ void main(){
   float high = uFoam2 * smoothstep(.55, .85, vP.y / max(.35, vS.y));
   if (high > 0.) cover = max(cover, high * smoothstep(.62, .82, surfNoise(q * .6 + uSurfTime * .3) * .6 + surfNoise(q * 2.3) * .4) * smoothstep(1.5, .2, footp));
   if (cover > .002) col = mix(col, surfFoamColor(q, toLocal(n), toLocal(uSun), direct * .5, amb * .75 + skyMirror(up, up, 0., 0., .3) * .25, cover), cover * .94);
-  col = hazed(col, rd, t);
-  gl_FragColor = vec4(clamp(col, 0., 40.) + dith() * .3, 1.);
+  a = mix(a, 1., cover * .94); a = max(a, .02);
+  col = hazed(col / a, rd, t) * a;
+  gl_FragColor = vec4(clamp(col, 0., 40.) + dith() * .3, a);
   gl_FragDepthEXT = log2(max(1e-6, vFD * .997)) * ${1 / Math.log2(FAR + 1)}; // wins over the flat water of the ground at the same height
 }`;
 
@@ -243,6 +247,8 @@ export class NearSea {
   declare on: boolean;
   declare ready: boolean;
   declare off: boolean | undefined;
+  /** The bed round the eye is known and has water over it, seen or not. */
+  declare bed: boolean;
   declare job: BedJob | null;
   declare next: NextBed | null | undefined;
   declare frame: Frame | null;
@@ -281,6 +287,7 @@ export class NearSea {
       sea,
       on: false,
       ready: false,
+      bed: false,
       job: null,
       frame: null,
       time: 0,
@@ -303,7 +310,7 @@ export class NearSea {
     this.sand.material = M.sand;
     M.water.backFaceCulling = false;
     this.water.parent = this.sand.parent = this.root;
-    this.water.near = -1; // drawn before the ground, which is then skipped where the water hides it
+    this.water.alphaIndex = 1.5; // over the stars and the ground, under the air, the spray and the clouds
   }
 
   /** The sea state from the live numbers. */
@@ -554,6 +561,27 @@ export class NearSea {
       j = Math.round((c.z + HALF) / CELL);
     return i >= 0 && j >= 0 && i < SIZE && j < SIZE ? this.bathy.data[j * SIZE + i] : null;
   }
+  /** Within this many metres of the eye the real floor stands under the water, which then lets it be seen. */
+  see(reach: number) {
+    this.materials.water.setFloat('uSee', reach);
+  }
+  /** Height of the bed over the middle sea level below a direction, m, smooth between the cells. Null out of reach. */
+  heightAt(d: Vector3) {
+    const F = this.frame;
+    if (!F || this.off || !this.ready) return null;
+    const R = this.home.R,
+      l = R / Vector3.Dot(d, F.d),
+      u = (Vector3.Dot(d, F.e) * l + HALF) / CELL,
+      w = (Vector3.Dot(d, F.n) * l + HALF) / CELL,
+      i = Math.floor(u),
+      j = Math.floor(w);
+    if (l < 0 || i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return null;
+    const D = this.bathy.data,
+      q = j * SIZE + i,
+      a = u - i,
+      b = w - j;
+    return this.level - ((D[q] * (1 - a) + D[q + 1] * a) * (1 - b) + (D[q + SIZE] * (1 - a) + D[q + SIZE + 1] * a) * b);
+  }
   /** Local place of a point counted from the middle of the planet. */
   _local(v: Vector3) {
     const F = this.frame;
@@ -567,9 +595,9 @@ export class NearSea {
 
   /**
    * Once a frame. cam, focus: in the game's space. on: false on other worlds, under water or under ground.
-   * env: { sun (direction in the world), sunColor, skyTop, skyHorizon }.
+   * env: { sun (direction in the world), sunColor, skyTop, skyHorizon }. under: the eye is in the water, so only the bed is kept up to date.
    */
-  update(dt: number, cam: Vector3, focus: Vector3, on: boolean, env: NearEnv) {
+  update(dt: number, cam: Vector3, focus: Vector3, on: boolean, env: NearEnv, under = false) {
     const R = this.home.R,
       v = cam.subtract(this.home.pos),
       l = v.length(),
@@ -578,6 +606,7 @@ export class NearSea {
     const want =
       on && !Q.lite && !this.off && l - R - tide < 250 && this.sea.here !== undefined && !((this.sea.icy ?? 0) > 0.3);
     let near: boolean | undefined = false;
+    this.bed = false;
     if (want) {
       const at = this.frame ? Vector3.Distance(this.frame.d, d) * R : 1e9;
       if (this.job) {
@@ -600,7 +629,8 @@ export class NearSea {
         }
       }
       // open ground without any water near: nothing to draw
-      near = this.ready && at < 2.5 * AGAIN && this.wet > 20;
+      this.bed = this.ready && at < 2.5 * AGAIN && this.wet > 20;
+      near = this.bed && !under;
     }
     this.on = !!near;
     this.water.setEnabled(this.on);

@@ -169,7 +169,7 @@ void main(){
   if (dot(n, rd) > -.03) n = normalize(n - rd * (dot(n, rd) + .03));
   // Looking into shallow water: the sand under it, where the bent ray meets it.
   // Where the real floor is there, the water only covers it with what it mirrors and carries. The floor brings the colour of the water over it along (reefShaders.ts).
-  float see = uSee > 1. ? smoothstep(uSee, uSee * .72, away) * smoothstep(.45, 1.3, depth) * smoothstep(34., 26., depth) : 0.;
+  float see = uSee > 1. ? smoothstep(uSee, uSee * .72, away) * smoothstep(.45, 1.3, depth) : 0.;
   alb = seaC; float clear = smoothstep(14., 1.5, depth);
   if (clear > 0. && see < 1.) {
     vec3 path = waterToFloor(rd, n, up, depth); vec2 at = p + toLocal(path).xz;

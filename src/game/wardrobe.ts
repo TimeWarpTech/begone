@@ -7,7 +7,7 @@ import { boardDir, crystalId, player, ship } from '#game/actors.ts';
 import { crystals } from '#game/crystals.ts';
 import { keep, opts, sound } from '#game/input.ts';
 import { scene } from '#game/render.ts';
-import { pilot } from '#game/rig.ts';
+import { bendPerson, pilot } from '#game/rig.ts';
 import { astro, casters, castFrom, reentryFx, shipModel } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
 import { life } from '#game/surroundings.ts';
@@ -74,6 +74,7 @@ function usePerson(o: SavedLook) {
   astro.root.rotationQuaternion = q;
   astro.root.setEnabled(on);
   castFrom(astro.root);
+  bendPerson();
   reentryFx.receive(astro.root.getChildMeshes());
   lightUp();
   dress();

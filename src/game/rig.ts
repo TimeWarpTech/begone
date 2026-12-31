@@ -5,16 +5,20 @@ import { Effect, MeshBuilder } from '#core/babylon.ts';
 import { rng } from '#core/noise.ts';
 import { createFlightDebug } from '#flight/debug.ts';
 import { createPilot } from '#flight/pilot.ts';
-import { ship } from '#game/actors.ts';
-import { engine } from '#game/boot.ts';
+import { player, ship } from '#game/actors.ts';
 import { opts, sound } from '#game/input.ts';
-import { camera, scene } from '#game/render.ts';
+import { camera, lit, scene } from '#game/render.ts';
 import { astro, shipModel } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
-import { city, home, nearSea, sea } from '#game/worlds.ts';
-import { Dive } from '#water/dive.ts';
-import { BOTH, Ocean } from '#water/ocean.ts';
+import { city, home, nearSea, photos, sea } from '#game/worlds.ts';
+import { bendInWater } from '#water/bendMaterial.ts';
+import { DryView } from '#water/dryView.ts';
+import { Floating } from '#water/floating.ts';
+import { BOTH, Ocean, WET } from '#water/ocean.ts';
 import { ReefWorld } from '#water/reefWorld.ts';
+import { SeaLife } from '#water/seaLife.ts';
+import { SeaTone } from '#water/seaTone.ts';
+import { WaterView } from '#water/waterView.ts';
 import { Bore } from '#world/deep.ts';
 import { mat } from '#world/models.ts';
 import { shader } from '#world/shaders.ts';
@@ -32,8 +36,13 @@ let onlyArcade: boolean;
 export let bore: Bore;
 export let ocean: Ocean;
 export let DRYEYE: number;
-export let diving: Dive;
 export let reef: ReefWorld;
+export let seaLife: SeaLife;
+export let floating: Floating;
+export let dryView: DryView;
+export let seaTone: SeaTone;
+/** How things in the water are seen in this frame. */
+export const waterView = new WaterView();
 export let weather: Weather;
 export let dust: {
   m: Mesh;
@@ -63,6 +72,14 @@ const motesMesh = (name: string, n: number, color: string, alpha: number, size: 
   return { m, buf, size, pts: Array.from({ length: n }, () => [r(), r(), r(), r()]) };
 };
 
+/** The person in the water is bent and tinted by it as the floor is. */
+export const bendPerson = () =>
+  bendInWater(
+    astro.root.getChildMeshes().map((m) => m.material),
+    waterView,
+    () => player.swim || player.deep > 0,
+  );
+
 export function initRig() {
   // The ship flies by forces (src/flight). The old direct steering is left for warp, the autopilot, digging, diving and between the stars; the option Flying: Arcade (or ?arcade) keeps it everywhere.
   pilot = createPilot(ship);
@@ -75,11 +92,13 @@ export function initRig() {
   DRYEYE = camera.layerMask;
   // The floor near the coast stands in the world itself, seen from above and from below (reefWorld.ts). ?noreef keeps the plain sea floor.
   ocean.near = nearSea;
-  diving = new Dive(engine, home, ocean, nearSea);
-  // The old dive with a scene of its own, which still has the fish: only with ?olddive.
-  diving.off = !new URLSearchParams(location.search).has('olddive');
-  ocean.reef = reef = new ReefWorld(scene, home, nearSea);
+  ocean.reef = reef = new ReefWorld(scene, home, nearSea, waterView);
   reef.off = new URLSearchParams(location.search).has('noreef');
+  seaLife = new SeaLife(scene, reef, waterView, home.R);
+  floating = new Floating(scene, reef, waterView);
+  seaTone = new SeaTone((x, y) => photos.pixels(x, y));
+  ocean.dry = dryView = new DryView(scene, lit, WET);
+  bendPerson();
   weather = new Weather(scene, home as ConstructorParameters<typeof Weather>[1], {
     thunder: (m: number) => sound.thunder(m),
     noise: (r: number, w: number) => sound.weather(r, w),

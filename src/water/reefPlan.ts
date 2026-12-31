@@ -1,20 +1,22 @@
-// The reef in the world: which pieces of the real sea floor are needed round the eye, how a piece is made, and how water bends the view of it.
+// The reef in the world: which pieces of the real sea floor are needed round the eye, and how a piece is made.
 // Every place belongs to one patch of the Earth with its own seed, so the same rock and the same coral are always there. Pure module: runs in the worker and in Node.
 import { coral } from '#underwater/flora.ts';
 import { grow, KINDS, VARIANTS } from '#underwater/growth.ts';
 import { makeReef, meshChunk, sites } from '#underwater/reef.ts';
 import type { FloorHeight, PlantKind, ShapeGeometry } from '#underwater/types.ts';
-import { N_WATER } from './water.ts';
 
 /** Deepest bed with a reef on it, m. Light from there does not come back up. */
 export const DEEPEST = 42;
-/** Sides of the coarse and the fine pieces, how far they reach from the eye, and the size of their cells, m. */
+/** Sides of the coarse and the fine pieces, and the size of their cells, m. */
 export const COARSE = 64,
   FINE = 32,
-  FAR = 150,
-  NEAR = 48,
   COARSE_STEP = 1.6,
   FINE_STEP = 0.6;
+/** How far the floor and its fine pieces reach from an eye at this height over the water, m. big: for strong graphics cards. */
+export const reachFor = (height: number, big: boolean) => ({
+  far: big && height > 15 ? 230 : 150,
+  fine: big ? 100 : 48,
+});
 /** Distance between the heights a piece is made from, and how far they go past its edge (rocks of the neighbours lean over it), m. */
 export const GRID = 4,
   MARGIN = 36;
@@ -52,8 +54,8 @@ export const partsOf = (x: number, z: number) =>
     [0, 1].map((b) => ({ key: `${FINE}:${2 * x + a},${2 * z + b}`, x: 2 * x + a, z: 2 * z + b, size: FINE })),
   );
 /** Radius round the eye in which the real floor is there: up to the nearest piece that is still missing. */
-export const reachOf = (pieces: Piece[], has: (key: string) => boolean) =>
-  pieces.reduce((r, p) => (has(p.key) ? r : Math.min(r, p.d)), FAR);
+export const reachOf = (pieces: Piece[], has: (key: string) => boolean, far: number) =>
+  pieces.reduce((r, p) => (has(p.key) ? r : Math.min(r, p.d)), far);
 
 // ---------- the floor ----------
 /** A height for the reef: under the beach the reef gets out of the way of the ground that is drawn there. */
@@ -131,19 +133,25 @@ export function makePiece(job: PieceJob): MadePiece {
   };
 }
 
-/** The shapes of all kinds of plants, by the same names as in MadePiece. */
+/** The shapes of all kinds of plants, by the same names as in MadePiece, and with a '~' the plain ones for far away. */
 export const plantShapes = (): Record<string, ShapeGeometry> =>
   Object.fromEntries(
-    Object.keys(KINDS).flatMap((kind) =>
-      Array.from({ length: VARIANTS }, (_, i) => [kind + i, coral(kind, 49 + i)] as const),
+    Object.entries(KINDS).flatMap(([kind, k]) =>
+      Array.from({ length: VARIANTS }, (_, i) => i).flatMap((i): [string, ShapeGeometry][] => [
+        [kind + i, coral(kind, 49 + i)],
+        ...(k.wide ? [[`${kind + i}~`, coral(kind, 49 + i, true)] as [string, ShapeGeometry]] : []),
+      ]),
     ),
   );
 const isKind = (k: string): k is PlantKind => Object.hasOwn(KINDS, k);
-export const kindOf = (name: string) => {
-  const k = name.slice(0, -1);
-  if (!isKind(k)) throw new Error(`Nothing called ${name} grows here`);
-  return KINDS[k];
-};
+/** From where to where a shape is drawn, m: full ones up close, plain ones from there on. */
+export function rangeOf(shape: string, big: boolean): [from: number, to: number] {
+  const plain = shape.endsWith('~'),
+    k = shape.slice(0, plain ? -2 : -1);
+  if (!isKind(k)) throw new Error(`Nothing called ${shape} grows here`);
+  const swap = big ? 28 : 20;
+  return plain ? [swap, big ? 110 : 55] : [0, KINDS[k].wide ? swap : KINDS[k].far];
+}
 /** Size of a plant at a distance, as part of the whole: at the end of its reach it shrinks away instead of vanishing. */
 export const shrink = (d: number, far: number) => Math.min(1, Math.max(0, (far - d) / (far * 0.25)));
 
@@ -160,55 +168,4 @@ export function footing(down: (y: number) => number, from: number, lowest: numbe
     y -= Math.max(0.03, d * 0.7);
   }
   return Math.max(y, lowest);
-}
-
-// ---------- the bent view ----------
-/**
- * Where the light on its way from a thing under water to an eye above it comes through a flat surface: the distance along the surface from the
- * place under the eye. D: distance along the surface to the thing, h: height of the eye over it, d: depth of the thing. Snell's law, by Newton's
- * method from the straight line on: that side is always too near, so it can only come closer.
- */
-export function crossing(D: number, h: number, d: number, turns = 4) {
-  let x = (D * h) / (h + d);
-  for (let i = 0; i < turns; i++) {
-    const l = Math.hypot(x, h),
-      s = x / l,
-      c = Math.sqrt(N_WATER * N_WATER - s * s);
-    x -= (x + (d * s) / c - D) / (1 + (d * N_WATER * N_WATER * h * h) / (l * l * l * c * c * c));
-  }
-  return x;
-}
-/** The same for the graphics card, turn by turn: written out, so that there is no loop to unroll. */
-export const CROSSING_GLSL = `
-float crossTurn(float x, float D, float h, float d){
-  float l = sqrt(x * x + h * h), s = x / l, c = sqrt(${N_WATER * N_WATER} - s * s);
-  return x - (x + d * s / c - D) / (1. + d * ${N_WATER * N_WATER} * h * h / (l * l * l * c * c * c));
-}
-float crossing(float D, float h, float d){ float x = D * h / (h + d); x = crossTurn(x, D, h, d); x = crossTurn(x, D, h, d); x = crossTurn(x, D, h, d); return crossTurn(x, D, h, d); }`;
-
-/** Ripples that shake the view: waves seen from the patch. */
-export const SHAKES = 6;
-type Shake = { k: number; o: number; a: number; dir: number; ph: number };
-/**
- * Slopes of the steepest waves as the shader sums them: wave vector in the patch, phase, steepness. `to` turns a direction of the sea's own
- * frame into the patch's; (ox, oz) is the place of the sea's own origin in the patch.
- */
-export function packShakes(
-  waves: Shake[],
-  t: number,
-  to: (x: number, z: number) => [number, number],
-  ox: number,
-  oz: number,
-  out: Float32Array,
-) {
-  out.fill(0);
-  [...waves]
-    .filter((w) => w.a > 0 && w.k > 0.15 && w.k < 7)
-    .sort((p, q) => q.a * q.k - p.a * p.k)
-    .slice(0, SHAKES)
-    .forEach((w, i) => {
-      const [x, z] = to(Math.cos(w.dir) * w.k, Math.sin(w.dir) * w.k);
-      out.set([x, z, (w.ph - w.o * t - x * ox - z * oz) % (2 * Math.PI), Math.min(0.12, w.a * w.k)], i * 4);
-    });
-  return out;
 }

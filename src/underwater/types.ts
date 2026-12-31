@@ -6,28 +6,6 @@ export type Point = { x: number; y: number; z: number };
 /** Seeded generator of numbers in [0, 1). */
 export type Random = () => number;
 
-// ---------- the liquid ----------
-/** Linear [red, green, blue]. */
-export type Rgb = number[];
-export type Currents = { speed: number; dir: number; turbulence: number };
-export type MediumOptics = { a: Rgb; s: Rgb; bb: Rgb };
-export type Medium = MediumOptics & {
-  name: string;
-  turbidity: number;
-  temperature: number;
-  salinity: number;
-  viscosity: number;
-  particles: number;
-  depth: number;
-  chemistry: Record<string, number>;
-  /** Forwardness of the scattering (Henyey-Greenstein). */
-  g: number;
-  density: number;
-  ior: number;
-  currents: Currents;
-};
-export type Submersion = 'above' | 'below' | 'crossing';
-
 // ---------- the sea over it ----------
 export type SeaState = { height: number; period: number; dir: number; windSpeed?: number; windDir?: number };
 export type CurrentWave = { k: number; o: number; a: number; dir: number; ph: number };
@@ -39,7 +17,6 @@ export type BathymetryField = Omit<Bathymetry, 'data'> & { a: Float32Array; b: F
 // ---------- the water moving ----------
 export type Body = Point & { vx: number; vy: number; vz: number; r: number };
 export type Field = { waves: CurrentWave[]; flow: Vec3; turbulence: number; seed: number; bodies: Body[] };
-export type FieldUniforms = Record<'uCurFlow' | 'uCurW' | 'uCurP' | 'uCurB' | 'uCurV', Float32Array>;
 
 // ---------- the solid ----------
 export type Sdf = (x: number, y: number, z: number) => number;
@@ -101,7 +78,7 @@ export type Species = {
   school: number;
   wide: number;
   deep: number;
-  colour: Rgb;
+
   predator?: boolean;
 };
 export type FishState = 'explore' | 'feed' | 'flee' | 'shelter' | 'regroup' | 'rest' | 'chase' | 'territory';
@@ -125,10 +102,7 @@ export type Fish = {
 };
 
 // ---------- drawing ----------
-/** What the game keeps on a mesh of the underwater scene. */
-export type MeshData = { tris: number; shadow: ShaderMaterial | undefined; count?: number; fish?: Fish[] };
 export type ShadedMesh = Mesh & { material: ShaderMaterial };
-export type UwMesh<Extra extends object = object> = ShadedMesh & { uw: MeshData & Extra };
 /** A material or an effect that takes arrays of vec4: Babylon reads a Float32Array as well as a plain array. */
 export interface Array4Sink {
   setArray4(name: string, values: Float32Array | number[]): unknown;

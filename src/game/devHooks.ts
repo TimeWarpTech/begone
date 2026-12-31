@@ -17,7 +17,7 @@ import { keys, opts } from '#game/input.ts';
 import { test } from '#game/loop.ts';
 import { flatMap, jump, mini, spaceMap } from '#game/mapScreen.ts';
 import { camera, flocks, lit, pipe, scene, sunLight } from '#game/render.ts';
-import { diving, flightDebug, ocean, pilot, reef, weather } from '#game/rig.ts';
+import { dryView, flightDebug, floating, ocean, pilot, reef, seaLife, waterView, weather } from '#game/rig.ts';
 import { pause } from '#game/session.ts';
 import { astro } from '#game/shipFx.ts';
 import { lightsNow } from '#game/sights.ts';
@@ -55,8 +55,11 @@ import { toWorld } from '#world/turned.ts';
 export function initDevHooks() {
   if (import.meta.env.DEV)
     (window as Window & { __game?: object }).__game = {
-      reefDive: diving,
       reef,
+      seaLife,
+      floating,
+      dryView,
+      waterView,
       nearSea,
       pilot,
       flightDebug,

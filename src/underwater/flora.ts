@@ -23,7 +23,10 @@ class Geo {
   declare i: number[];
   declare f: number[];
   declare a: number[];
-  constructor() {
+  /** For far away: thin tubes with three sides, few points and none of the small things. */
+  readonly plain: boolean;
+  constructor(plain = false) {
+    this.plain = plain;
     this.p = [];
     this.i = [];
     this.f = [];
@@ -37,6 +40,10 @@ class Geo {
   }
   /** A tube along points [{ p, r, flex, along }], closed at the tip. */
   tube(path: PathPoint[], sides = 6): void {
+    if (this.plain) {
+      sides = 3;
+      path = path.filter((_, i) => i % 3 === 0 || i === path.length - 1);
+    }
     let ring: number[] = [];
     path.forEach((q, n) => {
       const a = path[Math.max(0, n - 1)].p,
@@ -89,7 +96,11 @@ class Geo {
       for (const v of [a, b, c]) for (let k = 0; k < 3; k++) N[v + k] += n[k];
     }
     for (let v = 0; v < N.length; v += 3) {
-      const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1;
+      const l = Math.hypot(N[v], N[v + 1], N[v + 2]);
+      if (!l) {
+        N[v + 1] = 1; // a corner of triangles without a surface, at the pole of a ball
+        continue;
+      }
       N[v] /= l;
       N[v + 1] /= l;
       N[v + 2] /= l;
@@ -203,10 +214,10 @@ function folds(rnd: Random, n = 48): (u: number, v: number) => number {
 const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
   branch: (g, rnd) => colonise(g, rnd),
   brain: (g, rnd) => {
-    const f = folds(rnd),
+    const f = g.plain ? () => 0.15 : folds(rnd),
       R = 0.42,
       squat = 0.65 + 0.3 * rnd();
-    g.grid(48, 22, (u, v) => {
+    g.grid(g.plain ? 9 : 48, g.plain ? 5 : 22, (u, v) => {
       const a = u * TAU,
         b = v * 1.75,
         h = f(Math.cos(a) * Math.sin(b) * 0.9 + 0.5, Math.sin(a) * Math.sin(b) * 0.9 + 0.5),
@@ -236,7 +247,7 @@ const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
       [0.04, 1],
       [-0.02, 0],
     ])
-      g.grid(48, 8, (u, v) => {
+      g.grid(g.plain ? 12 : 48, g.plain ? 1 : 8, (u, v) => {
         const a = (top ? u : -u) * TAU,
           r = R * v * (1 + 0.14 * Math.sin(3 * a + p1) + 0.07 * Math.sin(11 * a));
         return [
@@ -247,7 +258,7 @@ const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
           v,
         ];
       });
-    for (let k = 0; k < 90; k++) {
+    for (let k = 0; k < (g.plain ? 0 : 90); k++) {
       const a = rnd() * TAU,
         r = Math.sqrt(rnd()) * R * 0.9,
         v = r / R,
@@ -302,7 +313,7 @@ const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
         for (const s of [-1, 1])
           grow(ex, ey, b * 0.8 + s * (0.34 + 0.25 * rnd()), len * (0.72 + 0.12 * rnd()), r * 0.68, depth - 1);
     };
-    grow(0, -0.03, 0, 0.32, 0.028, 5);
+    grow(0, -0.03, 0, 0.32, g.plain ? 0.04 : 0.028, g.plain ? 3 : 5);
   },
   kelp: (g, rnd) => {
     const H = 3.6 + 2.4 * rnd(),
@@ -314,13 +325,13 @@ const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
       }),
       5,
     );
-    for (let k = 1; k < 20; k++) {
+    for (let k = 1; k < 20; k += g.plain ? 2 : 1) {
       const s = k / 20,
         a = k * 2.4 + rnd(),
         len = 0.55 + 0.45 * rnd(),
         o = at(s);
-      g.grid(2, 6, (u, v) => {
-        const w = 0.14 * Math.sin(Math.PI * Math.min(1, v * 0.92 + 0.04)) * (u - 0.5) * 2,
+      g.grid(g.plain ? 1 : 2, g.plain ? 2 : 6, (u, v) => {
+        const w = (g.plain ? 0.22 : 0.14) * Math.sin(Math.PI * Math.min(1, v * 0.92 + 0.04)) * (u - 0.5) * 2,
           r = v * len;
         return [
           o[0] + Math.cos(a) * r - Math.sin(a) * w,
@@ -400,8 +411,8 @@ const MAKE: Record<string, (g: Geo, rnd: Random) => void> = {
     }
   },
 };
-export function coral(kind: string, seed = 1): ShapeGeometry {
-  const g = new Geo();
+export function coral(kind: string, seed = 1, plain = false): ShapeGeometry {
+  const g = new Geo(plain);
   MAKE[kind](g, random(seed * 131 + kind.length));
   return g.done();
 }

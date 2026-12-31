@@ -16,6 +16,7 @@ import { rockLight } from '#game/here.ts';
 import type { Lighting } from '#game/lighting.ts';
 import { shade } from '#game/lighting.ts';
 import { camera, camTurn, scene, shadows, torch } from '#game/render.ts';
+import { ocean } from '#game/rig.ts';
 import { casters, probe, worn } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
 import { parked, realCars, realTrees, traffic } from '#game/transit.ts';
@@ -77,7 +78,8 @@ export function drawWorlds(dt: number, here: Here, lit: Lighting) {
   }
   {
     const a = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, engine.getAspectRatio(camera)));
-    ctx.view = { f: camF, c: Math.cos(a), s: Math.sin(a) };
+    // From inside the water the surface shows all that stands around, also what is behind you.
+    ctx.view = ocean.under ? { f: camF, c: -1, s: 0 } : { f: camF, c: Math.cos(a), s: Math.sin(a) };
   }
   if (!state.sysId && body === home && eh0(focus) < 20000 && eh0(focus) > -3000)
     city.update(

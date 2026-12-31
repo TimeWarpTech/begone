@@ -8,7 +8,7 @@ import { engine } from '#game/boot.ts';
 import { opts } from '#game/input.ts';
 import { menuCamera } from '#game/menu.ts';
 import { camera, camTurn } from '#game/render.ts';
-import { ocean } from '#game/rig.ts';
+import { ocean, reef } from '#game/rig.ts';
 import { CHARGE } from '#game/shipDrive.ts';
 import { astro } from '#game/shipFx.ts';
 import { state } from '#game/state.ts';
@@ -153,8 +153,11 @@ export function updateCamera(dt: number) {
           (b === home &&
           (state.mode === 'ship' ? ship.deep > 0 && (G.liquid || ship.deep > 30) : player.deep > 0 && G.liquid)
             ? ocean.floor(u).r
-            : G.r) + 0.7;
-      if (l < m) pos = b.pos.add(u.scale(m));
+            : G.r) + 0.7,
+        rock = b === home && player.deep > 0 && state.mode === 'foot' ? reef.standAt(u, l - b.R) : null;
+      // Nor inside a rock of the reef.
+      const least = Math.max(m, rock === null ? 0 : Math.min(b.R + rock + 0.4, G.r));
+      if (l < least) pos = b.pos.add(u.scale(least));
     }
   }
   if (state.blend < 1) {

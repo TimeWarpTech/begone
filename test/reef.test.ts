@@ -2,31 +2,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { grow, roomFor } from '#underwater/growth.ts';
 import { makeReef, meshChunk, sites } from '#underwater/reef.ts';
+import { CROSSING_GLSL, crossing, packShakes, SHAKES } from '#water/bentView.ts';
 import {
   bilinear,
   COARSE,
-  CROSSING_GLSL,
-  crossing,
-  FAR,
   FINE,
   FINE_STEP,
   footing,
   GRID,
   gridOf,
   makePiece,
-  packShakes,
   partsOf,
   patchOf,
   piecesNear,
+  plantShapes,
+  rangeOf,
+  reachFor,
   reachOf,
-  SHAKES,
   shrink,
   sunkBeach,
 } from '#water/reefPlan.ts';
 import { apparentDepth, N_WATER } from '#water/water.ts';
 
 const close = (a: number, b: number, e: number, m = '') => assert.ok(Math.abs(a - b) < e, `${m} ${a} != ${b}`);
-const R = 6371000;
+const R = 6371000,
+  FAR = 150;
 const job = (x: number, z: number, size: number, depth: (x: number, z: number) => number) => {
   const g = gridOf(x, z, size),
     heights = new Float32Array(g.n * g.n);
@@ -88,15 +88,15 @@ test('the floor counts as there only up to the first missing piece', () => {
   const l = piecesNear(5, 5, COARSE, FAR),
     gone = l[4];
   assert.equal(
-    reachOf(l, () => true),
+    reachOf(l, () => true, FAR),
     FAR,
   );
   assert.equal(
-    reachOf(l, (k) => k !== gone.key),
+    reachOf(l, (k) => k !== gone.key, FAR),
     gone.d,
   );
   assert.equal(
-    reachOf(l, () => false),
+    reachOf(l, () => false, FAR),
     0,
   );
 });
@@ -164,6 +164,20 @@ test('plants shrink away before their reach ends', () => {
   assert.equal(shrink(10, 40), 1);
   assert.equal(shrink(40, 40), 0);
   close(shrink(35, 40), 0.5, 1e-9);
+});
+test('every shape is drawn from the eye on without a gap, and the plain ones are light', () => {
+  const shapes = plantShapes();
+  for (const big of [true, false])
+    for (const name of Object.keys(shapes)) {
+      const [from, to] = rangeOf(name, big);
+      assert.ok(to > from);
+      if (name.endsWith('~')) assert.equal(rangeOf(name.slice(0, -1), big)[1], from);
+      else assert.equal(from, 0);
+    }
+  for (const [name, g] of Object.entries(shapes))
+    if (name.endsWith('~')) assert.ok(g.indices.length < shapes[name.slice(0, -1)].indices.length * 0.45, name);
+  assert.throws(() => rangeOf('rose0', true));
+  assert.ok(reachFor(60, true).far > reachFor(2, true).far && reachFor(60, true).fine < reachFor(60, true).far);
 });
 test('the waves that shake the view: the steepest few, at the place of the sea', () => {
   const waves = Array.from({ length: 12 }, (_, i) => ({ k: 0.2 + i * 0.3, o: 1, a: 0.02, dir: i, ph: i })),

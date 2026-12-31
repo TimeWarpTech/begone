@@ -7,7 +7,6 @@ import { applyQuality, governor, stats } from '#game/graphics.ts';
 import { opts } from '#game/input.ts';
 import { loaded } from '#game/menu.ts';
 import { scene } from '#game/render.ts';
-import { diving } from '#game/rig.ts';
 import { pause, resume } from '#game/session.ts';
 import { state } from '#game/state.ts';
 import { clearSpot } from '#game/travel.ts';
@@ -52,8 +51,7 @@ export function initLoop() {
       }
     }
     try {
-      if (diving.on) diving.render();
-      else scene.render();
+      scene.render();
     } finally {
       stats.end();
     }

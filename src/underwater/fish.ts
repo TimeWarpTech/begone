@@ -16,7 +16,6 @@ export const SPECIES: Species[] = [
     school: 1,
     wide: 0.13,
     deep: 0.46,
-    colour: [0.06, 0.45, 0.6],
   },
   {
     name: 'snapper',
@@ -28,7 +27,6 @@ export const SPECIES: Species[] = [
     school: 0.8,
     wide: 0.15,
     deep: 0.36,
-    colour: [0.85, 0.62, 0.04],
   },
   {
     name: 'surgeon',
@@ -40,7 +38,6 @@ export const SPECIES: Species[] = [
     school: 0.15,
     wide: 0.1,
     deep: 0.55,
-    colour: [0.03, 0.08, 0.45],
   },
   {
     name: 'grouper',
@@ -52,11 +49,10 @@ export const SPECIES: Species[] = [
     school: 0,
     wide: 0.19,
     deep: 0.33,
-    colour: [0.28, 0.17, 0.11],
     predator: true,
   },
 ];
-type SchoolOptions = { count?: number; seed?: number; centre?: Vec3; radius?: number };
+type SchoolOptions = { count?: number; seed?: number; centre?: Vec3; radius?: number; level?: number };
 /** What a fish with nothing else to do turns to, by chance. */
 const IDLE: FishState[] = ['explore', 'explore', 'feed', 'feed', 'regroup', 'territory'];
 
@@ -68,13 +64,24 @@ export class School {
   declare centre: Vec3;
   declare radius: number;
   declare time: number;
+  /** Height of the water, m. */
+  level = 0;
   declare fish: Fish[];
   constructor(
     reef: Reef,
     field: Field,
-    { count = 160, seed = 1, centre = [0, -6, 0], radius = 14 }: SchoolOptions = {},
+    { count = 160, seed = 1, centre = [0, -6, 0], radius = 14, level = 0 }: SchoolOptions = {},
   ) {
-    Object.assign(this, { reef, field, rnd: random(seed + 17), hash: new Map(), centre: [...centre], radius, time: 0 });
+    Object.assign(this, {
+      reef,
+      field,
+      rnd: random(seed + 17),
+      hash: new Map(),
+      centre: [...centre],
+      radius,
+      time: 0,
+      level,
+    });
     const r = this.rnd;
     this.fish = [];
     SPECIES.forEach((sp, k) => {
@@ -105,7 +112,7 @@ export class School {
   /** Lifts a place out of the rock and keeps it under water. */
   free(p: Vec3): Vec3 {
     for (let i = 0; i < 40 && this.reef.sdf(p[0], p[1], p[2]) < 0.6; i++) p[1] += 0.4;
-    p[1] = Math.min(p[1], -0.8);
+    p[1] = Math.min(p[1], this.level - 0.8);
     return p;
   }
   place(sp: Species): Vec3 {
@@ -115,6 +122,24 @@ export class School {
       x = this.centre[0] + Math.cos(a) * d,
       z = this.centre[2] + Math.sin(a) * d;
     return this.free([x, this.reef.sandY(x, z) + sp.home, z]);
+  }
+  /** Fish that were left more than `far` metres behind turn up again at the edge of sight, those of a kind together. */
+  follow(far: number): void {
+    const [x, , z] = this.centre,
+      homes = new Map<number, Vec3>();
+    for (const f of this.fish) {
+      if (Math.hypot(f.p[0] - x, f.p[2] - z) < far) continue;
+      let home = homes.get(f.k);
+      if (!home) {
+        const a = this.rnd() * 6.283,
+          hx = x + Math.cos(a) * far * 0.8,
+          hz = z + Math.sin(a) * far * 0.8;
+        home = this.free([hx, this.reef.sandY(hx, hz) + f.sp.home, hz]);
+        homes.set(f.k, home);
+      }
+      f.home = home;
+      f.p = this.free([home[0] + this.rnd() * 4 - 2, home[1] + this.rnd() - 0.5, home[2] + this.rnd() * 4 - 2]);
+    }
   }
   near(p: Vec3, out: Fish[]): Fish[] {
     out.length = 0;
@@ -281,7 +306,8 @@ export class School {
         const q = normalAt(reef, ax, ay, az);
         add(q[0], q[1] + 0.3, q[2], (0.8 - clear) * 5);
       }
-      if (p[1] > -1.2) add(0, -1, 0, (p[1] + 1.2) * 4);
+      const over = p[1] - this.level + 1.2;
+      if (over > 0) add(0, -1, 0, over * 4);
       // ---- swim: turn and speed are limited, effort shows in the tail
       const pace =
         f.state === 'flee' || f.state === 'chase'
@@ -310,7 +336,7 @@ export class School {
       f.phase += dt * 6.283 * (0.6 + ((0.9 * speed) / f.size) * 0.6) * (0.35 + 0.65 * f.effort);
       const next: Vec3 = [
         p[0] + (v[0] + flow[0] * 0.25) * dt,
-        Math.min(-0.5, p[1] + (v[1] + flow[1] * 0.25) * dt),
+        Math.min(this.level - 0.5, p[1] + (v[1] + flow[1] * 0.25) * dt),
         p[2] + (v[2] + flow[2] * 0.25) * dt,
       ];
       // never through a wall: a step into rock is undone along the surface's normal, or not taken

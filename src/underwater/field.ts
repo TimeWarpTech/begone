@@ -1,13 +1,10 @@
 // One current field for everything that lives or floats: mean flow (tide), orbits of the waves dying with depth, turbulence,
-// standing vortices, and what moving bodies drag along. CPU and GLSL twin. Pure module.
-import { settling } from './optics.ts';
-import type { CurrentWave, Field, FieldUniforms, Sdf, Vec3 } from './types.ts';
+// standing vortices, and what moving bodies drag along. Pure module.
+import type { CurrentWave, Field, Sdf, Vec3 } from './types.ts';
 
 const TAU = 2 * Math.PI,
-  G = 9.81;
-export const NW = 4,
-  NB = 4;
-export { settling };
+  G = 9.81,
+  NW = 4;
 
 /** waves: [{ k, o, a, dir, ph }] as in oceanWaves makeSea().waves. */
 type FieldOptions = { waves?: CurrentWave[]; flow?: number; dir?: number; turbulence?: number };
@@ -64,44 +61,3 @@ export function deflect(sdf: Sdf, x: number, y: number, z: number, v: Vec3, reac
   for (let i = 0; i < 3; i++) v[i] -= (n[i] / l) * into * k;
   return v;
 }
-export function packField(
-  f: Field,
-  out: FieldUniforms = {
-    uCurFlow: new Float32Array(4),
-    uCurW: new Float32Array(NW * 4),
-    uCurP: new Float32Array(NW * 4),
-    uCurB: new Float32Array(NB * 4),
-    uCurV: new Float32Array(NB * 4),
-  },
-): FieldUniforms {
-  out.uCurFlow.set([...f.flow, f.turbulence]);
-  out.uCurW.fill(0);
-  out.uCurP.fill(0);
-  out.uCurB.fill(0);
-  out.uCurV.fill(0);
-  f.waves.forEach((w, i) => {
-    out.uCurW.set([Math.cos(w.dir) * w.k, Math.sin(w.dir) * w.k, w.o, w.a * w.o], i * 4);
-    out.uCurP.set([w.ph, w.k, 0, 0], i * 4);
-  });
-  f.bodies.slice(0, NB).forEach((b, i) => {
-    out.uCurB.set([b.x, b.y, b.z, b.r], i * 4);
-    out.uCurV.set([b.vx, b.vy, b.vz, 0], i * 4);
-  });
-  return out;
-}
-export const FIELD_UNIFORMS = ['uCurFlow', 'uCurW', 'uCurP', 'uCurB', 'uCurV'];
-export const FIELD_GLSL = `
-uniform vec4 uCurFlow, uCurW[${NW}], uCurP[${NW}], uCurB[${NB}], uCurV[${NB}];
-vec3 curlF(vec3 p, float t){ return vec3(sin(p.y*.71+t*.53)+cos(p.z*1.13-t*.31), sin(p.z*.83-t*.47)*.45+cos(p.x*.97+t*.29)*.45, sin(p.x*.67+t*.41)+cos(p.y*1.27-t*.37)); }
-vec3 currentAt(vec3 p, float t){
-  vec3 v = uCurFlow.xyz;
-  for (int i = 0; i < ${NW}; i++) {
-    vec4 w = uCurW[i]; float k = uCurP[i].y; if (k <= 0.) continue;
-    float a = dot(w.xy, p.xz) - w.z * t + uCurP[i].x, u = w.w * exp(k * min(0., p.y)); vec2 d = w.xy / k;
-    v += vec3(d.x * cos(a), sin(a), d.y * cos(a)) * u;
-  }
-  vec3 n = curlF(p, t), m = curlF(vec3(p.x*.21+9., p.y*.21, p.z*.21), t*.4);
-  v += (n + m * vec3(2.,1.,2.)) * uCurFlow.w;
-  for (int i = 0; i < ${NB}; i++) { float r = uCurB[i].w; if (r <= 0.) continue; vec3 d = p - uCurB[i].xyz; v += uCurV[i].xyz * exp(-dot(d,d) / (r*r*2.5)); }
-  return v;
-}`;

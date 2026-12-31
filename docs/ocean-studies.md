@@ -20,14 +20,13 @@ Citations as written in the source code (2026-12-30). Only authors and years are
 - Kelvin: pattern of a wake
 - Fresnel and Snell: reflection, refraction, Snell's window
 
-## Light in the water (`src/underwater/`)
+## Light in the water (`src/water/water.ts`, `src/water/liquid.ts`)
 - Pope & Fry 1997, Applied Optics 36:8710: absorption of pure water
 - Morel 1974: scattering of sea water
 - Morel & Prieur 1977, Maritorena et al. 1994, Lee et al. 1998: colour of deep and shallow water
 - Bricaud et al. 1981: dissolved yellow matter
 - Gordon & Morel 1983 and Petzold 1972: particles and backscatter
 - Bricaud et al. 1995: plankton pigments (the three numbers per colour are approximate, written from memory in the code)
-- Henyey-Greenstein: direction of scattering
 
 ## Shore and sea floor
 - Dean: beach profile near the shore (`src/world/coast.ts`); the sand bars are invented

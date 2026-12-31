@@ -1,5 +1,6 @@
 // Types shared inside src/water. Nothing here runs.
 import type { Mesh, RawTexture, ShaderMaterial, Vector3 } from '#core/babylon.ts';
+import type { Triple } from '#core/types.ts';
 import type { CelestialBody, Ground } from '#types/body.ts';
 import type { Bathymetry, BathymetryField, Point, Sea, SeaState, Vec3 } from '#underwater/types.ts';
 import type { BodyDef } from '#world/types.ts';
@@ -271,7 +272,17 @@ export type LiveSea = {
   icy?: number;
 };
 export type SeaGround = Ground & { bed?: boolean };
-export type SunLight = { dir: Vector3; light: Vector3; sky: Vector3; clear: number };
+/** light: of the Sun on the sea, sky: of the sky, clear: how free the Sun is. K, C, glow: the liquid (liquid.ts). open: the opening of the eye. */
+export type SunLight = {
+  dir: Vector3;
+  light: Vector3;
+  sky: Vector3;
+  clear: number;
+  K: Triple;
+  C: Triple;
+  glow: Triple;
+  open: number;
+};
 export type Lamp = { on: number; pos: Vector3; dir: Vector3 };
 /** A tangent frame on the planet: straight up, east and north. */
 export type Frame = { d: Vector3; e: Vector3; n: Vector3 };
@@ -300,6 +311,5 @@ export type NextBed = Frame & {
   newState?: SeaState;
 };
 export type NearEnv = { sun: Vector3; sunColor: Vec3; skyTop: Vec3; skyHorizon: Vec3 };
-export type DiveEnv = { sun: Vector3; day: number; clouds: number; lamp: boolean };
 /** A mesh that the game sorts by `near` before drawing. */
 export type SortedMesh = Mesh & { near?: number };

@@ -2,15 +2,18 @@
 
 import { Vector3 } from '#core/babylon.ts';
 import { smooth } from '#core/noise.ts';
+import { toTriple } from '#core/triple.ts';
 import { player, ship } from '#game/actors.ts';
 import type { Here } from '#game/here.ts';
 import type { Lighting } from '#game/lighting.ts';
 import { ambient, camera, sunLight, torch } from '#game/render.ts';
-import { bore, DRYEYE, diving, ocean, reef, weather } from '#game/rig.ts';
+import { bore, DRYEYE, ocean, waterView } from '#game/rig.ts';
 import { state } from '#game/state.ts';
+import { undersea } from '#game/undersea.ts';
 import { dot, FWD, RIGHT, rot, UP } from '#game/util.ts';
 import { home, nearSea } from '#game/worlds.ts';
 import { DIM } from '#ship/shipLayout.ts';
+import { glowOf, liquid, opening } from '#water/liquid.ts';
 import { light as seaLight, WET } from '#water/ocean.ts';
 import { inside as earthInside } from '#world/deep.ts';
 
@@ -22,6 +25,10 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
       sunLight.intensity * 1.45,
     ),
     skylight = new Vector3(...amb).scaleInPlace(smooth(-0.14, 0.4, mu)).addInPlaceFromFloats(0.0025, 0.003, 0.0045);
+  const eyeAt = state.camAbs.subtract(home.pos),
+    eyeDeep = home.R + home.terrain.tide.now - eyeAt.length(), // less than 0 in the air
+    bed = body === home && !state.sysId ? ocean.depth(eyeAt.normalizeToNew()) : 0,
+    water = liquid(bed);
   // Under water: only what is in the water is drawn, and the light of the Sun fades with depth.
   {
     const onFoot = state.mode === 'foot',
@@ -31,33 +38,47 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
         .scaleInPlace(sunLight.intensity * Math.max(0, mu > 0 ? 0.25 + 0.75 * mu : 0))
         .addInPlaceFromFloats(ambient.diffuse.r * 0.5, ambient.diffuse.g * 0.5, ambient.diffuse.b * 0.5),
       dark = smooth(60, 220, deep),
-      eye = sunk ? 1.7 * Math.min(60, Math.max(seaLight(deep)[2], 1e-6) ** -0.65) : 1,
+      eye = sunk ? opening(eyeDeep, seaLight(eyeDeep)[2]) : 1,
       lampOn = sunk ? Math.max(dark, lamp) : 0;
+    const day = toTriple(day0.scaleInPlace(eye).asArray()),
+      all = toTriple(
+        sunlight
+          .scale(Math.max(0, dot(seen, up)))
+          .addInPlace(skylight)
+          .scaleInPlace(eye)
+          .asArray(),
+      ),
+      glow = glowOf(bed, day, all, waterView.veilDeep);
     const lp = onFoot
         ? player.pos.add(player.up.scale(1.6)).subtract(focus)
         : rot(new Vector3(0, -0.5, DIM.nose + 0.5), ship.q),
+      lampTo = { on: lampOn, pos: lp, dir: nose.subtract(up.scale(smooth(70, 15, ship.alt) * 0.4)).normalize() },
       wetEye = ocean.update(
         state.camAbs,
         focus,
         body === home && !state.sysId && sunk,
         {
           dir: sunDir,
-          light: day0.scaleInPlace(eye),
+          light: day0,
           sky: new Vector3(ambient.diffuse.r, ambient.diffuse.g, ambient.diffuse.b).scaleInPlace(0.8),
           clear: open * (1 - dull),
+          ...water,
+          glow,
+          open: eye,
         },
-        { on: lampOn, pos: lp, dir: nose.subtract(up.scale(smooth(70, 15, ship.alt) * 0.4)).normalize() },
+        lampTo,
       );
     if (sunk) {
-      const f = seaLight(deep).map((q) => q * eye);
+      const f = water.K.map((k) => Math.exp(-k * deep) * eye),
+        k = smooth(0, 2, deep); // no jump at the surface
       sunLight.diffuse.r *= f[0];
       sunLight.diffuse.g *= f[1];
       sunLight.diffuse.b *= f[2];
-      sunLight.intensity *= 0.6;
+      sunLight.intensity *= 1 - 0.4 * k;
       ambient.diffuse.set(
-        ambient.diffuse.r * f[0] + 0.05 + lampOn * 0.12,
-        ambient.diffuse.g * f[1] + 0.055 + lampOn * 0.14,
-        ambient.diffuse.b * f[2] + 0.06 + lampOn * 0.15,
+        ambient.diffuse.r * f[0] + 0.05 * k + lampOn * 0.12,
+        ambient.diffuse.g * f[1] + 0.055 * k + lampOn * 0.14,
+        ambient.diffuse.b * f[2] + 0.06 * k + lampOn * 0.15,
       );
       ambient.groundColor = ambient.diffuse.scale(0.5);
       torch.intensity = lampOn;
@@ -87,21 +108,6 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
       torch.intensity = 0;
     }
     camera.layerMask = wetEye || rocky ? WET : DRYEYE;
-    {
-      const f = rot(FWD, ship.q);
-      diving.update(
-        state.playing ? dt : 0,
-        onFoot ? player.pos.add(player.up.scale(1.6)) : ship.pos.add(f.scale(DIM.nose)),
-        onFoot ? player.face : f,
-        sunk &&
-          state.playing &&
-          body === home &&
-          !state.sysId &&
-          deep > (onFoot ? 1 : 2) &&
-          !(!onFoot && ship.rock > 0),
-        { sun: sunDir, day: smooth(-0.1, 0.35, mu), clouds: weather.dim ?? 0, lamp: deep > 25 || mu < 0 },
-      );
-    }
     const sky2 = ambient.diffuse,
       s = sunLight.intensity * 2.2;
     nearSea.update(
@@ -117,6 +123,14 @@ export function underWater(dt: number, here: Here, lit: Lighting) {
       },
       wetEye,
     );
-    reef.update(dt, state.camAbs, focus, wetEye, { sun: seen, sunlight, sky: skylight });
+    undersea(dt, focus, up, eyeDeep, wetEye, smooth(-0.1, 0.35, mu), {
+      sun: seen,
+      sunlight: toTriple(sunlight.asArray()),
+      sky: toTriple(skylight.asArray()),
+      ...water,
+      glow,
+      open: eye,
+      lamp: lampTo,
+    });
   }
 }

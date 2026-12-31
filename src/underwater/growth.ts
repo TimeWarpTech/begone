@@ -10,16 +10,16 @@ const PIGMENTS = [
   [0.55, 0.45, 0.14],
   [0.45, 0.08, 0.05],
 ];
-/** flex: gives way to the water. far: seen up to here, m. */
-export const KINDS: Record<PlantKind, { flex: boolean; far: number }> = {
-  branch: { flex: false, far: 40 },
-  brain: { flex: false, far: 45 },
-  table: { flex: false, far: 55 },
-  crust: { flex: false, far: 24 },
-  fan: { flex: true, far: 36 },
-  kelp: { flex: true, far: 50 },
-  anemone: { flex: true, far: 24 },
-  rubble: { flex: false, far: 22 },
+/** wide: big enough to be seen from far away, in a plain shape. far: where the others end, m. */
+export const KINDS: Record<PlantKind, { wide: boolean; far: number }> = {
+  branch: { wide: true, far: 0 },
+  brain: { wide: true, far: 0 },
+  table: { wide: true, far: 0 },
+  crust: { wide: false, far: 24 },
+  fan: { wide: true, far: 0 },
+  kelp: { wide: true, far: 0 },
+  anemone: { wide: false, far: 24 },
+  rubble: { wide: false, far: 22 },
 };
 /** Shapes of each kind. */
 export const VARIANTS = 3;
